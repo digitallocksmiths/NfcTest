@@ -82,7 +82,7 @@ public class CardEmulationService extends HostApduService {
                         vcard.Dispose();                                                            //      scrub the current image
                         vcard = null;
                 }
-                vcard = VCard.FactoryImageLoad(VCard.ActiveCardGet());                              //      reload the active card's image
+                vcard = VCard.FactoryImageLoad(VCard.ActiveCardIdGet());                            //      reload the active card's image
                 vcard.Reset();                                                                      //      and clear the 'RAM' variables
                 byte[] baFci    = vcard.Select(apdu.baRxData);                                      // Do the selection and get the FCI in response.
                 baResponse =  Apdu.BuildResponse(baFci, Apdu.SW.NO_ERROR);                          // return it with the happy message.

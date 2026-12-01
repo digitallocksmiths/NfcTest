@@ -4,6 +4,7 @@ import static java.lang.System.arraycopy;
 
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
+import android.os.Build;
 import android.util.Base64;
 import android.util.Log;
 
@@ -12,11 +13,17 @@ import androidx.annotation.NonNull;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
+import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.security.GeneralSecurityException;
+import java.security.KeyPairGenerator;
 import java.security.KeyStore;
+import java.security.cert.Certificate;
+import java.util.Calendar;
+import javax.security.auth.x500.X500Principal;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStoreException;
 import java.security.NoSuchAlgorithmException;
@@ -83,6 +90,10 @@ public abstract class VCard {
     static final String szImageCipher = "AES/GCM/NoPadding";            // image file encryption
     static final int    iGcmIvSize    = 12;                             // bytes of IV at the start of an image file
     static final int    iGcmTagSize   = 16;                             // bytes of GCM tag at its end
+    static final String szRsaSuffix     = "Rsa";                        // card identity key alias: <card id>.Rsa
+    static final String szCertExtension = ".cer";                       // its certificate: <card dir>/<card id>.cer
+    static final int    iRsaKeySize     = 2048;
+    static final int    iRsaCertYears   = 25;                           // validity of the self-signed certificate
 
 
     // Shared by all cards                                              // one key store and one image root per app
@@ -185,6 +196,72 @@ public abstract class VCard {
     }
 
 
+    // ===============================================
+    // Card identity key:
+    //      every card has its own RSA 2048 key pair,
+    //      held in the AndroidKeyStore under the alias
+    //      <card id>.Rsa. It is made once, when the
+    //      card id first gets a directory, and lasts
+    //      until the card is deleted: saving or
+    //      re-importing the image leaves it alone.
+    //      The Keystore self-signs a certificate for
+    //      the public key; it is exported to
+    //      <card dir>/<card id>.cer (PEM text).
+    // ===============================================
+    private static String RsaAlias(String szCardId)    { return szCardId + "." + szRsaSuffix; }
+    private static String RsaCertFile(String szCardId) { return szCardId + szCertExtension; }
+
+    private static void RsaKeyEnsure(Nvm cardNvm) throws VirtualCardException {                     // create the key pair if absent, export its certificate if absent
+        String szCardId = KeyCardId(cardNvm);
+        String szAlias  = RsaAlias(szCardId);
+        try {
+            if (!keyStore.containsAlias(szAlias)) {
+                Calendar start = Calendar.getInstance();
+                Calendar end   = Calendar.getInstance();
+                end.add(Calendar.YEAR, iRsaCertYears);
+                KeyPairGenerator keyGen = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_RSA, szKeyStore);
+                KeyGenParameterSpec.Builder spec = new KeyGenParameterSpec.Builder(szAlias,
+                                                       KeyProperties.PURPOSE_SIGN    | KeyProperties.PURPOSE_VERIFY |
+                                                       KeyProperties.PURPOSE_DECRYPT | KeyProperties.PURPOSE_ENCRYPT);     // fixed at creation: can't be added later
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {                        // Android 14+: OAEP's MGF1 may use SHA-256 too
+                    spec.setMgf1Digests(KeyProperties.DIGEST_SHA256);                                       //      (older Keystores allow only SHA-1 for MGF1)
+                }
+                keyGen.initialize(spec
+                        .setKeySize(iRsaKeySize)
+                        .setDigests(KeyProperties.DIGEST_SHA256)                                    // signatures and OAEP
+                        .setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1, KeyProperties.SIGNATURE_PADDING_RSA_PSS)
+                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_OAEP, KeyProperties.ENCRYPTION_PADDING_RSA_PKCS1)
+                        .setCertificateSubject(new X500Principal("CN=" + szCardId))                 // a signing key gets a genuinely self-signed certificate
+                        .setCertificateSerialNumber(BigInteger.valueOf(System.currentTimeMillis()))
+                        .setCertificateNotBefore(start.getTime())
+                        .setCertificateNotAfter(end.getTime())
+                        .build());
+                keyGen.generateKeyPair();
+                Log.d(TAG, "RsaKeyEnsure: created " + szAlias);
+            }
+
+            File cert = new File(cardNvm.szImageDir, RsaCertFile(szCardId));
+            if (!cert.exists()) {                                                                   // a new card, or a re-import wiped its directory
+                Certificate certificate = keyStore.getCertificate(szAlias);
+                String szBase64 = Base64.encodeToString(certificate.getEncoded(), Base64.NO_WRAP);
+                StringBuilder sbPem = new StringBuilder("-----BEGIN CERTIFICATE-----\n");             // PEM: Base64 DER in 64 character lines
+                for (int i = 0; i < szBase64.length(); i += 64) {
+                    sbPem.append(szBase64, i, Math.min(i + 64, szBase64.length())).append('\n');
+                }
+                sbPem.append("-----END CERTIFICATE-----\n");
+                try (FileOutputStream out = new FileOutputStream(cert)) {
+                    out.write(sbPem.toString().getBytes(StandardCharsets.US_ASCII));
+                }
+                Log.d(TAG, "RsaKeyEnsure: exported " + cert.getName());
+            }
+        }
+        catch (GeneralSecurityException | ProviderException | IOException e) {
+            Log.d(TAG, "RsaKeyEnsure: " + szAlias + ": " + e.getMessage());
+            throw new VirtualCardException("VCard: RSA key creation failed: " + szAlias);
+        }
+    }
+
+
 
 
     // ===============================================
@@ -216,6 +293,25 @@ public abstract class VCard {
     public String CardIdGet() {
         //byte[] baUid = UidGet();
         return HexString(baUID);
+    }
+
+    // ===============================================
+    // CardPublicKeyGet:
+    //      the card's certificate file (PEM text),
+    //      which carries its RSA public key.
+    //      null if the card has no stored image
+    //      (e.g. CMD0) or no certificate.
+    // ===============================================
+    public String CardPublicKeyGet() {
+        if (nvm == null) { return null; }
+        File cert = new File(nvm.szImageDir, RsaCertFile(KeyCardId(nvm)));
+        try (Scanner scanner = new Scanner(cert, "US-ASCII")) {
+            return scanner.useDelimiter("\\A").hasNext() ? scanner.next() : null;
+        }
+        catch (IOException e) {
+            Log.d(TAG, "CardPublicKeyGet: " + e.getMessage());
+            return null;
+        }
     }
 
     private static String HexString(byte[] ba) {
@@ -306,7 +402,10 @@ public abstract class VCard {
     //
     // ===============================================
     public void ImageSave() throws VirtualCardException,  VirtualCardException, Exception {
-        if (nvm == null) { nvm = new Nvm(szImageRoot + CardIdGet()); }                              // first save: the card's directory is named by its UID
+        if (nvm == null) {                                                                          // first save: the card's directory is named by its UID
+            nvm = new Nvm(szImageRoot + CardIdGet());
+            RsaKeyEnsure(nvm);                                                                      //      and a new card id gets its identity key
+        }
         int iImageSize = 4 +                                                                        // iAge
                          SerializeOverhead + baShell.length +                                       // baShell
                          SerializeOverhead + baName.length +                                        // baName
@@ -358,6 +457,7 @@ public abstract class VCard {
             vc.nvm = new Nvm(szImageRoot + vc.CardIdGet());                                         // parsing went well so this UID's directory
             vc.nvm.WipeDirectory();                                                                 //      loses any older image of the same card
             KeysDelete(vc.CardIdGet());                                                             //      and its keys: the new image gets fresh ones
+            RsaKeyEnsure(vc.nvm);                                                                   // same card id keeps its RSA key; a new one gets one. (Re)export the certificate.
             vc.ImageSave();                                                                         // Now save the new one.
 
             vc.szFilename = file.getName();
@@ -381,7 +481,7 @@ public abstract class VCard {
             EncodeJsonByteArray(jsonCardImage, "baShell", baShell);
             jsonCardImage.put ("szName", NameGet());
             jsonCardImage.put ("szTitle", TitleGet());
-            EncodeJsonByteArray(jsonCardImage, "baUid", baUID);
+            EncodeJsonByteArray(jsonCardImage, "baUID", baUID);
             JsonExport(jsonCardImage);
         } catch (JSONException e) {
             throw new VirtualCardException("Error exporting Json: " + szJsonFilename);
@@ -407,10 +507,10 @@ public abstract class VCard {
     //
 
     public static class CardInfo {                                                                  // what the card picker shows
-        public final String szId;
+        public final String szCardId;
         public final String szName;
         public final String szTitle;
-        CardInfo(String szId, String szName, String szTitle) { this.szId = szId; this.szName = szName; this.szTitle = szTitle; }
+        CardInfo(String szCardId, String szName, String szTitle) { this.szCardId = szCardId; this.szName = szName; this.szTitle = szTitle; }
     }
 
     public static ArrayList<CardInfo> CardList() {                                                  // all stored cards, in id order
@@ -440,7 +540,7 @@ public abstract class VCard {
         }
     }
 
-    public static String ActiveCardGet() {                                                          // null if none chosen yet
+    public static String ActiveCardIdGet() {                                                        // null if none chosen yet
         try (BufferedReader reader = new BufferedReader(new FileReader(szImageRoot + szActiveCard))) {
             String szCardId = reader.readLine();
             return ((szCardId == null) || szCardId.trim().isEmpty()) ? null : szCardId.trim();
@@ -450,7 +550,7 @@ public abstract class VCard {
         }
     }
 
-    public static void ActiveCardSet(String szCardId) throws VirtualCardException {                 // write then rename, so a reader never sees half a file
+    public static void ActiveCardIdSet(String szCardId) throws VirtualCardException {               // write then rename, so a reader never sees half a file
         File tmp = new File(szImageRoot + szActiveCard + ".tmp");
         try (FileWriter writer = new FileWriter(tmp)) {
             writer.write(szCardId);
@@ -506,13 +606,14 @@ public abstract class VCard {
         if (!new File(nvm.szImageDir).delete()) { Log.d(TAG, "ImageDelete: directory not removed"); }
         nvm = null;
         KeysDelete(szCardId);                                                                       // the image's keys go with it
+        KeyDelete(RsaAlias(szCardId));                                                              //      and so does the card's identity key
 
-        if (szCardId.equals(ActiveCardGet())) {                                                     // the default card has gone: promote another, if any
+        if (szCardId.equals(ActiveCardIdGet())) {                                                   // the default card has gone: promote another, if any
             ArrayList<CardInfo> cards = CardList();
             if (cards.isEmpty()) {
                 if (!new File(szImageRoot + szActiveCard).delete()) { Log.d(TAG, "ImageDelete: ActiveCard not removed"); }
             } else {
-                try                             { ActiveCardSet(cards.get(0).szId); }
+                try                             { ActiveCardIdSet(cards.get(0).szCardId); }
                 catch (VirtualCardException e)  { Log.d(TAG, "ImageDelete: " + e.getMessage()); }
             }
         }

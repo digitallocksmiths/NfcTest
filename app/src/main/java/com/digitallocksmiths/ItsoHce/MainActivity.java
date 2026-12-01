@@ -87,7 +87,7 @@ public class MainActivity extends AppCompatActivity {
 
         try {
             VCard.Initialize(GetImageDirectory());                                                      // set up the classes NVM
-            vcard = VCard.FactoryImageLoad(VCard.ActiveCardGet());                                      // Load the active CM image
+            vcard = VCard.FactoryImageLoad(VCard.ActiveCardIdGet());                                    // Load the active CM image
         } catch (VCard.VirtualCardException e) {
             Log.d(TAG, "onCreate: Trouble loading image: " + e.getMessage());
             throw new RuntimeException(e);
@@ -200,7 +200,7 @@ public class MainActivity extends AppCompatActivity {
         }
         try {
             vcard = VCard.ImageImportJson(szJsonFilename);
-            VCard.ActiveCardSet(vcard.CardIdGet());                                                 // an imported card becomes the default
+            VCard.ActiveCardIdSet(vcard.CardIdGet());                                               // an imported card becomes the default
             Print("Image import: " + vcard.szFilename + " (card " + vcard.CardIdGet() + ")\n");
             ShowTitle();
             return;
@@ -226,7 +226,7 @@ public class MainActivity extends AppCompatActivity {
             try {
                     vcard.Dispose();                                                                // the service may have updated the image since we
                     vcard = null;                                                                   //      loaded it, so export a fresh copy from NVM
-                    vcard = VCard.FactoryImageLoad(VCard.ActiveCardGet());
+                    vcard = VCard.FactoryImageLoad(VCard.ActiveCardIdGet());
                     vcard.ImageExportJson(szJsonFilename);
                     //Print("Image save: " + vcard.szSavedAsFilename + "\n");
             }
@@ -283,13 +283,13 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
-        String   szActive = VCard.ActiveCardGet();
+        String   szActive = VCard.ActiveCardIdGet();
         String[] aszItems = new String[cards.size()];
         int      iChecked = -1;
         for (int i = 0; i < cards.size(); i++) {
             VCard.CardInfo card = cards.get(i);
             aszItems[i] = getString(R.string.title_card, card.szName, card.szTitle);                // szName: szTitle
-            if (card.szId.equals(szActive)) { iChecked = i; }
+            if (card.szCardId.equals(szActive)) { iChecked = i; }
         }
 
         new AlertDialog.Builder(this)
@@ -308,9 +308,9 @@ public class MainActivity extends AppCompatActivity {
             vcard = null;
         }
         try {
-            VCard.ActiveCardSet(card.szId);                                                         // the service picks it up on the next SELECT
-            vcard = VCard.FactoryImageLoad(card.szId);
-            Print("Default card: " + card.szName + ": " + card.szTitle + " (" + card.szId + ")\n");
+            VCard.ActiveCardIdSet(card.szCardId);                                                   // the service picks it up on the next SELECT
+            vcard = VCard.FactoryImageLoad(card.szCardId);
+            Print("Default card: " + card.szName + ": " + card.szTitle + " (" + card.szCardId + ")\n");
         }
         catch (VCard.VirtualCardException e) {
             Print("VirtualCardException: " + e.getMessage() + "\n");
@@ -332,7 +332,7 @@ public class MainActivity extends AppCompatActivity {
             vcard = null;
         }
         try {
-            vcard = VCard.FactoryImageLoad(VCard.ActiveCardGet());
+            vcard = VCard.FactoryImageLoad(VCard.ActiveCardIdGet());
         }
         catch (VCard.VirtualCardException e) {
             Print("VirtualCardException: " + e.getMessage() + "\n");
@@ -368,7 +368,7 @@ public class MainActivity extends AppCompatActivity {
                     vcard = null;
                 }
                 try {
-                    vcard = VCard.FactoryImageLoad(VCard.ActiveCardGet());                          // the new default card, or CMD0 if none are left
+                    vcard = VCard.FactoryImageLoad(VCard.ActiveCardIdGet());                        // the new default card, or CMD0 if none are left
                 }
                 catch (VCard.VirtualCardException e) {
                     Print("VirtualCardException: " + e.getMessage() + "\n");
