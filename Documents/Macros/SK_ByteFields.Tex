@@ -1,0 +1,31 @@
+% ==== bytefield =================================================================
+% Extending the bytefield's bitboxex to permit colour fill
+
+\usepackage{bytefield}
+
+\newcommand{\bitlabel}[2]{%
+    \bitbox[]{#1}{%
+        \raisebox{0pt}[4ex][0pt]{%
+            \turnbox{45}{\fontsize{7}{7}\selectfont#2}%
+        }%
+    }%
+}
+\newcommand{\colourbitbox}[4][tlrb]{%
+    \rlap{\bitbox[#1]{#3}{\color{#2}\rule{\width}{\height}}}%
+    \bitbox[#1]{#3}{#4}
+}
+\newcommand{\colourwordbox}[4][tlrb]{%
+    \rlap{\wordbox[#1]{#3}{\color{#2}\rule{\width}{\height}}}%
+    \wordbox[#1]{#3}{#4}
+}
+
+\newcommand{\colourskippedwords}[1]{%
+    \rlap{\wordbox[]{1}{\color{#1}\rule[3\height]{\width}{4\height}}}%
+    \skippedwords
+}
+
+
+\pagestyle{empty}
+\let\svmaketitle\maketitle
+\def\maketitle{\svmaketitle\thispagestyle{empty}}
+

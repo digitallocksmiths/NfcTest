@@ -1,0 +1,54 @@
+\documentclass[12pt,twoside]{book}
+\usepackage[ %paperheight=297mm, paperwidth=210mm, % Set the height and width of the paper  A4
+            a4paper,
+            layouthoffset=0mm, layoutvoffset=10mm,
+            %showframe, showcrop,
+            nomarginpar,                                % We don't want any margin paragraphs
+            bindingoffset=10mm, left=20mm, right=20mm,  % left/right spce for staples etc
+            includeheadfoot,
+            headheight=20mm,
+            headsep=10mm,
+            textheight=245mm,
+            footskip=24mm,
+]{geometry}
+
+\usepackage{float}                                                          % TOC dots to number
+\usepackage{tocloft}                                                        % TOC dots to number
+\renewcommand{\cftsecleader}{\cftdotfill{\cftdotsep}}
+\setlength{\cftbeforechapskip}{0pt}
+\setlength{\cftbeforesecskip}{0pt}
+
+\input{../Macros/SK_Packages}                    % Libs all our document s use.
+\input{../Macros/SK_BookChapterStyles}           % chapter flavouring
+\input{../Macros/SK_Macros}
+\input{../Macros/SK_ListPaper}
+
+
+% =============================================================================== BIBLIOGRAPHY
+\makeatletter
+\renewenvironment{thebibliography}[1]
+     {\section*{\bibname}% <-- this line was changed from \chapter* to \section*
+      \@mkboth{\MakeUppercase\bibname}{\MakeUppercase\bibname}%
+      \list{\@biblabel{\@arabic\c@enumiv}}%
+           {\settowidth\labelwidth{\@biblabel{#1}}%
+            \leftmargin\labelwidth
+            \advance\leftmargin\labelsep
+            \@openbib@code
+            \usecounter{enumiv}%
+            \let\p@enumiv\@empty
+            \renewcommand\theenumiv{\@arabic\c@enumiv}}%
+      \sloppy
+      \clubpenalty4000
+      \@clubpenalty \clubpenalty
+      \widowpenalty4000%
+      \sfcode`\.\@m}
+     {\def\@noitemerr
+       {\@latex@warning{Empty `thebibliography' environment}}%
+      \endlist}
+\makeatother
+
+
+% =============================================================================== GLOSSARY
+\input{../Macros/SK_Glossary}
+\makeglossaries
+

@@ -1,0 +1,110 @@
+
+\hypersetup{
+    pdftitle    = {\PdfMetaTitle},
+    pdfsubject  = {\PdfMetaSubject},
+    pdfkeywords = {\PdfMetaKeywords},
+    pdfauthor   = {\PdfMetaAuthor}
+}
+
+
+
+\setlength\parskip{0.6em plus 0.1em minus 0.1em}                            % Inter paragraph spacing half EM, give or take a little bit
+\setlength\parindent{0pt}
+
+%================================ Images first page
+\ClearShipoutPicture
+%\AddToShipoutPicture{\put(21,490){\raisebox{-\height}{\hfill  \includegraphics[height=170mm, width=200mm]{../Macros/Background.png}}}}
+%\AddToShipoutPicture{\put(0,845){\raisebox{-\height}{\hfill   \includegraphics[height=297mm, width=7mm]{../Macros/Boarder.png}}}}
+%\AddToShipoutPicture{\put(490,840){\raisebox{-\height}{\hfill \includegraphics[height=35mm, width=35mm]{../Macros/ITSO Promotional Logo_RGB.png}}}}
+
+
+\title{\colour{TitleColour}\textbf{\DocumentTitle} \\ \large \colour{SubTitleColour} \DocumentSubtitle}
+\author{\colour{SubTitleColour}\DocumentAuthor}
+\date{\colour{SubTitleColour}\MakeDaySuffix{\DocumentDay} \MakeMonthName{\DocumentMonth}\, \DocumentYear}
+
+
+\fancypagestyle{plain}{\fancyfoot[CO]{}}         % title page without page #
+\maketitle
+
+\renewcommand{\headrulewidth}{2pt}                                                                          % 1pt header rule thickness
+\renewcommand{\headrule}{\hbox to\headwidth{\color{SubTitleColour}\leaders\hrule height \headrulewidth\hfill}}    % header rule side to side.
+
+\vspace{1cm}
+\begin{tabular}{c c c p{8cm}  }
+ \multicolumn{4}{l}{\large \textbf{\colour{SubTitleColour}Change History}}               \\
+% \hline
+\toprule
+ \textbf{Version} & \textbf{Date}  & \textbf{Author} & \textbf{Description}        \\
+\midrule
+\DocHistory
+\bottomrule
+\end{tabular}
+
+
+%% ===============================================================================
+%\thought {
+%  Red, boxed, Italic Text, indicates incomplete or unverified thoughts.
+%
+%  Corrections, alternatives and general feedback is sought for this material.
+%
+%  \vspace{1em}
+%  \new{Changed or new material is green.}
+%
+%  \vspace{1em}
+%  \old{Removed material is struck through.}
+%}
+
+% ===============================================================================
+    \DocumentWarning
+    \vfill
+    \newpage
+
+%=======================================================================================================
+% Continue from here with page #1 ...
+\newcommand{\NewChapter}[1]{\newpage \chapter{#1} \label{sect:#1}}
+
+\cleardoublepage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\thispagestyle{plain}
+\clearpage
+% =======================================================================================================
+% HEAD Rule, Head & Foot images
+
+\renewcommand{\headrulewidth}{1pt}                                                                          % 1pt header rule thickness
+%\renewcommand{\headrule}{\hbox to\headwidth{\color{SubTitleColour}\leaders\hrule height \headrulewidth\hfill}}    % header rule side to side.
+
+\newlength\FHoffset  \setlength\FHoffset{0mm}
+\newlength\FHleft    \setlength\FHleft{0mm}
+\newlength\FHright   \setlength\FHright{7mm}
+
+\addtolength\headwidth{2\FHoffset}
+\fancyheadoffset{\FHoffset}
+\newbox\FHline
+\setbox\FHline=\hbox{\hsize=\paperwidth%
+  \hspace*{\FHleft}%
+  \rule{\dimexpr\headwidth-\FHleft-\FHright\relax}{\headrulewidth}\hspace*{\FHright}%
+}
+\renewcommand\headrule{\color{SubTitleColour} \vskip-.7\baselineskip\copy\FHline}
+
+%================================ Images from here on
+\ClearShipoutPicture
+%\AddToShipoutPicture{\put(545,840){\raisebox{-\height}{\hfill \includegraphics[height=15mm, width=15mm]{../Macros/ITSO_core-logo.png}}}}
+%\AddToShipoutPicture{\put(0,845){\raisebox{-\height}{\hfill \includegraphics[height=297mm, width=7mm]{../Macros/Boarder.png}}}}
+
+
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\fancypagestyle{plain}{%                                                                                        % first page of a chapter
+    \fancyhf{}%
+    \fancyhead[RO]{\textsc{\DocumentTitle}\hspace{2mm}}
+    \fancyhead[CO]{}                                                 % Header = [doc,date, chapter]
+    \fancyhead[LO]{\textsc{\DocumentRef}}
+    \fancyfoot[RO]{Version \DocumentVersion}                                                                  % Footer = [section, <empty>, page]
+    \fancyfoot[CO]{\thepage\,of\,\pageref{LastPage}}
+    \fancyfoot[LO]{\DocumentYear -\MakeDayTwoDigit{\DocumentMonth}-\MakeDayTwoDigit{\DocumentDay}}
+}
+
+\pagestyle{plain}

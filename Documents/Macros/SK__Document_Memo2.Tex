@@ -1,0 +1,48 @@
+\documentclass[a4paper,12pt,oneside]{article}
+
+\usepackage[a4paper,
+            layouthoffset=0mm, layoutvoffset=10mm,
+            %showframe, showcrop,
+            nomarginpar,                                % We don't want any margin paragraphs
+            bindingoffset=10mm, left=20mm, right=20mm,  % left/right spce for staples etc
+            includeheadfoot,
+            headheight=20mm,
+            headsep=10mm,
+            textheight=243.5mm,
+            footskip=24mm,
+]{geometry}
+
+
+\input{../Macros/SK_Packages}                    % Libs all our document s use.
+\input{../Macros/SK_MemoChapterStyles2}          % chapter flavouring
+\input{../Macros/SK_Macros}
+\input{../Macros/SK_ListPaper}
+
+
+% =============================================================================== BIBLIOGRAPHY
+\makeatletter
+\renewenvironment{thebibliography}[1]
+     {\subsection{\bibname}% <-- this line was changed from \chapter* to \subsection*
+      \@mkboth{\MakeUppercase\bibname}{\MakeUppercase\bibname}%
+      \list{\@biblabel{\@arabic\c@enumiv}}%
+           {\settowidth\labelwidth{\@biblabel{#1}}%
+            \leftmargin\labelwidth
+            \advance\leftmargin\labelsep
+            \@openbib@code
+            \usecounter{enumiv}%
+            \let\p@enumiv\@empty
+            \renewcommand\theenumiv{\@arabic\c@enumiv}}%
+      \sloppy
+      \clubpenalty4000
+      \@clubpenalty \clubpenalty
+      \widowpenalty4000%
+      \sfcode`\.\@m}
+     {\def\@noitemerr
+       {\@latex@warning{Empty `thebibliography' environment}}%
+      \endlist}
+\makeatother
+
+
+% =============================================================================== GLOSSARY
+\input{../Macros/SK_Glossary}
+\makeglossaries

@@ -1,0 +1,246 @@
+% ===================================
+% Display APDUs
+%====================================
+
+\definecolor{ApduTxColour}{rgb}{0.97, 0.91, 0.56}
+\definecolor{ApduRxColour}{rgb}{0.50, 1.00, 0.50}
+\definecolor{ApduAbsentColour}{rgb}{0.75, 0.75, 0.75}
+
+
+\makeatletter
+\tikzset{
+  base/.is choice,
+  base/top/.code={\let\vbox\vtop},
+  base/bottom/.code={\def\pgfutil@minipage[t]{\minipage[b]}},
+  % base/bottom/.code={}, % for plain TeX
+}
+\makeatother
+
+\newcommand{\ByteBox}[3] {
+  \begin{minipage}[t][3cm][t]{3cm}
+      \centering
+      {\,}
+      \linebreak
+      {\textbf{\Large #1}}
+      \linebreak \linebreak
+      {\texttt{\textbf{\color{blue}{\LARGE #2}}}}
+      \linebreak \linebreak
+      {\Large #3}
+  \end{minipage}
+}
+
+\newcommand{\DataBox}[3] {
+  \begin{minipage}[t][3cm][t]{16.75cm}
+  \centering
+    {\,}
+    \linebreak
+    {\textbf{\Large #1}}
+    \linebreak \linebreak
+      {\Large \texttt{\textbf{\color{blue}{\LARGE #2}}}}%
+      \linebreak \linebreak
+      {\Large  #3}
+  \end{minipage}
+}
+
+
+\newcommand{\BytePresent}[3] {   \ByteBox{#1}{#2}{#3} }
+\newcommand{\ByteAbsent}[1]  {   \ByteBox{#1}{---}{absent} }
+\newcommand{\ByteEmpty}      {   \ByteBox{}{}{}}
+\newcommand{\ApduStyle}       {
+    %% Fill Color Styles
+    %\tikzstyle{SendFill}     = [fill=yellow!15]
+    \tikzstyle{SendFill}     = [fill=ApduTxColour]
+    \tikzstyle{AbsentFill}   = [fill=ApduAbsentColour]
+    \tikzstyle{ReceiveFill}  = [fill=ApduRxColour]
+
+    %% Element Styles
+    \tikzstyle{Empty}   = [draw=black, minimum width=3.4cm, minimum height=3.4cm, node distance=3.4cm]
+    \tikzstyle{Send}    = [Empty, SendFill]
+    \tikzstyle{Absent}  = [Empty, AbsentFill]
+    \tikzstyle{Receive} = [Empty, ReceiveFill]
+}
+
+
+\newcommand{\ApduHead}[8] {
+    \begin{tikzpicture}[font=\sffamily, scale=0.45, transform shape]
+    \ApduStyle
+    \node[name=cla,               Send]   {\BytePresent{CLA}{#1}{#2}};
+    \node[name=ins, right of=cla, Send]   {\BytePresent{INS}{#3}{#4}};
+    \node[name=p1,  right of=ins, Send]   {\BytePresent{P1}{#5}{#6}};
+    \node[name=p2,  right of=p1,  Send]   {\BytePresent{P2}{#7}{#8}};
+}
+
+
+\newcommand{\ApduBodyCaseOne} {                                                              % Case 1, no delivery or reception
+    \node[name=Lc,  right of=p2,  Absent] {\ByteAbsent{Lc}};
+    \node[name=Le,  right of=Lc,  Absent] {\ByteAbsent{Le}};
+    \node[name=dummy3,            Empty]  {\ByteEmpty};
+}
+
+\newcommand{\ApduBodyCaseOneIsam} {                                                          % ISAM Case1 sends Lc=0
+    \node[name=Lc,  right of=p2,  Send]   {\BytePresent{Lc}{0x00}{no data}};
+    \node[name=Le,  right of=Lc,  Absent] {\ByteAbsent{Le}};
+    \node[name=dummy3,            Empty]  {\ByteEmpty};
+}
+
+\newcommand{\ApduBodyCaseTwo}[4] {                                                           % Case 2, Le data Expected
+    \node[name=Lc,   right of=p2,       Absent]  {\ByteAbsent{Lc}};
+    \node[name=Le,   right of=Lc,       Send]    {\BytePresent{Le}{#1}{#2}};
+    \node[name=dummy1, below of=cla,    Empty]   {\ByteEmpty};
+    \node[name=dummy2, below of=Lc,     Empty]   {\ByteEmpty};
+    \node[name=dummy3, below of=cla,    Empty]   {\ByteEmpty};
+    \node[name=Rx,     below of=p1,     Receive] {\DataBox{Response Data}{#3}{#4}};
+}
+\newcommand{\ApduBodyCaseThree}[4] {                                                         % Case 3, Lc Delivered
+    \node[name=Lc,     right of=p2,     Send]    {\BytePresent{Lc}{#1}{#2}};
+    \node[name=dummy1, below of=cla,    Empty]   {\ByteEmpty};
+    \node[name=dummy2, below of=Lc,     Empty]   {\ByteEmpty};
+    \node[name=dummy3, below of=cla,    Empty]   {\ByteEmpty};
+    \node[name=Tx,     below of=p1,     Send]    {\DataBox{Command Data}{#3}{#4}};
+    \node[name=Le,     right of=dummy2, Absent]  {\ByteAbsent{Le}};
+}
+
+\newcommand{\ApduBodyCaseFour}[8] {                                                          % Case 4, Lc Delivered & le Recieved
+    \node[name=Lc,     right of=p2,     Send]    {\BytePresent{Lc}{#1}{#2}};
+    \node[name=dummy1, below of=cla,    Empty]   {\ByteEmpty};
+    \node[name=dummy2, below of=Lc,     Empty]   {\ByteEmpty};
+    \node[name=dummy3, below of=dummy1, Empty]   {\ByteEmpty};
+    \node[name=Tx,     below of=p1,     Send]    {\DataBox{Command Data}{#3}{#4}};
+    \node[name=Le,     right of=dummy2, Send]    {\BytePresent{Le}{#5}{#6}};
+    \node[name=Rx,     below of=Tx,     Receive] {\DataBox{Response Data}{#7}{#8}};
+}
+
+
+\newcommand{\ApduTailStatuWord}[2] {
+    \node[name=sw1,    below of=dummy3, Receive] {\BytePresent{SW1}{#1}{}};
+    \node[name=sw2,    right of=sw1,    Receive] {\BytePresent{SW2}{#2}{}};
+    \end{tikzpicture}
+}
+
+
+%=====================================================================================================
+
+\newcommand{\SwTableHead}[1] {
+\begin{center}
+\begin{longtable}[!h]{p{6mm}p{40mm}|p{100mm}}
+       \caption[]{#1 - Status Words}        \label{tab:#1} \\ %[] excludeds the table from the list of tables.
+       \hline
+       \rowcolor[rgb]{ .722,  .8,  .894} \multicolumn{2}{c|}{\textbf{StatusWord}} & \multicolumn{1}{c}{\textbf{Meaning}} \\
+       \hline
+       \endfirsthead
+       \multicolumn{3}{c}%
+       {\tablename\ \thetable\ -- \textit{Continued from previous page}} \\
+       \hline
+       \rowcolor[rgb]{ .722,  .8,  .894} \multicolumn{2}{c|}{\textbf{Status-Word}} & \multicolumn{1}{c}{\textbf{Meaning}} \\
+       \hline
+       \endhead
+       \hline
+       \multicolumn{3}{r}{\footnotesize(continued ...)} \\
+       \endfoot
+       \endlastfoot
+}
+
+\newcommand{\SwTableFoot} {
+    \end{longtable}%
+    \end{center}%
+}
+
+%\newcommand{\SwTableRow}[2] {
+%       \texttt{#1} & Wibble & \CellParagraph{100mm}{ #2 }
+%       \\ \hline
+%}
+
+\newcommand{\SwTableRow}[2] {
+      \texttt{#1} & \raggedleft\scriptsize\textsc{\SwXlat{#1}} & \CellParagraph{100mm}{ #2 }
+      \\ \hline
+}
+
+\newcommand{\SwXlat}[1]{%                                    month number to month name
+\ifthenelse{\equal{#1}{9000}}{No Error}{%
+\ifthenelse{\equal{#1}{6700}}{Wrong Length}{%
+\ifthenelse{\equal{#1}{6B00}}{Bad P1 P2}{%
+\ifthenelse{\equal{#1}{6C00}}{Correct Length}{%
+\ifthenelse{\equal{#1}{6D00}}{Bad Ins}{%
+\ifthenelse{\equal{#1}{6E00}}{Bad Cla}{%
+\ifthenelse{\equal{#1}{6F00}}{Unknown Error}{%
+\ifthenelse{\equal{#1}{6200}}{Warning State Unchanged}{%
+\ifthenelse{\equal{#1}{6200}}{Could Not Be Activated On Cl}{%
+\ifthenelse{\equal{#1}{6281}}{Partial Corruption}{%
+\ifthenelse{\equal{#1}{6282}}{No Match Found}{%
+\ifthenelse{\equal{#1}{6283}}{App Blocked}{%
+\ifthenelse{\equal{#1}{6283}}{Warning Cm Locked}{%
+\ifthenelse{\equal{#1}{62F0}}{Remaining Value Warning}{%
+\ifthenelse{\equal{#1}{62F0}}{Remaining Ipe Warning}{%
+\ifthenelse{\equal{#1}{6300}}{Host Cryptogram Failed}{%
+\ifthenelse{\equal{#1}{6300}}{Certificate Failure}{%
+\ifthenelse{\equal{#1}{6310}}{More Data Available}{%
+\ifthenelse{\equal{#1}{6381}}{File Full}{%
+\ifthenelse{\equal{#1}{63CX}}{Pin Tries Left - X Tries Left}{%
+\ifthenelse{\equal{#1}{6300}}{Authentication Failure}{%
+\ifthenelse{\equal{#1}{6400}}{Eeprom Failure}{%
+\ifthenelse{\equal{#1}{6401}}{Xmem Read Error}{%
+\ifthenelse{\equal{#1}{6402}}{Xmem Error}{%
+\ifthenelse{\equal{#1}{6408}}{Rom Failure}{%
+\ifthenelse{\equal{#1}{6420}}{Ram Failure}{%
+\ifthenelse{\equal{#1}{6440}}{Rng Failure}{%
+\ifthenelse{\equal{#1}{6441}}{Symmetric Crypto Failure}{%
+\ifthenelse{\equal{#1}{6442}}{Asymmetric Crypto Failure}{%
+\ifthenelse{\equal{#1}{6500}}{Memory Error}{%
+\ifthenelse{\equal{#1}{6581}}{Memory Failure}{%
+\ifthenelse{\equal{#1}{6881}}{Logical Channel Not Supported}{%
+\ifthenelse{\equal{#1}{6882}}{Secure Messaging Not Supported}{%
+\ifthenelse{\equal{#1}{6900}}{Command Not Allowed}{%
+\ifthenelse{\equal{#1}{6981}}{Cmd Incompatible With File Org}{%
+\ifthenelse{\equal{#1}{6982}}{Security Status Not Satisfied}{%
+\ifthenelse{\equal{#1}{6983}}{Authentication Method Blocked}{%
+\ifthenelse{\equal{#1}{6984}}{Referenced Data Invalidated}{%
+\ifthenelse{\equal{#1}{6985}}{Conditions Of Use Not Satisfied}{%
+\ifthenelse{\equal{#1}{6986}}{No Current Ef}{%
+\ifthenelse{\equal{#1}{6987}}{Expected Sm Data Objects Missing}{%
+\ifthenelse{\equal{#1}{6988}}{Secure Msg Data Obj Incorrect}{%
+\ifthenelse{\equal{#1}{6999}}{Select Failed}{%
+\ifthenelse{\equal{#1}{6A80}}{Incorrect Parameters In Command Data}{%
+\ifthenelse{\equal{#1}{6A81}}{Function Not Supported}{%
+\ifthenelse{\equal{#1}{6A82}}{File Not Found}{%
+\ifthenelse{\equal{#1}{6A83}}{Record Not Found}{%
+\ifthenelse{\equal{#1}{6A84}}{Not Enough Space}{%
+\ifthenelse{\equal{#1}{6A85}}{Lc Inconsistent With Tlv structure}{%
+\ifthenelse{\equal{#1}{6A86}}{Incorrect P1 P2}{%
+\ifthenelse{\equal{#1}{6A87}}{Lc Inconsistent With Cmd}{%
+\ifthenelse{\equal{#1}{6A88}}{Tlv Object Not Supported}{%
+\ifthenelse{\equal{#1}{6A88}}{Referenced Data Not Found}{%
+\ifthenelse{\equal{#1}{6A89}}{Ef Exists}{%
+\ifthenelse{\equal{#1}{6A8A}}{Df Exists}{%
+\ifthenelse{\equal{#1}{6F39}}{Key Length Unsupported}{%
+\ifthenelse{\equal{#1}{6F10}}{Isam Buffer Length}{%
+\ifthenelse{\equal{#1}{6F32}}{Subtraction Error}{%
+\ifthenelse{\equal{#1}{6F33}}{Invalid Ts}{%
+\ifthenelse{\equal{#1}{6F34}}{Invalid Action Sequence}{%
+\ifthenelse{\equal{#1}{6F35}}{Insufficient Value}{%
+\ifthenelse{\equal{#1}{6F36}}{Invalid Date}{%
+\ifthenelse{\equal{#1}{6F37}}{Access Key Error}{%
+\ifthenelse{\equal{#1}{6F38}}{Algorithm Not Supported}{%
+\ifthenelse{\equal{#1}{6F39}}{Key Format Error}{%
+\ifthenelse{\equal{#1}{6F41}}{Max Isam Sno}{%
+\ifthenelse{\equal{#1}{6F42}}{Insufficient Ipes}{%
+\ifthenelse{\equal{#1}{6F43}}{Max Create Error}{%
+\ifthenelse{\equal{#1}{6F44}}{Data Group Format}{%
+\ifthenelse{\equal{#1}{6F50}}{Ipe Data Field}{%
+\ifthenelse{\equal{#1}{6F61}}{Ipe Missing}{%
+\ifthenelse{\equal{#1}{6F70}}{Wrong Isamid}{%
+\ifthenelse{\equal{#1}{6F71}}{Wrong Rnd H}{%
+\ifthenelse{\equal{#1}{6F72}}{Max Batch Headers}{%
+\ifthenelse{\equal{#1}{6F73}}{No Transaction Messages}{%
+\ifthenelse{\equal{#1}{6F74}}{Max Batch Headers}{%
+\ifthenelse{\equal{#1}{6F80}}{Max Fts}{%
+\ifthenelse{\equal{#1}{6F81}}{Incorrect Id}{%
+\ifthenelse{\equal{#1}{6F82}}{Incorrect Destination}{%
+\ifthenelse{\equal{#1}{6F90}}{Incorrect Configuration}{%
+\ifthenelse{\equal{#1}{6F91}}{Incorrect File Format}{%
+\ifthenelse{\equal{#1}{6FA0}}{Not Emulated}{%
+\ifthenelse{\equal{#1}{6FFF}}{Card needs to be reset}{%
+\ifthenelse{\equal{#1}{9484}}{Algorithm Not Supported}{%
+\ifthenelse{\equal{#1}{9485}}{Invalid Key Check Value}{%
+\ifthenelse{\equal{#1}{6CXX}}{Correct Length Xx}{%
+{Unknown}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}
+

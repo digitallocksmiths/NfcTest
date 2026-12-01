@@ -1,0 +1,41 @@
+
+\thought{
+
+
+Where keys can live:
+
+StrongBox: a separate secure chip, such as the Titan M on Pixels or Samsung's secure element. This is the strongest option. Request it with .setIsStrongBoxBacked(true).
+TEE (Trusted Execution Environment): an isolated secure area of the main processor. Most modern phones use this by default.
+Software only: old or cheap devices and emulators. The key is encrypted on disk, but the protection is weak.
+
+You can check which one you got at runtime with KeyInfo.getSecurityLevel() on API 31+, or isInsideSecureHardware() on older versions.
+
+On a normal phone (not rooted), a hardware-backed key is very safe. The raw key never enters Android's memory, not even your app's. Other apps can't use your app's keys. A thief with the phone gets nothing out of it, especially if you also require user authentication.
+
+On a rooted phone:
+
+Threat	Hardware-backed key	Software-only key
+Extracting the key (copying it off the device)	Very hard. Root controls Android but not the TEE or StrongBox. It would take a rare vulnerability in the secure hardware itself; such flaws have existed but are sophisticated and quickly patched.	Realistic. Root can read the encrypted key files and the keys protecting them.
+Using the key (getting it to sign things)	Realistic. Root can run code as your app or hook into it, then send signing requests. The key stays secret, but the attacker can sign anything while they control the phone.	Realistic
+
+So the main risk on a rooted phone is that the key gets used without permission. The attacker can't take it away, but they can sign with it while they're on the device.
+
+How to reduce the risk:
+
+Require the user for each use: .setUserAuthenticationRequired(true) combined with setUserAuthenticationParameters(...) or BiometricPrompt. 
+The secure hardware itself enforces the fingerprint or PIN, so root can't skip it. 
+This is the strongest protection against misuse.
+.setUnlockedDeviceRequired(true) (API 28+): the key works only while the phone is unlocked.
+StrongBox where available, for the strongest isolation.
+Key attestation, checked on the server. This matters most for your third party. 
+The attestation chain, signed by Google's root certificate, reports:
+whether the key is in TEE, StrongBox or software, whether the bootloader is unlocked and whether the OS passed Verified Boot (rooting almost always means unlocking the bootloader), the OS patch level and which app created the key.
+
+The receiving side can then reject keys that aren't hardware-backed, or that come from unlocked or unverified devices. Root checks inside your app are easy to get around. Attestation is far more reliable because the secure hardware signs it, so the phone's operating system can't fake it.
+
+Play Integrity API is an extra check if you have a backend.
+Plan for compromise: keep certificates short-lived, have a way to revoke a device's certificate, and never treat one key as unlimited authority.
+
+In short: a hardware-backed key on a modern, unrooted phone is about as safe as consumer devices get. Root doesn't usually let an attacker steal it, but it can let them use it. Requiring user authentication per use limits that, and attestation lets the third party detect and refuse rooted or weak devices in the first place.
+
+}

@@ -1,0 +1,361 @@
+
+% Describe the VCard Class.
+%   Intro, how it gets its image, how the HCE service and the GUI use it,
+%   then the public API: one subsection per public method.
+
+% \SubPrototype is \Prototype (see 200_CardEmulationService.Tex) one level down.
+\newcommand{\SubPrototype}[3]{                                                          % {ret}{nam}{params}
+    \subsection{#2} \label{sect:#2}
+    \begin{center} \fcolorbox{black}{lightgray}{\begin{minipage}{0.9\linewidth} \texttt \small \keyw{#1}  \Func{#2} \textbf{(} #3 \textbf{)}  \end{minipage}}\end{center}
+    \vspace{1em}
+}
+
+
+\textbf{VCard} is the abstract base class of every emulated card.
+It owns everything that is common to all card types: the card's identity, its encrypted image in \gls{nvm}, the store of cards held by the application, and the helpers the subclasses share (\gls{tlv} and \gls{fci} construction, key handling, scrubbing of secrets).
+
+What a card actually does with an \gls{apdu} is left to a subclass, one per \gls{cm} type.
+The subclass is chosen by the \gls{fvc} in the card's \gls{shell}:
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{VCard subclasses}
+    \begin{tabular}{|c|l|l|}
+    \hline
+    \rowcolor[rgb]{ .863,  .902,  .945} \textbf{\gls{fvc}} & \textbf{Subclass}   & \textbf{Emulates}                         \\    \hline
+    \texttt{02}                                           & \texttt{Cmd2}       & \gls{cmd2}                                \\    \hline
+    \texttt{0B}                                           & \texttt{Cmd11}      & \gls{cmd11}                               \\    \hline
+    \texttt{0C}                                           & \texttt{Cmd12}      & \gls{cmd12}                               \\    \hline
+    other                                                 & \texttt{Cmd0}       & No card. The stand-in when there is no usable image. \\    \hline
+    \end{tabular}%
+  \label{tab:VCardSubclasses}%
+\end{table}%
+
+Nobody constructs a subclass directly.
+Instead, one of two factories reads the \gls{shell} first and builds the matching subclass:
+\begin{itemize}
+    \item \RefFunc{FactoryImageLoad} for a stored card;
+    \item \RefFunc{ImageImportJson} for a new one.
+\end{itemize}
+
+
+% =================================================================================================================
+\section{The card image}                                 \label{sect:VCardImage}
+
+A card's image is everything the card must remember between sessions: its \gls{shell}, a name and title for display, its \gls{uid}, and whatever the subclass needs (for \gls{cmd11}, its directory, \glspl{ipe}, keys and so on).
+
+\subsection{Where it comes from}
+
+A card starts life as a JSON description exported from a real card or written by hand.
+\RefFunc{ImageImportJson} parses it, builds the subclass, and saves the result as an encrypted image.
+From then on the JSON file is not needed: the card is loaded from its image.
+\RefFunc{ImageExportJson} goes the other way, so a card's current state can be archived or moved to another device.
+
+The JSON object holds, as a minimum, the following members. Byte arrays are Base64 strings; the string \texttt{"null"} stands for an empty array.
+
+\begin{center}
+\small
+\begin{tabular}{|l|l|}
+    \hline
+    \rowcolor[rgb]{ .863,  .902,  .945} \textbf{Member} & \textbf{Content} \\    \hline
+    \texttt{baShell}                                   & The \gls{shell}. Its \gls{fvc} selects the subclass.  \\    \hline
+    \texttt{szName}                                    & Display name, up to 32 bytes.                         \\    \hline
+    \texttt{szTitle}                                   & Display title, up to 32 bytes.                        \\    \hline
+    \texttt{baUID}                                     & The card's \gls{uid}. It names the card in the store. \\    \hline
+    \textit{others}                                    & Whatever the subclass's parser expects.               \\    \hline
+\end{tabular}
+\end{center}
+
+\subsection{Where it is kept}
+
+All cards live under one image root in the application's private storage, set by \RefFunc{Initialize}.
+Each card has its own directory, named by its \gls{uid} as a hex string, which is also the card's identifier throughout the API.
+
+\begin{center}
+\small
+\begin{tabular}{|l|p{24em}|}
+    \hline
+    \rowcolor[rgb]{ .863,  .902,  .945} \textbf{File} & \textbf{Content} \\    \hline
+    \texttt{<root>/<UID>/VCardImageA}                & Image shadow A. \\    \hline
+    \texttt{<root>/<UID>/VCardImageB}                & Image shadow B. \\    \hline
+    \texttt{<root>/<UID>/<UID>.cer}                  & The card's self-signed X.509 certificate, PEM encoded (ASCII) (section \ref{sect:VCardRsa}). \\    \hline
+    \texttt{<root>/ActiveCard}                       & The identifier of the card the service presents to a reader. \\    \hline
+\end{tabular}
+\end{center}
+
+\subsection{Shadows and tearing}
+
+Each card is stored twice.
+Every image starts with a four byte age, which goes up by one on each save.
+A save always overwrites the \emph{older} shadow, so the newer one is untouched while the write is in progress.
+A load reads both shadows and uses the one with the greater age; a shadow that is missing, fails to decrypt, or fails to parse is ignored.
+If the device loses power, or the service is killed, part way through a save, the card simply reverts to its previous state, just as a real card does when it is torn from the field.
+
+\subsection{Encryption}
+
+Each shadow of each card has its own 256 bit \gls{aes} key, generated in the Android Keystore on the first save and never leaving it.
+The key's alias is \texttt{<UID>.VCardImageA} or \texttt{<UID>.VCardImageB}.
+
+The image is encrypted with \gls{aes}-GCM.
+The Keystore chooses a fresh random \gls{iv} for each save, and the key alias is passed as additional authenticated data, which binds the file to its card and shadow: a file copied to another card's directory, or from shadow A to B, will not decrypt.
+The file layout is:
+
+\begin{center}
+\small
+\texttt{\gls{iv} (12 bytes) : ciphertext : GCM tag (16 bytes)}
+\end{center}
+
+Inside, after the age, each base class field is stored as a sentinel byte (\texttt{A5}), a four byte length and the bytes themselves, in the order \gls{shell}, name, title, \gls{uid}.
+The subclass's own data follows; its layout is the subclass's business.
+
+Importing a card over an existing one with the same \gls{uid}, or deleting a card, deletes its image keys as well, so no old image can be decrypted again.
+
+\subsection{Card identity key}                           \label{sect:VCardRsa}
+
+Each card also has its own 2048 bit \gls{rsa} key pair, generated in the Android Keystore under the alias \texttt{<UID>.Rsa}.
+The private key never leaves the Keystore.
+The key pair belongs to the card identifier, not to the image:
+it is created when a new identifier first gets its directory, and it is kept for as long as the card exists.
+Saving the image, or importing a new image for the same \gls{uid}, does not change it.
+
+The key pair is made for signing (SHA-256 with PKCS\#1 v1.5 or PSS padding) and for decryption (OAEP with SHA-256, or PKCS\#1 v1.5 padding).
+For OAEP, the mask generation function MGF1 also uses SHA-256 on Android 14 and later.
+Earlier versions of the Keystore only support SHA-1 for MGF1, so on those devices the key is created without the SHA-256 option and the sender must use SHA-1 for MGF1.
+These permissions are fixed when the key is generated.
+When it is generated, the Keystore issues a self-signed X.509 certificate for the public key, with subject \texttt{CN=<UID>} and a validity of 25 years.
+The certificate is exported in PEM format (Base64 text between \texttt{BEGIN CERTIFICATE} and \texttt{END CERTIFICATE} lines) to \texttt{<UID>.cer} in the card's directory.
+If the file is missing, for instance because an import wiped the directory, it is exported again from the Keystore; the key pair is not regenerated.
+
+Deleting the card deletes the key pair, along with the directory and its certificate.
+
+
+% =================================================================================================================
+\section{Use by the HCE service}                         \label{sect:VCardService}
+
+The \textbf{CardEmulationService} (chapter \ref{chap:CardEmulationService}) holds at most one \textbf{VCard} at a time, and only for the duration of a reader session:
+
+\begin{enumerate}
+    \item \textbf{Service creation.} \RefFunc{Initialize} sets the image root and opens the Keystore.
+    \item \textbf{Select.} The application \textsc{Select} is a warm reset.
+          Any card already held is disposed of.
+          \RefFunc{ActiveCardIdGet} names the active card, and \RefFunc{FactoryImageLoad} loads it afresh.
+          \RefFunc{Reset} clears the card's session state and \RefFunc{Select} builds its \gls{fci}.
+    \item \textbf{Every other \gls{apdu}} is handed to \RefFunc{Dispatch}. The subclass saves its image with \RefFunc{ImageSave} whenever a command changes it.
+    \item \textbf{Deactivation.} \RefFunc{Dispose} scrubs the card's secrets and the service drops it.
+\end{enumerate}
+
+Because the card is reloaded on every \textsc{Select}, the service always sees the latest saved image, including any change the GUI has made to the active card in the meantime.
+
+
+% =================================================================================================================
+\section{Use by the GUI}                                 \label{sect:VCardGui}
+
+The GUI application uses \textbf{VCard} to manage the store of cards; it never sends \glspl{apdu} to them.
+
+\begin{itemize}
+    \item \textbf{Start up.} \RefFunc{Initialize}, then load the active card to show its name and title.
+    \item \textbf{Import.} \RefFunc{ImageImportJson} stores the new card, and \RefFunc{ActiveCardIdSet} makes it the active card.
+    \item \textbf{Export.} The service may have changed the image since the GUI loaded it, so the GUI reloads the active card before calling \RefFunc{ImageExportJson}.
+    \item \textbf{Choose a card.} \RefFunc{CardList} fills the card picker; \RefFunc{ActiveCardIdSet} records the choice. The service picks it up on the next \textsc{Select}.
+    \item \textbf{Delete.} \RefFunc{Delete}, with the GUI supplying the dialogs. The card is reloaded first so the decision is made on its current image.
+\end{itemize}
+
+The GUI and the service run in the same process but hold separate \textbf{VCard} instances.
+They share only what is in \gls{nvm}: the image files and the \texttt{ActiveCard} file.
+\RefFunc{ActiveCardIdSet} writes the file under a temporary name and then renames it, so the service never reads a half written identifier.
+
+
+% =================================================================================================================
+\section{Public API}                                     \label{sect:VCardApi}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{VCard public API}
+    \begin{tabular}{|l|p{24em}|l|}
+    \hline
+    \rowcolor[rgb]{ .863,  .902,  .945} \multicolumn{1}{|c|}{\textbf{Method}}  & \multicolumn{1}{c|}{\textbf{Purpose}}                      & \multicolumn{1}{c|}{\textbf{Ref}} \\    \hline
+    \texttt{Initialize}         & Set the image root and open the Keystore.                  & \ref{sect:Initialize}         \\    \hline
+    \texttt{FactoryImageLoad}   & Load a stored card.                                        & \ref{sect:FactoryImageLoad}   \\    \hline
+    \texttt{ImageImportJson}    & Create and store a card from a JSON file.                  & \ref{sect:ImageImportJson}    \\    \hline
+    \texttt{ImageExportJson}    & Write a card out as a JSON file.                           & \ref{sect:ImageExportJson}    \\    \hline
+    \texttt{ImageSave}          & Encrypt and save the card's image.                         & \ref{sect:ImageSave}          \\    \hline
+    \texttt{CardList}           & List the stored cards.                                     & \ref{sect:CardList}           \\    \hline
+    \texttt{ActiveCardIdGet}    & Which card the service presents.                           & \ref{sect:ActiveCardIdGet}      \\    \hline
+    \texttt{ActiveCardIdSet}    & Choose the card the service presents.                      & \ref{sect:ActiveCardIdSet}      \\    \hline
+    \texttt{Delete}             & Delete the card, if its subclass allows it.                & \ref{sect:Delete}             \\    \hline
+    \texttt{CardIdGet}          & The card's identifier.                                     & \ref{sect:CardIdGet}          \\    \hline
+    \texttt{CardPublicKeyGet}   & The card's certificate (PEM), holding its public key.      & \ref{sect:CardPublicKeyGet}   \\    \hline
+    \texttt{NameGet}, \texttt{NameSet}   & The card's display name.                          & \ref{sect:NameGet}            \\    \hline
+    \texttt{TitleGet}, \texttt{TitleSet} & The card's display title.                         & \ref{sect:TitleGet}           \\    \hline
+    \end{tabular}%
+  \label{tab:VCardApi}%
+\end{table}%
+
+Errors are reported by throwing \texttt{VirtualCardException}, whose message says what went wrong.
+
+
+% ================================================================================================================= Initialize
+\SubPrototype{public static void}{Initialize}{\keyw{String} szImageDirectory}
+
+One-off set up, called once by each user of the class before anything else: by the service in \texttt{onCreate} and by the GUI on start up.
+It records \texttt{szImageDirectory} as the image root, creating it if needed, and opens the Android Keystore.
+
+Throws \texttt{VirtualCardException} if the Keystore cannot be opened.
+
+
+% ================================================================================================================= FactoryImageLoad
+\SubPrototype{public static VCard}{FactoryImageLoad}{\keyw{String} szCardId}
+
+Loads the newer valid shadow of the card \texttt{szCardId} and returns an instance of the subclass its \gls{shell} calls for.
+
+It never fails for want of a card.
+If \texttt{szCardId} is \keyw{null}, names no stored card, or neither shadow can be decrypted and parsed, it returns a \texttt{Cmd0}, the card that is not there.
+A \texttt{Cmd0} has nothing stored and cannot be saved or deleted.
+
+
+% ================================================================================================================= ImageImportJson
+\SubPrototype{public static VCard}{ImageImportJson}{\keyw{String} szJsonFilename}
+
+Reads the JSON card description in \texttt{szJsonFilename} (section \ref{sect:VCardImage}), builds the subclass named by its \gls{shell}, and lets the subclass parse the rest.
+If all goes well the card is saved as a new image.
+A stored card with the same \gls{uid} is replaced: its image files and its image keys are deleted first, so the new image starts at age 1 with fresh keys.
+The card's \gls{rsa} key pair is kept, and its certificate is exported again (section \ref{sect:VCardRsa}).
+A new \gls{uid} gets a new key pair and certificate.
+
+The returned card's \texttt{szFilename} holds the name of the JSON file it came from.
+Importing does not make the card active; call \RefFunc{ActiveCardIdSet} for that.
+
+Throws \texttt{VirtualCardException} if the file cannot be read or parsed. Nothing is stored in that case.
+
+
+% ================================================================================================================= ImageExportJson
+\SubPrototype{public void}{ImageExportJson}{\keyw{String} szJsonFilename}
+
+Writes the card, base class fields first and then the subclass's, to \texttt{szJsonFilename} in the format \RefFunc{ImageImportJson} reads.
+The exported file holds the card's secrets in clear, so it should be treated with the same care as the card itself.
+
+Throws \texttt{VirtualCardException} if the image cannot be encoded or the file cannot be written.
+
+
+% ================================================================================================================= ImageSave
+\SubPrototype{public void}{ImageSave}{}
+
+Serialises the card, base class fields then the subclass's, encrypts it and writes it over the older shadow.
+The first save of a new card creates its directory and its keys.
+The plain text buffer is scrubbed once it has been encrypted.
+
+Subclasses call this whenever a command changes the image; the application only reaches it through \RefFunc{ImageImportJson}.
+
+
+% ================================================================================================================= CardList
+\SubPrototype{public static ArrayList<CardInfo>}{CardList}{}
+
+Returns one \texttt{CardInfo} for each stored card with a readable image, in identifier order.
+A \texttt{CardInfo} holds just what a card picker needs: \texttt{szCardId}, \texttt{szName} and \texttt{szTitle}.
+Only those fields are decoded; the card's secrets are not parsed.
+
+
+% ================================================================================================================= ActiveCardIdGet
+\SubPrototype{public static String}{ActiveCardIdGet}{}
+
+Returns the identifier of the active card, the one the service loads on \textsc{Select}, or \keyw{null} if none has been chosen.
+
+
+% ================================================================================================================= ActiveCardIdSet
+\SubPrototype{public static void}{ActiveCardIdSet}{\keyw{String} szCardId}
+
+Makes \texttt{szCardId} the active card.
+It takes effect at the service's next \textsc{Select}; a session in progress keeps the card it has.
+The identifier is not checked against the store: a bad one gives a \texttt{Cmd0} at the next \textsc{Select}.
+
+Throws \texttt{VirtualCardException} if the file cannot be written.
+
+
+% ================================================================================================================= Delete
+\SubPrototype{public void}{Delete}{\keyw{DeleteUi} ui}
+
+Deletes the card's image, if its subclass allows it.
+The decision is the subclass's, made by its \RefFunc{DeleteCheck} method.
+\textbf{VCard} carries it out, and the caller supplies the user interaction through \texttt{ui}:
+
+\begin{center}
+\small
+\begin{tabular}{|l|p{26em}|}
+    \hline
+    \rowcolor[rgb]{ .863,  .902,  .945} \textbf{\texttt{DeleteUi} method} & \textbf{Called when} \\    \hline
+    \texttt{Ask(szPrompt, onConfirm)} & The policy is \texttt{ASK}. Show \texttt{szPrompt}; run \texttt{onConfirm} only if the user agrees. \\    \hline
+    \texttt{Forbid(szReason)}         & The policy is \texttt{FORBID}, or there is no stored card (a \texttt{Cmd0}). Show \texttt{szReason}. \\    \hline
+    \texttt{Deleted(szCardId)}        & The card has been deleted. \\    \hline
+\end{tabular}
+\end{center}
+
+Deletion removes the image files, the certificate, the card's directory, its image keys and its \gls{rsa} key pair.
+If the deleted card was the active card, the first remaining card becomes active; if none remain, the \texttt{ActiveCard} file is removed.
+After deletion the instance has no image and should be discarded.
+
+
+% ================================================================================================================= CardIdGet
+\SubPrototype{public String}{CardIdGet}{}
+
+Returns the card's identifier: its \gls{uid} as upper case hex.
+This is the name of its directory in the store and the value \RefFunc{ActiveCardIdSet} takes.
+
+
+% ================================================================================================================= CardPublicKeyGet
+\SubPrototype{public String}{CardPublicKeyGet}{}
+
+Returns the contents of the card's certificate file, \texttt{<UID>.cer}: the PEM text of the self-signed X.509 certificate that carries the card's \gls{rsa} public key (section \ref{sect:VCardRsa}).
+The text includes the \texttt{BEGIN CERTIFICATE} and \texttt{END CERTIFICATE} lines, so it can be saved or sent as it is.
+
+Returns \keyw{null} if the card has no stored image (a \texttt{Cmd0}) or the certificate file cannot be read.
+
+
+% ================================================================================================================= NameGet
+\SubPrototype{public String}{NameGet}{}
+\vspace{-1em}
+\begin{center} \fcolorbox{black}{lightgray}{\begin{minipage}{0.9\linewidth} \texttt \small \keyw{public void}  \Func{NameSet} \textbf{(} \keyw{String} szName \textbf{)}  \end{minipage}}\end{center}
+\vspace{1em}
+
+The card's display name.
+It is held as 32 bytes, so a longer name is truncated and a shorter one is padded; \texttt{NameGet} trims the padding.
+Setting it changes the instance only; it is saved with the next \RefFunc{ImageSave}.
+
+
+% ================================================================================================================= TitleGet
+\SubPrototype{public String}{TitleGet}{}
+\vspace{-1em}
+\begin{center} \fcolorbox{black}{lightgray}{\begin{minipage}{0.9\linewidth} \texttt \small \keyw{public void}  \Func{TitleSet} \textbf{(} \keyw{String} szTitle \textbf{)}  \end{minipage}}\end{center}
+\vspace{1em}
+
+As \RefFunc{NameGet}, for the card's display title.
+
+
+% =================================================================================================================
+\section{Subclass interface}                              \label{sect:VCardSubclass}
+
+Each subclass implements these abstract methods.
+They are \keyw{protected}, so outside the class hierarchy only the service, which shares the package, calls the first four.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{VCard abstract methods}
+    \begin{tabular}{|l|p{26em}|}
+    \hline
+    \rowcolor[rgb]{ .863,  .902,  .945} \textbf{Method} & \textbf{Purpose} \\    \hline
+    \texttt{Reset()}            \label{sect:Reset}       & Clear the session state, as a card does on power up. \\    \hline
+    \texttt{Select(baAid)}      \label{sect:Select}      & Return the \gls{fci}'s \texttt{A5} \gls{tlv} for the selected \gls{aid}. \\    \hline
+    \texttt{Dispatch(apdu)}     \label{sect:Dispatch}    & Process one \gls{apdu}. The response is always returned by throwing \texttt{Apdu.ExitException}. \\    \hline
+    \texttt{Dispose()}          \label{sect:Dispose}     & Overwrite the card's secrets before the instance is abandoned to the garbage collector. \\    \hline
+    \texttt{DeleteCheck()}      \label{sect:DeleteCheck} & May this card be deleted? \texttt{OK}, \texttt{ASK} or \texttt{FORBID}. \\    \hline
+    \texttt{ImageGetSize()}                              & The number of bytes \texttt{ImageSerialize} will write. \\    \hline
+    \texttt{ImageSerialize(buffer)}                      & Append the subclass's image data to \texttt{buffer}. \\    \hline
+    \texttt{ImageDeserialize(buffer)}                    & Read it back, in the same order. \\    \hline
+    \texttt{JsonParse(json)}                             & Read the subclass's members of a JSON card description. \\    \hline
+    \texttt{JsonExport(json)}                            & Write them. \\    \hline
+    \end{tabular}%
+  \label{tab:VCardAbstract}%
+\end{table}%
+

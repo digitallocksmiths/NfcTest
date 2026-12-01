@@ -1,0 +1,95 @@
+
+\setlength\parskip{0.6em plus 0.1em minus 0.1em}                            % Inter paragraph spacing half EM, give or take a little bit
+\setlength\parindent{0pt}
+
+
+\title{\colour{ItsoBlue}\DocumentTitle \\ \large \DocumentSubtitle}
+\author{\colour{ItsoBlue}\DocumentAuthor}
+\date{\colour{ItsoBlue}\MakeDaySuffix{\DocumentDay} \MakeMonthName{\DocumentMonth}\, \DocumentYear}
+
+
+\fancypagestyle{plain}{\fancyfoot[CO]{}}         % title page without page #
+\maketitle
+
+\renewcommand{\headrulewidth}{2pt}                                                                          % 1pt header rule thickness
+\renewcommand{\headrule}{\hbox to\headwidth{\color{ItsoBlue}\leaders\hrule height \headrulewidth\hfill}}    % header rule side to side.
+
+\vspace{1cm}
+\begin{tabular}{c c c p{8cm}  }
+ \multicolumn{4}{l}{\large \textbf{\colour{ItsoBlue}Change History}}               \\
+% \hline
+\toprule
+ \textbf{Version} & \textbf{Date}  & \textbf{Author} & \textbf{Description}        \\
+\midrule
+\DocHistory
+\bottomrule
+\end{tabular}
+
+
+%% ===============================================================================
+%\thought {
+%  Red, boxed, Italic Text, indicates incomplete or unverified thoughts.
+%
+%  Corrections, alternatives and general feedback is sought for this material.
+%
+%  \vspace{1em}
+%  \new{Changed or new material is green.}
+%
+%  \vspace{1em}
+%  \old{Removed material is struck through.}
+%}
+
+% ===============================================================================
+    \DocumentWarning
+    \vfill
+    \newpage
+
+%=======================================================================================================
+% Continue from here with page #1 ...
+\newcommand{\NewChapter}[1]{\newpage \chapter{#1} \label{sect:#1}}
+
+\cleardoublepage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\thispagestyle{plain}
+\clearpage
+% =======================================================================================================
+% HEAD Rule, Head & Foot images
+
+\renewcommand{\headrulewidth}{1pt}                                                                          % 1pt header rule thickness
+%\renewcommand{\headrule}{\hbox to\headwidth{\color{ItsoBlue}\leaders\hrule height \headrulewidth\hfill}}    % header rule side to side.
+
+\newlength\FHoffset  \setlength\FHoffset{0mm}
+\newlength\FHleft    \setlength\FHleft{0mm}
+\newlength\FHright   \setlength\FHright{7mm}
+
+\addtolength\headwidth{2\FHoffset}
+\fancyheadoffset{\FHoffset}
+\newbox\FHline
+\setbox\FHline=\hbox{\hsize=\paperwidth%
+  \hspace*{\FHleft}%
+  \rule{\dimexpr\headwidth-\FHleft-\FHright\relax}{\headrulewidth}\hspace*{\FHright}%
+}
+\renewcommand\headrule{\color{ItsoBlue} \vskip-.7\baselineskip\copy\FHline}
+
+%\phantomsection
+\ClearShipoutPicture
+\AddToShipoutPicture{\put(515,850){\raisebox{-\height}{\hfill \includegraphics[height=30mm, width=30mm]{../Macros/ItsoHeaderV2.png}}}}
+\AddToShipoutPicture{\put(62,3){\includegraphics[height=3cm, width=0.88\paperwidth]{../Macros/ItsoFooterRight.png}}}
+
+
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\fancypagestyle{plain}{%                                                                                        % first page of a chapter
+    \fancyhf{}%
+    \fancyhead[RO]{\textsc{\DocumentTitle -V\DocumentVersion}\hspace{7mm}}                                                 % Header = [doc,date, chapter]
+    \fancyhead[CO]{}
+    \fancyhead[LO]{}
+    \fancyfoot[RO]{{\thepage \hspace{2em}}}                                                                  % Footer = [section, <empty>, page]
+    \fancyfoot[CO]{\DocumentYear -\MakeDayTwoDigit{\DocumentMonth}-\MakeDayTwoDigit{\DocumentDay}}
+    \fancyfoot[LO]{}
+}
+
+\pagestyle{plain}

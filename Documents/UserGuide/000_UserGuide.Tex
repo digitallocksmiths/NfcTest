@@ -1,0 +1,150 @@
+\newcommand{\DocumentInternal}{1}%                  0: public 1:Internal
+
+%\input{../Macros/SK__Document_Book}
+\input{../Macros/SK__Document_Memo2}
+\input{../Macros/SK_Apdus}
+\input{../Macros/SK_ByteFields}
+
+
+\newcommand{\IsamCommand}[1]{\hyperref[sect:#1]{\textsc{#1}}}
+
+%========================================================================================================================
+% Auto sort out the title date and the footer
+%===========================================
+
+%PDF Meta Data
+\renewcommand{\PdfMetaTitle}{NFC - CMD11 Test App}
+\renewcommand{\PdfMetaSubject}{User Guide and Reference}
+\renewcommand{\PdfMetaAuthor}{Sean Kelly}
+\renewcommand{\PdfMetaKeywords}{ITSO, CMD11, NFC}
+
+
+%Cover Page
+\newcommand{\DocumentRef}{DLS NFC Cmd11}
+\newcommand{\DocumentTitle}{Android VCard \\ ITSO Media emulation}          % See Redef below after cover page
+\newcommand{\DocumentSubtitle}{\vspace{1em} User Guide and Reference.}
+\newcommand{\DocumentAuthor}{Sean Kelly}
+\newcommand{\DocumentCompany}{Digital Locksmiths Ltd.}
+
+\newcommand{\DocumentName}{Android CMD11 Emulation}
+\newcommand{\DocumentVersion}{1}
+
+\newcommand{\DocumentDay}{16}               % 1..31   no leading zeros.
+\newcommand{\DocumentMonth}{11}             % 1..12
+\newcommand{\DocumentYear}{2026}            % four digits.
+
+
+% still need to manually fix the Change history.
+\newcommand{\DocHistory}{
+ 1  & 16/11/2026 & SK & Setup framework.             \\
+}
+
+%========================================================================================================================
+
+\newcommand{\DocumentWarning}{
+
+    \vspace{1cm}
+    \begin{center}
+    \textit{This document is incomplete.}
+
+    \includegraphics[height=4cm, width=4cm]{../Macros/WIP.png}
+
+%    \thought{
+%        \vspace{5mm}
+%        Another message can go here
+%        \vspace{5mm}
+%    }
+    \end{center}
+
+
+% {
+% \vspace{10mm}
+% \raggedleft
+% Source of document: ITSO \\
+% ITSO - Technology Manager
+%
+% \vspace{45mm}
+% \raggedright
+% Document type: ITSO Developer Guidance \\
+% Document subtype: Guidance
+% }
+
+}
+
+%========================================================================================================================
+
+
+\SetWatermarkText{}
+\NewWatermarkTop{Discussion Paper}
+%\NewWatermarkBottom{\PublishYear-\MakeDayTwoDigit{\PublishMonth}-\MakeDayTwoDigit{\PublishDay} --- V\PublishVersion}
+
+%\setlength{\skip\footins}{1.2pc plus 5pt minus 2pt}
+\setlength{\skip\footins}{5mm}
+%\addtolength{\skip\footins}{1pc plus 0pt}
+% ===============================================================================
+
+\begin{document}
+
+\input{../Macros/SK_MemoCover2}            % Intro pages and set the headers etc.
+
+
+\renewcommand{\DocumentTitle}{Android VCard}
+
+%% ===============================================================================
+%\ChapterStyleToc
+
+% \nocite{Itso:Part0, Itso:Part1, Itso:Part2, Itso:Part3, Itso:Part4, Itso:Part5, Itso:Part6, Itso:Part7, Itso:Part8, Itso:Part9, Itso:Part10, Itso:Part11}
+
+
+%========================================================================================== Introduction
+\newpage
+\chapter{Introduction}                                   \label{chap:Introduction}
+\input{100_Introduction}
+
+%========================================================================================== Setting Up
+\newpage
+\chapter{CardEmulationService}                           \label{chap:CardEmulationService}
+\input{200_CardEmulationService.Tex}
+
+
+%========================================================================================== Setting Up
+\newpage
+\chapter{VCard}                                          \label{chap:VCard}
+\input{300_VCard.Tex}
+
+
+
+%========================================================================================== Setting Up
+\newpage
+\chapter{Security Issues}                                \label{chap:SecurityIssues}
+\input{900_SecurityIssues.Tex}
+
+
+
+
+%\FloatBarrier
+%\newpage
+%%----------------------------------------------------------------------------------------
+%%	Glossary and Bibliography
+%%----------------------------------------------------------------------------------------%
+%
+%\newpage
+%\input{100_Reference.Tex}
+%
+%\newpage
+%\chapter{Glossary}
+%%%\printnoidxglossaries                      % without index
+%\printglossary[title=, toctitle=]
+%%
+%\bibliographystyle{IEEEtran}
+%
+%\newpage
+%\section{Citations}
+%\patchcmd{\thebibliography}{\section*{\refname}}{}{}{}          % removes the "References" title
+%\bibliography{../CommonText/999_ItsoRefs}
+
+\label{LastPage}
+% that's all folks
+\end{document}
+
+

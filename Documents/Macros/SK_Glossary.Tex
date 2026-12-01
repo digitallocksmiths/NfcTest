@@ -1,0 +1,1212 @@
+
+%\usepackage[nonumberlist]{glossaries}
+%\makenoidxglossaries
+\usepackage[]{glossaries}
+\makeglossaries
+
+
+% =============================================================================
+% Macros to format the glossary
+%
+
+\makeatletter
+\newcommand \Dotfill {\leavevmode \cleaders \hb@xt@ .88em{\hss .\hss }\hfill \kern \z@}
+\makeatother
+
+\makeglossaries
+\renewcommand*\glspostdescription{\Dotfill}
+
+%==============================================================================
+
+\newglossaryentry{aes} {
+    name={AES},
+    description={- Advanced Encryption Standard. \\
+                   A standardized symmetric encryption algorithm designed as a replacement for DES.},
+    first={Advanced Encryption Standard (AES)},
+    text={AES},
+}
+
+\newglossaryentry{aid} {
+    name={AID},
+    description={- Application Identifier. \\
+                   A unique sequence of bytes identifying a selectable application on a smart card.},
+    first={Application Identifier (AID)},
+    text={AID},
+}
+
+\newglossaryentry{ams} {
+    name={AMS},
+    description={- Asset Management System. \\
+                   An Operator's HOPS configured to manages an estate of standard HOPS and POST ISAMs.},
+    first={Asset Management System (AMS)},
+    text={AMS},
+    firstplural={Asset Management Systems (AMSs)},
+    plural={AMSs}
+}
+
+\newglossaryentry{apdu} {
+    name={APDU},
+    description={- Application Protocol Data Unit. \\
+                   The application commands and responses exchanged between a smartcard reader and a smartcard.},
+    first={Application Protocol Data Unit (APDU)},
+    text={APDU},
+    firstplural={Application Protocol Data Units (APDUs)},
+    plural={APDUs}
+}
+
+
+
+\newglossaryentry{appclash} {
+    name={App-Clash},
+    description={- Application Clash. \\
+                   The simultaneous discovery of more than one application that offers the same services to the Terminal.
+                   This usually leads to an arbitration process and incurs delays at ticket reading devices.},
+    first={Application Clash (App-Clash)},
+    text={App-Clash},
+}
+
+\newglossaryentry{atr} {
+    name={ATR},
+    description={- Answer to Reset. \\
+                   The initial message, delivered by the card, to indicate its status and operating param- eters.},
+    first={Answer to Reset (ATR)},
+    text={ATR},
+}
+
+\newglossaryentry{B} {
+    name={B},
+    description={- Block size. \\
+                   The size of a \gls{shell}'s storage sectors. Indicated as a parameter within the \gls{shell} data record.},
+    first={\textit{B}},
+    text={\textit{B}},
+}
+
+\newglossaryentry{ber} {
+    name={BER},
+    description={- Basic Encoding Rules.}
+    first={BER},
+    text={BER},
+}
+
+
+\newglossaryentry{cbc} {
+    name={CBC},
+    description={- Cipher block chaining. \\
+                   Each plaintext block is XORed with the proceeding ciphertext block before encryption.},
+    first={Cipher Block Chaining (CBC)},
+    text={CBC},
+}
+
+
+\newglossaryentry{cc} {
+    name={CC},
+    description={- Common Criteria . \\
+                   An internationally standardized methodology for specifying, evaluating and assuring the quality of security measures.},
+    first={Common Criteria (CC)},
+    text={CC},
+}
+
+\newglossaryentry{ccs} {
+    name={CCS},
+    description={- Committal Confirmation Signature. \\
+                   Proof from the media that data has been written to non-volatile storage.},
+    first={Committal Confirmation Signature (CCS)},
+    text={CCS},
+}
+
+\newglossaryentry{cid} {
+    name={CID},
+    description={- Card Identifier.},
+    first={CID},
+    text={CID},
+    firstplural={CIDs},
+    plural={CIDs}
+}
+
+
+\newglossaryentry{cir} {
+    name={CIR},
+    description={- Code Integrity Record. \\
+                   A data structure containing a checksum of a region of memory.},
+    first={Code Integrity Record (CIR)},
+    text={CIR},
+    firstplural={Code Integrity Records (DCTs)},
+    plural={CIRs}
+}
+
+\newglossaryentry{cla} {
+    name={CLS},
+    description={- Class Byte. \\
+                   The APDU header byte indicating the Class of the APDU packet.},
+    first={CLA},
+    text={CLA},
+}
+
+\newglossaryentry{cm} {
+    name={CM},
+    description={- Customer Media. \\
+                   The token, card, phone, wearable, or otherwise, that serves as the ticket carrier.},
+    first={Customer Medium (CM)},
+    text={CM},
+    firstplural={Customer Media (CMs)},
+    plural={CMs}
+}
+
+\newglossaryentry{cmac} {
+    name={CMAC},
+    description={- Cipher-based Message Authentication Code.},
+    first={Cipher-based Message Authentication Code (CMAC)},
+    text={CMAC},
+}
+
+\newglossaryentry{cmd} {
+    name={CMD},
+    description={- Customer Media Definition. \\
+                   The prescription for data storage, security settings and rules for accessing a specific types of media.},
+    first={Customer Media Definition (CMD)},
+    text={CMD},
+    firstplural={Customer Media Definitions (CMDs)},
+    plural={CMDs}
+}
+
+\newglossaryentry{cmd1} {
+    name={CMD1},
+    sort={CMD01},
+    description={- Mifare Classic 1K - Customer Media Definition.}
+}
+
+\newglossaryentry{cmd2} {
+    name={CMD2},
+    sort={CMD02},
+    description={- Generic Microprocessor - Customer Media Definition.}
+}
+
+\newglossaryentry{cmd3} {
+    name={CMD3},
+    sort={CMD03},
+    description={- Mifare Classic 4K - Customer Media Definition.}
+}
+
+\newglossaryentry{cmd4} {
+    name={CMD4},
+    sort={CMD04},
+    description={- NXP Ultralight - 'Compact' Customer Media Definition.}
+}
+
+\newglossaryentry{cmd5} {
+    name={CMD5},
+    sort={CMD05},
+    description={- Innovision Jewel - 'Compact' Customer Media Definition.}
+}
+
+\newglossaryentry{cmd6} {
+    name={CMD6},
+    sort={CMD06},
+    description={- Oyster - 'Compact' Customer Media Definition.}
+}
+
+\newglossaryentry{cmd7} {
+    name={CMD7},
+    sort={CMD07},
+    description={- NXP DESFire D40 - Customer Media Definition.}
+}
+
+\newglossaryentry{cmd8} {
+    name={CMD9},
+    sort={CMD08},
+    description={- NXP NTAG - Customer Media Definition.}
+}
+
+\newglossaryentry{cmd9} {
+    name={CMD9},
+    sort={CMD09},
+    description={- NTAG - 'Low-cost' Customer Media Definition.}
+}
+
+
+\newglossaryentry{cmd10} {
+    name={CMD10},
+    sort={CMD10},
+    description={- NXP Ultralight EV1 - 'Low-cost' Customer Media Definition.}
+}
+
+\newglossaryentry{cmd11} {
+    name={CMD11},
+    sort={CMD11},
+    description={- Intellegent Media - Customer Media Definition for programmable media such as JavaCard, \textsc{Multos} and 'bare metal' Silicon.}
+}
+
+\newglossaryentry{cmd12} {
+    name={CMD12},
+    sort={CMD12},
+    description={- NXP DESFire Media EV1 - Customer Media Definition compatible with DESFire EV1 and later.}
+}
+
+\newglossaryentry{dct} {
+    name={DCT},
+    description={- Device Configuration Table. \\
+                   An ISAM memory table that controls the behaviour of the device.
+                   It holds the device's unique ITSO identity and parameters for communications settings.},
+    first={Device Configuration Table (DCT)},
+    text={DCT},
+    firstplural={Device Configuration Tables (DCTs)},
+    plural={DUTs}
+}
+
+\newglossaryentry{des} {
+    name={DES},
+    description={- Data Encryption Standard. \\
+                   A widely deployed standardized symmetric encryption algorithm.
+                   It has since been replaced by AES},
+    first={Data Encryption Standard (DES)},
+    text={DES},
+}
+
+\newglossaryentry{df} {
+    name={DF},
+    description={- Dedicated File. \\
+                   As defined by ISO/IEC 7816-4\cite{IsoIec:14443-4}.},
+    first={Dedicated File (DF)},
+    text={DF},
+}
+
+\newglossaryentry{dfa} {
+    name={DFA},
+    description={- Differential Fault Analysis. \\
+                   A cryptographic attack performed by comparing the erroneous output from a cryptographic process.},
+    first={Differential Fault Analysis  (DFA)},
+    text={DFA},
+}
+
+\newglossaryentry{dir} {
+    name={Dir},
+    description={- Directory. \\
+                   ITSO data structure describing the products on a card.},
+    first={Directory (Dir)},
+    text={Dir},
+}
+
+\newglossaryentry{dpa} {
+    name={DPA},
+    description={- Differential Power Analysis. \\
+                   Statistical analysis of side-channel leakage relating the power consumption of a device.},
+    first={Differential Power Analysis  (DPA)},
+    text={DPA},
+}
+
+\newglossaryentry{dts} {
+    name={DTS},
+    description={- Date Time Stamp. \\
+                   a 3-byte integer indicating a time with 1 minute resolution.},
+    first={DTS},
+    text={DTS},
+}
+
+\newglossaryentry{dut} {
+    name={DUT},
+    description={- Device Under Test.},
+    first={Device Under Test (DUT)},
+    text={DUT},
+    firstplural={Devices Under Test (DUTs)},
+    plural={DUTs}
+}
+
+\newglossaryentry{E} {
+    name={E},
+    description={- Entries. \\
+                   The number of \glspl{ipe} a \gls{shell} can support. Indicated as a parameter within the \gls{shell} data record.},
+    first={\textit{E}},
+    text={\textit{E}},
+}
+
+\newglossaryentry{e} {
+    name={E},
+    description={- end of communication, Type A.},
+    first={E},
+    text={E},
+    firstplural={Es},
+    plural={Es}
+}
+
+\newglossaryentry{ecc} {
+    name={ECC},
+    description={Elliptic-curve cryptography. \\
+                 Public-key cryptography based on the algebraic structure of elliptic curves over finite fields.},
+    first={Elliptic-curve cryptography (ECC)},
+    text={ECC},
+}
+
+\newglossaryentry{ecp} {
+    name={ECP},
+    description={- Enhanced Contactless Polling.
+                   Apple proprietary extension to ISO 14443-3 for NFC readers.},
+    first={Enhanced Contactless Polling (ECP)},
+    text={ECP},
+}
+
+\newglossaryentry{eeprom} {
+    name={EEPROM},
+    description={- Electrically Erasable Programmable Read-Only Memory. \\
+                   A non-volatile memory technology.},
+    first={Electrically Erasable Programmable Read-Only Memory (EEPROM)},
+    text={EEPROM},
+}
+
+\newglossaryentry{ef} {
+    name={EF},
+    description={- Elementary File. \\
+                   As defined by ISO/IEC 7816-4\cite{IsoIec:14443-4}.},
+    first={Elementary File (EF)},
+    text={EF},
+}
+
+
+
+\newglossaryentry{emv} {
+    name={EMV},
+    description={- Europay Mastercard Visa. \\
+                   The industry standard for bank cards and payment terminals.},
+    first={EMV},
+    text={EMV},
+}
+
+\newglossaryentry{eof} {
+    name={EOF},
+    description={- end of frame, Type B.},
+    first={EOF},
+    text={EOF},
+    firstplural={EOFs},
+    plural={EOFs}
+}
+
+
+
+\newglossaryentry{etu} {
+    name={ETU},
+    description={- elementary time unit.},
+    first={ETU},
+    text={ETU},
+    firstplural={ETUs},
+    plural={ETUs}
+}
+
+\newglossaryentry{fci} {
+    name={FCI},
+    description={- File Control Information. \\
+                   Data returned in response to a Select command describing properties of the selected file or application.},
+    first={File Control Information (FCI)},
+    text={FCI},
+}
+
+\newglossaryentry{fdt} {
+    name={FDT},
+    description={- frame delay time PCD to PICC, Type A.},
+    first={FDT},
+    text={FDT},
+    firstplural={FDTs},
+    plural={FDTs}
+}
+
+
+
+\newglossaryentry{fid} {
+    name={FID},
+    description={- File Identifier. \\
+                   A Number in the range \texttt{0...0xFFFF} identifying a file within a directory.},
+    first={File Identifier (FID)},
+    text={FID},
+    firstplural={File Identifiers (FIDs)},
+    plural={FIDs}
+}
+
+\newglossaryentry{fifo} {
+    name={FIFO},
+    description={- First-In-First-Out. \\
+                   A cyclic buffer ehere the insert operation overwrites the oldest element when full.},
+    first={First-In-First-Out (FIFO)},
+    text={FIFO},
+    plural={FIFOs}
+}
+
+
+\newglossaryentry{fvc} {
+    name={FVC},
+    description={- Format Version Code. \\
+                   An identifier that uniquely indicates the structure and use of the data record it is contained within.},
+    first={Format Version Code (FVC)},
+    text={FVC},
+}
+
+\newglossaryentry{gp} {
+    name={GP},
+    description={- Global Platform. \\
+                   The industry standard card application management specification.},
+    first={Global Platform (GP)},
+    text={GP},
+}
+
+\newglossaryentry{h3} {
+    name={H3},
+    description={- The ISAM, version 3. \\
+                   The precursor to this, V4, implementation.},
+    first={H3},
+    text={H3},
+    firstplural={H3s},
+    plural={H3s}
+}
+
+\newglossaryentry{hce} {
+    name={HCE},
+    description={- Host Card Emulation. \\
+                   A method to emulate the behaviour of a smartcard via a mobile phone's NFC interface.},
+    first={Host Card Emulation (HCE)},
+    text={HCE},
+}
+
+\newglossaryentry{hops} {
+    name={HOPS},
+    description={- Host Operator or Processing System. \\
+                   That element of the back office system defined within this Specification, covering message handling, shell and product accounting, and Asset Management functions.},
+    first={Host Operator or Processing System (HOPS)},
+    text={HOPS},
+    firstplural={Host Operator or Processing Systems (OIDs)},
+    plural={HOPSs}
+}
+
+\newglossaryentry{hsam} {
+    name={HSAM},
+    description={- HPOS-ISAM. \\
+                   An ISAM configured for use in a HOPS.},
+    first={HSAM},
+    text={HSAM},
+}
+
+\newglossaryentry{html} {
+    name={HTML},
+    description={- HyperText Markup Language. \\
+                   The standard markup language for documents designed to be displayed in a web browser.},
+    first={HyperText Markup Language (HTML)},
+    text={HTML},
+}
+
+
+\newglossaryentry{ifd} {
+    name={IFD},
+    description={- Interface Device.\\
+                   The card reader responsible for send it electronic signale to the card and receiving the card's responses.},
+    first={Interface Device (IFD)},
+    text={IFD},
+    firstplural={Interface Devices (IFDs)},
+    plural={IFDs}
+}
+
+\newglossaryentry{ifr} {
+    name={IFR},
+    description={- IPE or DIR FormatRevision number.},
+    first={IPE or DIR FormatRevision (IFR)},
+    text={IFR}
+}
+
+\newglossaryentry{iin} {
+    name={IIN},
+    description={- Issuer Identification Number. \\
+                   This is a six BCD digit number registered with ISO as a unique global identifier, according to ISO/IEC 7812-1.},
+    first={Issuer Identification Number (IIN)},
+    text={IIN},
+    firstplural={Issuer Identification Number (IINs)},
+    plural={IINs}
+}
+
+
+\newglossaryentry{inf} {
+    name={INF},
+    description={- Information Field.},
+    first={INF},
+    text={INF},
+    firstplural={INFs},
+    plural={INFs}
+}
+
+
+\newglossaryentry{ins} {
+    name={INS},
+    description={- Instruction Byte. \\
+                   The APDU header byte indicating the instruction of the APDU packet.},
+    first={INS},
+    text={INS},
+}
+
+\newglossaryentry{ipe} {
+    name={IPE},
+    description={- ITSO Product Entity. \\
+                   ITSO data structure describing a product such as a ticket.},
+    first={ITSO Product Entity (IPE)},
+    text={IPE},
+    firstplural={ITSO Product Entities (IPEs)},
+    plural={IPEs}
+}
+
+\newglossaryentry{irn} {
+    name={IRN},
+    description={- ISAM Reference number. \\
+                   Consisting of 18 numeric only characters printed on the carrier card and duplicated on the body of the ISAM such that each carrier card
+and ISAM can be uniquely identified. },
+    first={ISAM Reference number (IRN)},
+    text={IRN},
+    firstplural={ISAM Reference numbers (IRNs)},
+    plural={IRNs}
+}
+
+
+\newglossaryentry{isam} {
+    name={ISAM},
+    description={- ITSO Secure Application Module. \\
+                   As defined in ITSO 1000-8},
+    first={ISAM},
+    text={ISAM},
+    firstplural={ISAMs},
+    plural={ISAMs}
+}
+
+\newglossaryentry{isamid} {
+    name={ISAMID},
+    description={- ISAM Identity. \\
+                   A unique ISAM identifier is made up of the OID of the operator to whom the ISAM is registered and a unique ISAM serial number},
+    first={ISAM Identity (ISAMID)},
+    text={ISAMID},
+    plural={ISAMIDs}
+}
+
+\newglossaryentry{isg} {
+    name={ISG},
+    description={- ISAM Group Number. \\
+                   A number prescribed by the Service Operator indicating the group to which an ISAM belongs.},
+    first={ISAM Group Number (ISG)},
+    text={ISG},
+}
+
+
+
+\newglossaryentry{isms} {
+    name={ISMS},
+    description={- ITSO Security Management Service. \\
+                   A service that provides secure messages to load keys and other security-related parameters of ISAMs or HSAMs.},
+    first={ITSO Security Management Service (ISMS)},
+    text={ISMS},
+}
+
+\newglossaryentry{isrn} {
+    name={ISRN},
+    description={- ITSO Shell Reference Number. \\
+                   The ISRN is the concatenation of the Issuer Number, Operator identification number and the \gls{issn} Data Elements that uniquely identify this instance of the ITSO Shell.},
+    first={ITSO Shell Reference Number (ISRN)},
+    text={ISRN},
+    firstplural={ITSO Shell Reference Numbers (ISRNs)},
+    plural={ISRNs}
+}
+
+
+\newglossaryentry{iss} {
+    name={ISS},
+    description={- Instruction Stream Signature. \\
+                   Hardware suported execution path monitoring.},
+    first={Instruction Stream Signature (ISS)},
+    text={ISS},
+}
+
+
+\newglossaryentry{issn} {
+    name={ISSN},
+    description={- ITSO Shell Serial Number. \\
+                   A seven BCD digit number, in the range 0 – 9,999,999, that ITSO Licensed Members use to ensure their ITSO Shells are uniquely identified.},
+    first={ITSO Shell Serial Number (ISSN)},
+    text={ISSN},
+    firstplural={ITSO Shell Serial Numbers (ISSNs)},
+    plural={ISSNs}
+}
+
+\newglossaryentry{iv} {
+    name={IV},
+    description={- Initialisation Vector. \\
+                   Input to a cryptographic primitive used to provide the initial state.},
+    first={Initialisation Vector (IV)},
+    text={IV},
+    firstplural={Initialisation Vectors (IVs)},
+    plural={IVs}
+}
+
+\newglossaryentry{kas} {
+    name={KAS},
+    description={- Key Alias. \\
+                   A single byte coded to differentiate multiple keys with common FVC and KSC indicators.},
+    first={Key Alias (KAS)},
+    text={KAS},
+    firstplural={Key Aliases (KASs)},
+    plural={KASs}
+}
+
+\newglossaryentry{kid} {
+    name={KID},
+    description={- Key Identity Definition. \\
+                   A single byte coded to indicate the identity of the key used.},
+    first={Key Identity Definition (KID)},
+    text={KID},
+    firstplural={Key Identity Definitions (KIDs)},
+    plural={KIDs}
+}
+
+\newglossaryentry{ksc} {
+    name={KSC},
+    description={- Key Strategy Code. \\
+                   A Shell parameter that indicates the medium's secure-channel cryptographic algorithm.},
+    first={Key Strategy Code (KSC)},
+    text={KSC},
+    firstplural={Key Strategy Codes (KSCs)},
+    plural={KSCs}
+}
+
+\newglossaryentry{lifo} {
+    name={LIFO},
+    description={- Last-In, First-Out. \\
+                   Stack like behaviour for list element addition and removal.},
+    text={LIFO},
+    plural={LIFOs}
+}
+
+\newglossaryentry{log} {
+    name={LOG},
+    description={- ITSO Log record. \\
+                   This set of records is used for temporary storage of transaction records.
+                   For example, transient tickets and tap-in/tap-out record keeping.},
+    first={Transient Ticket Log (LOG)},
+    text={LOG},
+    firstplural={Transient Ticket Logs (LOGs)},
+    plural={LOGs}
+}
+
+\newglossaryentry{ma} {
+    name={MA},
+    description={- Mutual Authentication. \\
+                   A cryptographic exchange of data, used to prove the identity of corresponding parties.},
+    first={Mutual Authentication (MA)},
+    text={MA}
+}
+
+\newglossaryentry{mac} {
+    name={MAC},
+    description={- Message Authentication Code. \\
+                   A cryptographic checksum used to confirm the integrity, and sometimes also the origin, of a message.},
+    first={Message Authentication Code (MAC)},
+    text={MAC},
+    firstplural={Message Authentication Codes (MAC)},
+    plural={MACs}
+}
+
+\newglossaryentry{mc} {
+    name={MC},
+    description={- Monotonic Counter. \\
+                   A counter mechanism that can only increase its count value. i.e. it cannot be reset to a previous state.},
+    first={monotonic counter},
+    text={monotonic counter},
+    firstplural={monotonic counters},
+    plural={monotonic counters}
+}
+
+\newglossaryentry{mcu} {
+    name={MCU},
+    description={- Micro-Controller Unit. \\
+                   An integrated circuit comprising of a processor and embedded peripheral devices.},
+    first={Micro-Controller Unit (MCU)},
+    text={MCU},
+    firstplural={Micro-Controller Units (MCUs)},
+    plural={MCUs}
+}
+
+\newglossaryentry{mcrn} {
+    name={MCRN},
+    description={- Multi-application CM Reference Number. \\
+                   Optional duplicate of the CM issuer's reference number. When present, it is BCD encoded in accordance with ISO/IEC 7812-1.},
+    first={Multi-application CM Reference Number (MCRN)},
+    text={MCRN},
+    firstplural={Multi-application CM Reference Numbers (MCRNs)},
+    plural={MCRNs}
+}
+
+\newglossaryentry{mf} {
+    name={MF},
+    description={- Master File. \\
+                   As defined by ISO/IEC 7816-4\cite{IsoIec:14443-4}.},
+    first={Master File (MF)},
+    text={MF}
+}
+
+\newglossaryentry{mid} {
+    name={MID},
+    description={- Manufacturer's Identification Number. \\
+                   Synonymous with \gls{uid}. The manufacturer's documentation typically refers to this value as the \gls{uid}, whereas ITSO's documentation uses the value as MID.},
+    first={Manufacturer's Identification Number (MID)},
+    text={MID}
+}
+
+\newglossaryentry{mmmt} {
+    name={MMMT},
+    description={- Media Memory Management Table. \\
+                   A data structure use within ITSO's intelligent Media definition},
+    first={Media Memory Management Table (MMMT)},
+    text={MMMT}
+}
+
+\newglossaryentry{nad} {
+    name={NAD},
+    description={- Node Address.},
+    first={NAD},
+    text={NAD},
+    firstplural={NADs},
+    plural={NADs}
+}
+
+\newglossaryentry{nda} {
+    name={NDA},
+    description={- Non-Disclosure Agreement.},
+    first={NDA},
+    text={NDA},
+    firstplural={NDAs},
+    plural={NDAs}
+}
+
+\newglossaryentry{nfc} {
+    name={NFC},
+    description={- Near Field Communications. \\
+                   Contactless communications between a terminal and a portable device.},
+    first={Near Field Communications (NFC)},
+    text={NFC}
+}
+
+\newglossaryentry{nvm} {
+    name={NVM},
+    description={- Non-Volatile Memory. \\
+                   Memory that retains its contents when the Media's prower has ben removed.
+                   As opposed to RAM that forgets its contents in the absence of a power supply.},
+    first={Non-Volatile Memory (NVM)},
+    text={NVM},
+}
+
+\newglossaryentry{oid} {
+    name={OID},
+    description={- ITSO Operators Identification Number. \\
+                   A four BCD digit number, in the range 0001 to 8,000, that ITSO registers and allocates to a Licensed Member who is responsible for the ITSO Shell.},
+    first={ITSO Operators Identification Number (OID)},
+    text={OID},
+    firstplural={ITSO Operators Identification Numbers (OIDs)},
+    plural={OIDs}
+}
+
+\newglossaryentry{os} {
+    name={OS},
+    description={- Operating System. \\
+                   The firmware responsible for managing the card's peripherals and scheduling execution of application code.},
+    first={Operating System (OS)},
+    text={OS},
+}
+
+\newglossaryentry{ota} {
+    name={OTA},
+    description={- Over the Air. \\
+                   Remote personalization and/or customization over a network.},
+    first={Over the Air (OTA)},
+    text={OTA},
+}
+
+\newglossaryentry{otp} {
+    name={OTP},
+    description={- One-time Programmable. \\
+                   Memory that can be changed once. Typically each bit in a word may be set on demand but never cleared.},
+    first={One-time Programmable (OTP)},
+    text={OTP}
+}
+
+\newglossaryentry{pcb} {
+    name={PCB},
+    description={- ProtocolControl Byte.},
+    first={PCB},
+    text={PCB},
+    firstplural={PCBs},
+    plural={PCBs}
+}
+
+\newglossaryentry{pcd} {
+    name={PCD},
+    description={- Proximity Coupling Device. \\
+                   Contactless smart card reader.},
+    first={PCD},
+    text={PCD},
+    firstplural={PCDs},
+    plural={PCDs}
+}
+
+
+
+\newglossaryentry{pcsc} {
+    name={PCSC},
+    description={- Personal Computer/Smart Card. \\
+                   A specification for smart-card integration into computing environments.},
+    first={Personal Computer/Smart Card (PCSC)},
+    text={PCSC}
+}
+
+\newglossaryentry{pim} {
+    name={PIM},
+    description={- Programmable Intelligent Media. \\
+                   Smartcards that may be programmed post-manufacture to run applications supplied by the owner.},
+    first={Programmable Intelligent Medium (PIM)},
+    text={PIM},
+    firstplural={Programmable Intelligent Media (PIMs)},
+    plural={PIMs}
+}
+
+\newglossaryentry{picc} {
+    name={PICC},
+    description={- Proximity Card. \\
+                   Contactless smart card or similar device.},
+    first={PICC},
+    text={PICC},
+    firstplural={PICCs},
+    plural={PICCs}
+}
+
+\newglossaryentry{pk} {
+    name={PK},
+    description={- Public Key. \\
+                   The non-secret half of an asymmetric key-pair.},
+    first={Public Key (PK)},
+    text={PK}
+}
+
+\newglossaryentry{post} {
+    name={POST},
+    description={- Point of Service Terminal. \\
+                   Ticket reading equipment, such as Electronic Ticket Machines, ticket vending machines, Platform Gates, Etc.},
+    first={Point of Service Terminal (POST)},
+    text={POST},
+    firstplural={Point of Service Terminals (POSTs)},
+    plural={POSTs}
+}
+
+\newglossaryentry{ppse} {
+    name={PPSE},
+    description={- Proximity Payment System Environment. \\
+                   An application offering a directory of available payment application on a card.},
+    first={Proximity Payment System Environment (PPSE)},
+    text={PPSE}
+}
+
+\newglossaryentry{ptyp} {
+    name={PTYP},
+    description={- IPE Ptype. \\
+                   A sub-identifier used to distinguish product variants using the same base TYP.},
+    first={IPE-Ptype (PTYP)},
+    text={PTYP}
+}
+
+\newglossaryentry{ram} {
+    name={RAM},
+    description={- Random Access Memory. Memory that can be directly read and written to.\\
+                   Typically used to store working variables.
+                   The contents of RAM are lost when the device is unpowered.},
+    first={RAM},
+    text={RAM},
+}
+
+\newglossaryentry{rom} {
+    name={ROM},
+    description={- Read Only Memory. Memory that cannot be written to.\\
+                   Typically used to stor program instructions and invariant data values.
+                   The contents of ROM are preserved when the device is unpowered.},
+    first={ROM},
+    text={ROM},
+}
+
+\newglossaryentry{rsa} {
+    name={RSA},
+    description={- Asymmetric cryptographic algorithm. Named after its inventors Rivest, Shamir and Adleman.\\
+                   RSA Cryptography is the world’s most widely used public-key cryptography method for securing communication on the Internet.},
+    first={RSA},
+    text={RSA},
+}
+
+
+\newglossaryentry{S} {
+    name={S},
+    description={- Sectors. \\
+                   The number of storage sectors the CM supports. Indicated as a parameter within the \gls{shell}},
+    first={\textit{S}},
+    text={\textit{S}},
+}
+
+\newglossaryentry{s} {
+    name={S},
+    description={- start of communication, Type A.},
+    first={S},
+    text={S},
+    firstplural={Ss},
+    plural={Ss}
+}
+
+\newglossaryentry{sof} {
+    name={SOF},
+    description={- Start Of Frame, Type B.},
+    first={SOF},
+    text={SOF},
+    firstplural={SOFs},
+    plural={SOFs}
+}
+
+
+
+\newglossaryentry{sc} {
+    name={SC},
+    description={- Secure Channel. \\
+                   A cryptographically protected data exchange. In ITSO's case the cryptography provides proof of origin and integrity for the exchanged data.},
+    first={Secure Channel (SC)},
+    text={SC},
+}
+
+\newglossaryentry{sct} {
+    name={SCT},
+    description={- Sector Chain Table. \\
+                   Mapping of storage sectors to slices of a file's data.},
+    first={Sector Chain Table (SCT)},
+    text={SCT},
+    firstplural={Sector Chain Tables (SCTs)},
+    plural={SCTs}
+}
+
+\newglossaryentry{sdf} {
+    name={SDF},
+    description={- Secure Data Frame. \\
+                   A cryptographically protected data structure used to update an ISAM's contents.},
+    first={Secure Data Frame (SDF)},
+    text={SDF},
+}
+
+\newglossaryentry{se} {
+    name={SE},
+    description={- Secure Element. \\
+                   a tamper-resistant hardware platform, capable of securely hosting applications and storing confidential and cryptographic data.},
+    first={Secure Element (SE)},
+    text={SE},
+    firstplural={Secure Elements (SE)},
+    plural={SEs}
+}
+
+\newglossaryentry{seal} {
+    name={Seal},
+    description={- Seal. \\
+                   a cryptographic checksum used to authenticate date elements stored on Customer media..},
+    first={Seal},
+    text={Seal},
+    firstplural={Seals},
+    plural={Seals}
+}
+
+\newglossaryentry{sfi} {
+    name={SFI},
+    description={- Short File Identifier. \\
+                   A Number in the range $0--31$ identifying a file within a directory.},
+    first={Short File Identifier (SFI)},
+    text={SFI},
+    firstplural={Short File Identifiers (SFIs)},
+    plural={SFIs}
+}
+
+\newglossaryentry{sha} {
+    name={SHA},
+    description={- Secure Hash Algorithm. \\
+                   A family of cryptographic hash functions published by the National Institute of Standards and Technology (NIST) as a U.S. Federal Information Processing Standard (FIPS).},
+    first={Secure Hash Algorithm (SHA)},
+    text={SHA},
+    firstplural={Secure Hash Algorithms (SHAs)},
+    plural={SHAs}
+}
+
+\newglossaryentry{shell} {
+    name={Shell},
+    description={- ITSO Shell Environment Data Group. \\
+                   ITSO Shell Environment Data Group.},
+    first={Shell Environment Data Group (Shell)},
+    text={Shell},
+    firstplural={Shell Environment Data Groups (Shells)},
+    plural={Shells}
+}
+
+\newglossaryentry{sk} {
+    name={SK},
+    description={- Secret Key. \\
+                   The secret half of an asymmetric key-pair.},
+    first={Secret Key (SK)},
+    text={SK}
+}
+
+
+\newglossaryentry{sm} {
+    name={SM},
+    description={- Secure Messaging. \\
+                   A cryptographically protected data exchange.
+                   Typically involving mutual authentication between the communicating parties and agreement on a session key.
+                   In ITSO's case the cryptography provides proof of origin and integrity for the exchanged data.},
+    first={Secure Messaging (SM)},
+    text={SM},
+}
+
+\newglossaryentry{ssf} {
+    name={SSF},
+    description={- Secure Session Flag. \\
+                   ISAM flag indicating a CM Session is active.},
+    first={Secure Session Flag (SSF)},
+    text={SSF}
+}
+
+
+\newglossaryentry{tlv} {
+    name={TLV},
+    description={- Tag-Length-Value. \\
+                 A data encoding scheme, describing records where fields may be optional or of variable length.},
+    first={Tag-Length-Value (TLV)},
+    text={TLV}
+}
+
+
+\newglossaryentry{tr0} {
+    name={TR0},
+    description={- guard time as defined in ISO/IEC 14443-2, Type B.},
+    first={TR0},
+    text={TR0},
+    firstplural={TR0s},
+    plural={TR0s}
+}
+
+
+
+\newglossaryentry{trip} {
+    name={TRIP},
+    description={- Ticket Reader Interface Protocol. \\
+                   An application akin to PPSE optimized for transport ticketing, proposed by ITSO to avoid App-Clash.},
+    first={Ticket Reader Interface Protocol (TRIP)},
+    text={TRIP}
+}
+
+\newglossaryentry{typ} {
+    name={TYP},
+    description={- IPE type. \\
+                   Identifier for the type of product represented by the IPE.},
+    first={IPE-Type (TYP)},
+    text={TYP}
+}
+
+\newglossaryentry{tc} {
+    name={TC},
+    description={- Technical Committee. \\
+                   ITSO committee including supplier representatives providing technical oversight of specification changes.},
+    first={Technical Committee (TC)},
+    text={TC}
+}
+
+\newglossaryentry{ts} {
+    name={TS},
+    description={- Transaction Signature. \\
+                   Proof that both parties observed the whole, unmodified, command exchange.},
+    first={Transaction Signature (TS)},
+    text={TS}
+}
+
+\newglossaryentry{ttl} {
+    name={TTL},
+    description={- Transient Ticket Log. \\
+                   ITSO data structure describing a temporary event such as network entry/exit.},
+    first={Transient Ticket Log (TTL)},
+    text={TTL},
+}
+
+\newglossaryentry{uid} {
+    name={UID},
+    description={- Unique Identifier. \\
+                   A factory programmed unique serial number irreversibly programmed into the chip by the manufacturer.},
+    first={Unique Identifier (UID)},
+    text={UID},
+    firstplural={Unique Identifiers (UIDs)},
+    plural={UIDs}
+}
+
+\newglossaryentry{ui} {
+    name={UI},
+    description={- User Interface. \\
+                   Screen, keyboard, mouse, etc. Used for interactions between a device and its operator.},
+    first={User Interface (UI)},
+    text={UI}
+}
+
+\newglossaryentry{v4} {
+    name={V4},
+    description={- The ISAM, version 4. \\
+                   The replacement for the obsolete H3 implementation.},
+    first={V4},
+    text={V4},
+    firstplural={V4s},
+    plural={V4s}
+}
+
+\newglossaryentry{vfr} {
+    name={VFR},
+    description={- Valid From. \\
+                   A two byte binary integer coded as a DATE data type. The associated record becomes valid on the date indicated.},
+    first={Valid-From (VFR)},
+    text={VFR}
+}
+
+\newglossaryentry{vut} {
+    name={VUT},
+    description={- Valid Until. \\
+                   A two byte binary integer coded as a DATE data type. The associated record becomes invalid after midnight on the date indicated.},
+    first={Valid-Until (VUT)},
+    text={VUT}
+}
+
+\newglossaryentry{vgx} {
+    name={VGX},
+    description={- Value Group Extension. \\
+                   Additional data held within a VRG.},
+    first={Value Group Extension (VGX)},
+    text={VGX},
+    firstplural={Value Group Extensions (VGXs)},
+    plural={VGXs}
+}
+
+\newglossaryentry{vr} {
+    name={VR},
+    description={- Value Record. \\
+                   ITSO data structure holding a value associated with an IPE. For example, a journey count in a carnet ticket or a Value in a purse.},
+    first={Value Record (VR)},
+    text={VR},
+    firstplural={Value Records (VRs)},
+    plural={VRs}
+}
+
+\newglossaryentry{vrg} {
+    name={VRG},
+    description={- Value Record Group. \\
+                   ITSO data structure holding multiple sequentially numbered Value Records. This provides a mechanism to identify the most recent value associated with a product and a snapshot of the usage history.},
+    first={Value Record Group (VRG)},
+    text={VRG},
+    firstplural={Value Record Groups (VRGs)},
+    plural={VRGs}
+}
+
+
+\newglossaryentry{wwt} {
+    name={WWT},
+    description={- Work Waiting Time. \\
+                   A protocol request to keep the device alive while an extended period of processing is required.},
+    first={Work Waiting Time (WWT)},
+    text={WWT}
+}
+

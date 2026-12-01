@@ -26,3 +26,28 @@ Scripts/**/*.Log
 # Word lock and temporary files
 ~$*
 ~WRL*.tmp
+
+# LaTeX build output (Documents/)
+Documents/**/*.aux
+Documents/**/*.log
+Documents/**/*.pdf
+Documents/**/*.synctex
+Documents/**/*.synctex.gz
+Documents/**/*.out
+Documents/**/*.toc
+Documents/**/*.bbl
+Documents/**/*.blg
+Documents/**/*.glo
+Documents/**/*.glg
+Documents/**/*.gls
+Documents/**/*.ist
+Documents/**/*.maf
+Documents/**/*.mtc
+Documents/**/*.mtc[0-9]*
+Documents/**/*.cb
+Documents/**/*.cb2
+Documents/**/*.fdb_latexmk
+Documents/**/*.fls
+
+# Commercial fonts: install them locally (see Documents/Macros/Fonts/_ReadMe.Txt)
+Documents/**/*.otf

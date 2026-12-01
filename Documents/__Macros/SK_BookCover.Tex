@@ -1,0 +1,227 @@
+
+
+\pagestyle{fancy}
+\fancyhf{}
+
+\setlength\parskip{0.5em plus 0.1em minus 0.1em}                            % Inter paragraph spacing half EM, give or take a little bit
+\setlength\parindent{0pt}
+
+
+%\pagenumbering{roman}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+%\fancyfoot[LE,RO]{{\thepage \hspace{2em}}}      % chapter
+
+\fancyhead[LE,RO]{\textsc{\DocumentName -V\DocumentVersion}}                                                 % Header = [doc,date,<empty>
+\fancyhead[CE,CO]{}
+\fancyhead[RE,LO]{}
+%\fancyfoot[LE,RO]{{\hspace{2em} \thepage \hspace{2em}}}                                                     % Footer = [section, <empty>, page]
+%\fancyfoot[CE,CO]{\DocumentYear -\MakeDayTwoDigit{\DocumentMonth}-\MakeDayTwoDigit{\DocumentDay}}
+%\fancyfoot[RE,LO]{\nouppercase{\rightmark}}         % chapter
+
+\renewcommand{\headrulewidth}{1pt}                                                                          % 1pt header rule thickness
+\renewcommand{\headrule}{\hbox to\headwidth{\color{ItsoBlue}\leaders\hrule height \headrulewidth\hfill}}    % header rule side to side.
+
+% ================================================================================================
+
+\begin{titlepage}
+   \begin{center}
+       \vspace*{1cm}
+
+       \includegraphics[width=0.4\textwidth]{../Macros/ItsoHeaderV2.png}
+
+       \vspace{0.5cm}
+       \Large{\textbf{\colour{ItsoBlue}\DocumentTitle}}
+
+       \vspace{0.5cm}
+       \large{\DocumentSubtitle}
+
+
+       \vfill
+       {\colour{ItsoBlue} Internal Technical \\
+       Documentation \\ }
+
+       \vspace{5mm}
+       \textbf{\DocumentAuthor}
+
+       \vspace{10mm}
+       {\small
+       ITSO Limited \\
+       Studio A1\\
+       302, Witan Gate West\\
+       Milton Keynes\\
+       MK9 1EJ \\
+       }
+
+       \vspace{10mm}
+       \MakeDaySuffix{\DocumentDay} \MakeMonthName{\DocumentMonth}\, \DocumentYear
+
+   \end{center}
+\end{titlepage}
+
+\cleardoublepage
+
+\pagenumbering{roman}
+\setcounter{page}{1}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+\fancyfoot[LE,RO]{{\thepage \hspace{2em}}}      % chapter
+
+
+\fancypagestyle{empty}{%                                                                                    % first page of a chapter
+\fancyhead[LE,RO]{\textsc{\DocumentTitle -V\DocumentVersion}}                                                 % Header = [doc,date,<empty>
+\fancyhead[CE,CO]{}
+\fancyhead[RE,LO]{}
+\fancyfoot[LE,RO]{{\hspace{2em} \thepage \hspace{2em}}}                                                     % Footer = [section, <empty>, page]
+\fancyfoot[CE,CO]{\DocumentYear -\MakeDayTwoDigit{\DocumentMonth}-\MakeDayTwoDigit{\DocumentDay}}
+\fancyfoot[RE,LO]{\nouppercase{\rightmark}}         % chapter
+}
+\fancyhead[LE,RO]{\textsc{\DocumentName -V\DocumentVersion}}                                                 % Header = [doc,date,<empty>
+\fancyhead[CE,CO]{}
+\fancyhead[RE,LO]{}
+\fancyfoot[LE,RO]{{\hspace{2em} \thepage \hspace{2em}}}                                                     % Footer = [section, <empty>, page]
+\fancyfoot[CE,CO]{\DocumentYear -\MakeDayTwoDigit{\DocumentMonth}-\MakeDayTwoDigit{\DocumentDay}}
+\fancyfoot[RE,LO]{\nouppercase{\rightmark}}         % chapter
+
+\renewcommand{\headrulewidth}{1pt}                                                                          % 1pt header rule thickness
+\renewcommand{\headrule}{\hbox to\headwidth{\color{ItsoBlue}\leaders\hrule height \headrulewidth\hfill}}    % header rule side to side.
+
+
+\vspace{1cm}
+\begin{tabular}{c c c p{8cm}  }
+ \multicolumn{4}{l}{\large \textbf{\colour{ItsoBlue}Change History}}               \\
+% \hline
+\toprule
+ \textbf{Version} & \textbf{Date}  & \textbf{Author} & \textbf{Description}         \\
+\midrule
+\DocHistory
+\bottomrule
+\end{tabular}
+
+
+\cleardoublepage
+
+%\AddToShipoutPicture{\put(0,0){\includegraphics[width=\paperwidth,height=\paperheight]{cover.jpg}}}
+\thispagestyle{empty}
+\cleardoublepage
+\phantomsection
+\ClearShipoutPicture
+\AddToShipoutPicture{%
+  \checkoddpage
+  \ifoddpage
+    \put(0,3){\includegraphics[height=3cm, width=\paperwidth]{../Macros/ItsoFooterRight.png}}
+  \else
+    \put(0,3){\includegraphics[height=3cm, width=\paperwidth]{../Macros/ItsoFooterLeft.png}}
+  \fi
+}
+
+
+% =============================================================================
+% TOC
+%   Macros to add figures and tables lists to toc
+%
+
+\makeatletter
+
+\newcommand{\tableofcontentsname}{Contents}
+\renewcommand\tableofcontents{%
+    \section*{\tableofcontentsname}%
+    \@mkboth{\MakeUppercase\tableofcontentsname}%
+              {\MakeUppercase\tableofcontentsname}%
+    \@starttoc{toc}%
+    }
+
+\renewcommand\listoffigures{%
+    \section*{\listfigurename}%
+    \@mkboth{\MakeUppercase\listfigurename}%
+              {\MakeUppercase\listfigurename}%
+    \@starttoc{lof}%
+    }
+
+\renewcommand\listoftables{%
+    \section*{\listtablename}%
+    \addcontentsline{toc}{section}{\listtablename}
+    \@mkboth{\MakeUppercase\listtablename}%
+              {\MakeUppercase\listtablename}%
+    \@starttoc{lot}%
+    }
+\makeatother
+
+% =============================================================================
+
+    \cleardoublepage
+    \fancyfoot[RE,LO]{Contents}
+    \phantomsection
+    \addtocontents{toc}{~\hfill\textbf{Page}\par}
+    \addcontentsline{toc}{chapter}{Contents}
+    \dominitoc
+    \setcounter{tocdepth}{1}
+    \tableofcontents
+
+
+    \newpage
+    \phantomsection
+    \fancyfoot[RE,LO]{List of Tables}
+    \listoftables
+
+    \newpage
+    \phantomsection
+    \fancyfoot[RE,LO]{List of Figures}
+    \addcontentsline{toc}{section}{List of Figures}
+    \listoffigures
+
+    \newpage
+    \phantomsection
+    \fancyfoot[RE,LO]{List of Abbreviations}
+    \section*{List of Abbreviations}
+    \addcontentsline{toc}{section}{List of Abbreviations}
+    \printglossary[title=, toctitle=]
+
+
+    \newpage
+    \phantomsection
+    \fancyfoot[RE,LO]{List of References}
+    \addcontentsline{toc}{section}{List of References}
+    \renewcommand{\bibname}{List of References}
+    %\bibliographystyle{SK_IEEEtran}                       % SK version cuts the dashes from repeat authors.
+    \bibliographystyle{../Macros/IEEEtranS_NoDash}
+%    \bibliographystyle{IEEEtranS}
+    \bibliography{../Macros/SK_ItsoRefs}
+
+
+    \newpage
+    \phantomsection
+    \fancyfoot[RE,LO]{Disclaimer}
+    \section*{Disclaimer}
+    \addcontentsline{toc}{section}{Disclaimer}
+    \input{../Macros/ItsoDisclaimer}
+
+
+%=======================================================================================================
+% Continue from here with page #1 ...
+\newcommand{\NewChapter}[1]{\newpage \chapter{#1} \label{sect:#1} }
+
+\cleardoublepage
+\setcounter{mtc}{1}                 % minitable count sycn with chapters
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\fancypagestyle{plain}{%                                                                                        % first page of a chapter
+    \fancyhf{}%
+    \fancyhead[LE,RO]{\textsc{\DocumentName -V\DocumentVersion}}                                                 % Header = [doc,date, chapter]
+    \fancyhead[CE,CO]{}
+    \fancyhead[RE,LO]{}
+    \fancyfoot[LE,RO]{{\thepage \hspace{2em}}}                                                                  % Footer = [section, <empty>, page]
+    \fancyfoot[CE,CO]{\DocumentYear -\MakeDayTwoDigit{\DocumentMonth}-\MakeDayTwoDigit{\DocumentDay}}
+    \fancyfoot[RE,LO]{\nouppercase{\rightmark}}
+}
+
+                                                                                                                % Other pages of a chapter
+\fancyhead[LE,RO]{\textsc{\DocumentName -V\DocumentVersion}}                                                     % Header = [doc,date, chapter]
+\fancyhead[CE,CO]{}
+\fancyhead[RE,LO]{\nouppercase{\leftmark}}
+\fancyfoot[LE,RO]{{\hspace{2em} \thepage \hspace{2em}}}                                                         % Footer = [section, <empty>, page]
+\fancyfoot[CE,CO]{\DocumentYear -\MakeDayTwoDigit{\DocumentMonth}-\MakeDayTwoDigit{\DocumentDay}}
+\fancyfoot[RE,LO]{\nouppercase{\rightmark}}                                                                     % chapter
+
+

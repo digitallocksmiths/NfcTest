@@ -1,0 +1,247 @@
+
+
+
+\definecolor{ItsoRuby}{rgb}{0.47, 0.32, 0.66} %royalpurple
+%\definecolor{ItsoBlue}{rgb}{0.03, 0.27, 0.49} %darkcerulean
+\definecolor{ItsoBlue}{rgb}{0.09, 0.29, 0.60} %ItsoDarkBlue
+\definecolor{ItsoYellow}{rgb}{0.88, 0.68, 0.13}%urobilin
+
+
+
+
+% = SYMBOLS ================================================================================================================================================
+
+\newcommand{\cmark}{\ding{51}}
+\newcommand{\xmark}{\ding{55}}
+\newcommand{\maybe}{?}
+\newcommand{\WindowsLogo}{\raisebox{-0.1em}{  \includegraphics[height=0.8em]{../Macros/Windows_3_logo}}}
+
+
+\newcommand{\lAnd}{$_{and}$\,}
+\newcommand{\lOr}{$_{or}$\,}
+\newcommand{\lYes}{{\colour{green}\cmark}\,}
+\newcommand{\lNo}{{\colour{red}\xmark}\,}
+
+
+
+% = PUBLISH / HIDE INFO ====================================================================================================================================
+
+\ifthenelse{\DocumentInternal=1}
+    {\newenvironment{ItsoConfidential}{ }{} }
+    {\newenvironment{ItsoConfidential}{\colour{gray} [ Compile with DocumentInternal=1 to see the text removed from here. ] \comment}{\endcomment}}
+
+
+
+% = LISTINGS ================================================================================================================================================
+
+\lstdefinestyle{customc}{
+  language=C,
+  %basicstyle=\fontsize{6.6}{7}\ttfamily,
+  basicstyle=\fontsize{8.0}{8.5}\ttfamily,
+  keywordstyle=\color{blue}\bfseries,
+  morekeywords={boolean, void, flag, u8, u16, u32, elseif, TRAPPED, func, endfunc, end, var},
+  commentstyle=\color{Green},
+}
+
+\lstdefinestyle{customscs}{
+  language=C,
+  deletekeywords={for, while, if, do, return},
+%  basicstyle=\fontsize{6.4}{7}\ttfamily,
+  basicstyle=\fontsize{8.0}{8.5}\ttfamily,
+  morecomment=[l];,% nonstandard
+  keywordstyle=\color{blue}\bfseries,
+  morekeywords={?, =},
+  morekeywords={@channel, @pause, @echo, @end, @OnErrorPause },
+  commentstyle=\color{Green},
+  stringstyle=\color{BrickRed}\textbf ,
+}
+
+\lstdefinestyle{customj}{
+  language=C,
+  basicstyle=\fontsize{8.0}{8.5}\ttfamily,
+  keywordstyle=\color{blue}\bfseries,
+  morekeywords={byte, short},
+  commentstyle=\color{Green},
+}
+
+
+% ===============================================================================
+% DATE stuff
+%=======
+
+\newcommand{\MakeDaySuffix}[1]{%                                    add suffix to day number
+   \ifthenelse{\equal{1}{#1}}  {#1\textsuperscript{st}}
+  {\ifthenelse{\equal{21}{#1}} {#1\textsuperscript{st}}
+  {\ifthenelse{\equal{31}{#1}} {#1\textsuperscript{st}}
+  {\ifthenelse{\equal{2}{#1}}  {#1\textsuperscript{nd}}
+  {\ifthenelse{\equal{22}{#1}} {#1\textsuperscript{nd}}
+  {\ifthenelse{\equal{3}{#1}}  {#1\textsuperscript{rd}}
+  {\ifthenelse{\equal{23}{#1}} {#1\textsuperscript{rd}}
+                               {#1\textsuperscript{th}}}}}}}}}
+
+\newcommand{\MakeDayTwoDigit}[1]{\ifthenelse{#1<10}{0#1}{#1}}%      make day a 2 digit number
+
+\newcommand{\MakeMonthName}[1]{%                                    month number to month name
+\ifthenelse{#1=1}{January}{%
+\ifthenelse{#1=2}{February}{%
+\ifthenelse{#1=3}{March}{%
+\ifthenelse{#1=4}{April}{%
+\ifthenelse{#1=5}{May}{%
+\ifthenelse{#1=6}{June}{%
+\ifthenelse{#1=7}{July}{%
+\ifthenelse{#1=8}{August}{%
+\ifthenelse{#1=9}{September}{%
+\ifthenelse{#1=10}{October}{%
+\ifthenelse{#1=11}{November}{%
+\ifthenelse{#1=12}{December}{Unknown(#1)}}}}}}}}}}}}}
+
+% ===============================================================================
+% Breakout Boxes
+%===============
+
+
+%\includecomment{ItsoInternal}
+%\excludecomment{ItsoInternal}
+
+\newcommand{\cmnt}[1]{\ignorespaces}
+\newcommand{\thought}[2][0.9]{ \begin{center} \fbox{\begin{minipage}{#1\linewidth}\begin{itshape} \color{red} #2  \end{itshape} \end{minipage}}\end{center}}
+\newcommand{\boxtext}[2][0.9]{ \begin{center} \fbox{\begin{minipage}{#1\linewidth} #2  \end{minipage}}\end{center}}
+\newcommand{\cboxtext}[2][0.9]{ \begin{center} \fcolorbox{black}{lightgray}{\begin{minipage}{#1\linewidth} #2  \end{minipage}}\end{center}}
+
+
+\newcommandx{\boxeditems}[3][1=0.5\linewidth, 2=10mm]{ \begin{center} \fbox{\begin{minipage}{#1} \begin{itemize}[itemsep=-2mm, leftmargin=#2] #3 \end{itemize} \end{minipage}}\end{center}}
+
+\newcommand*{\ditto}{---\textquotedbl---}
+
+
+% ===============================================================================
+% Buttons
+%=======
+
+
+\newcommand{\dash}{--- }
+\newcommand{\colour}{\color}
+
+\newcommand{\Cmdtext}[1]{ \begin{center} \fbox{\begin{minipage}{0.9\linewidth} Command line: \texttt{> #1}   \end{minipage}}\end{center}}
+\newcommand{\CellParagraph}[2]{\begin{minipage}[!h]{#1} \vspace{3pt} #2 \par \vspace{3pt} \end{minipage}}
+
+
+\newcommand\keyboard[2][fill=black!80, draw=black!80] {%
+    \tikz[baseline]\node[%
+        blur shadow={shadow blur steps=10},
+        shadow scale=1.0,
+        inner ysep=0pt,
+        inner xsep=2pt,
+        anchor=text,
+        rectangle,
+        rounded corners=2pt,
+        #1] {\colour{white}\strut#2};%
+}
+
+\newcommand\button[2][fill=gray!20, draw=black]{%
+    \tikz[baseline]\node[%
+        inner ysep=0pt,
+        inner xsep=2pt,
+        anchor=text,
+        rectangle,
+        rounded corners=1mm,
+        #1] {\strut#2};%
+}
+
+\newcommand\RootNode[1]{\node[rounded corners=1mm, inner ysep=8pt] {#1}}
+\newcommand\DirNode[1]{node[rounded corners=1mm] {#1}}
+\newcommand\DirsNode[1]{node[rounded corners=1mm, fill=white, double copy shadow={shadow xshift=0.6ex,shadow yshift=-0.6ex}] {#1}}
+\newcommand\FileNode[1]{node[fill=blue!20] {#1}}
+\newcommand\FilesNode[1]{node[fill=blue!20, double copy shadow={shadow xshift=0.6ex,shadow yshift=-0.6ex}] {#1}}
+
+\newcommand{\CodeSample}[4][0.6] {       % [width], caption, label, file
+    \floatstyle{plain}
+    \restylefloat{figure}
+    \begin{figure}[!ht]
+        \centering
+        \caption{#2}
+        \begin{minipage}{#1\textwidth}
+                    \begin{parchment}[]
+                    \label{#3}
+                    \lstset{style=customc, numbers=left, stepnumber=1}
+                    \lstinputlisting[]{#4}
+                \end{parchment}
+        \end{minipage}
+    \end{figure}
+}
+\newcommand{\CodeSampleScs}[4][0.6] {       % [width], caption, label, file
+    \floatstyle{plain}
+    \restylefloat{figure}
+    \begin{figure}[!ht]
+        \centering
+        \caption{#2}
+        \begin{minipage}{#1\textwidth}
+                    \begin{parchment}[]
+                    \label{#3}
+                    \lstset{style=customscs, numbers=left, stepnumber=1}
+                    \lstinputlisting[]{#4}
+                \end{parchment}
+        \end{minipage}
+    \end{figure}
+}
+
+
+
+%=================================================================================================================
+
+\newcommand{\NewWatermarkTop}[1] {
+    \AddToShipoutPicture{% Add picture to background of every page                         % Watermatk Top
+        \AtPageUpperLeft{
+            \raisebox{-1.5cm}{
+                \makebox[\paperwidth] {
+                    \begin{minipage}{12cm} \centering
+                        \ECFDecadenceInTheDarkCondensedMarquee
+                        \colour{red}\large #1
+                    \end{minipage}
+                }
+            }
+        }
+    }
+}
+
+
+\newcommand{\NewWatermarkBottom}[1] {
+    \AddToShipoutPicture{% Add picture to background of every page                         % Watermatk Bottom
+        \AtPageLowerLeft{
+            \raisebox{8mm}{
+                \makebox[\paperwidth] {
+                    \begin{minipage}{12cm} \raggedleft
+                        \normalfont #1
+                    \end{minipage}
+                }
+            }
+        }
+    }
+}
+
+
+%=================================================================================================================
+\definecolor{TagColour}{rgb}{0.54, 0.81, 0.94}
+\definecolor{LenColour}{rgb}{0.47, 0.73, 0.86}
+\definecolor{ValColour}{rgb}{1.00, 0.90, 0.90}
+\definecolor{OptColour}{rgb}{0.82, 0.94, 0.75}
+\definecolor{BlankColour}{rgb}{0.85, 0.85, 0.85}
+\definecolor{EmptyColour}{rgb}{1.00, 1.00, 1.00}
+
+\newcommand{\Empty}[2]  {\colourbitbox[]{EmptyColour}{#1}{#2} }
+\newcommand{\Tag}[2][1] {\colourbitbox[ltrb]{TagColour}{#1}{#2} }
+\newcommand{\Len}[2][1] {\colourbitbox[ltrb]{LenColour}{#1}{#2} }
+\newcommand{\Value}[2]  {\colourbitbox[tlrb]{ValColour}{#1}{\raggedright \,#2} }
+\newcommand{\Pres}[2][1]{\colourbitbox[tlrb]{OptColour}{#1}{\raggedright \,#2} }
+
+\newcommand{\Blank}[1]       {\colourbitbox[ltrb]{BlankColour}{#1}{} }
+\newcommand{\BlankTop}[2]    {\colourbitbox[lrt]{BlankColour}{#1}{#2} }
+\newcommand{\BlankMid}[2]    {\colourbitbox[lr]{BlankColour}{#1}{#2} }
+\newcommand{\BlankBottom}[2] {\colourbitbox[lrb]{BlankColour}{#1}{#2} }
+
+\newcommand{\Block}[2][1]      {\colourbitbox[tlrb]{OptColour}{#1}{#2} }
+\newcommand{\BlockTop}[2][1]   {\colourbitbox[tlr]{OptColour}{#1}{#2} }
+\newcommand{\BlockMid}[2][1]   {\colourbitbox[lr]{OptColour}{#1}{#2} }
+\newcommand{\BlockBottom}[2][1]{\colourbitbox[lrb]{OptColour}{#1}{#2} }
+
+

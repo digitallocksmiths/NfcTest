@@ -1,0 +1,155 @@
+\usepackage[scaled]{helvet}
+\renewcommand\familydefault{\sfdefault}
+
+\usepackage{emerald}
+\usepackage{fontspec}
+\newfontfamily{\computerfont}{Computerfont} [Extension = .ttf]
+\newcommand{\dls}{{\computerfont\color{blue}Digital Locksmiths Ltd. }}
+
+
+%\definecolor{ItsoBlue}{rgb}{0.03, 0.27, 0.49} %darkcerulean
+%\definecolor{ItsoYellow}{rgb}{0.88, 0.68, 0.13}%urobilin
+
+
+
+\newcommand{\skChapFormat}{                                         % common Title text format
+                \colour{ItsoBlue} \bfseries\Large\itshape
+}
+
+\newcommand{\skChapBefore}{                                         % common pattern BEFORE title text
+                \vspace{-20mm}
+                \includegraphics[width=30mm]{../Macros/ItsoHeaderV2} \hfill \includegraphics[width=30mm]{../Macros/ItsoHeaderV2} \par
+                \vspace{-15mm}
+                \colour{ItsoBlue}  %\rule{\textwidth}{1.0pt}
+                \vspace{-2ex}
+                \centering \thechapter: { }
+                %\hspace{20mm} \thechapter: { }
+}
+
+\newcommand{\skChapAfter}{                                          % common pattern AFTER title text
+                \vspace{6mm}                                     %
+                { \colour{ItsoBlue} \rule{\textwidth}{3pt} }
+                \label{chap:\thechapter}
+}
+
+\setcounter{minitocdepth}{2}
+
+\newcommand{\ChapterStyleStd}{                      % Chapter no TOC
+        \titleformat                                % =====================
+        {\chapter}                                  % command
+        [display]                                   % shape
+        {\skChapFormat}                             % format
+        %{\hfill \colour{ItsoBlue} Section \ \thechapter}              % label
+        {}
+        {0.0ex}                                     % sep
+        {\skChapBefore }                            % before-code
+        [\colour{ItsoBlue} \skChapAfter]                              % after-code
+}
+
+\newcommand{\ChapterStyleToc}{                                          % CHAPTER with mini TOC
+        \titleformat                                                    % =====================
+        {\chapter}                                                      % command
+        [display]                                                       % shape
+        {\skChapFormat}                                                 % format
+        %{\hfill  \includegraphics[width=30mm]{../Macros/ItsoHeaderV2}}    % label
+        %{\hfill  \colour{ItsoBlue} Section \ \thechapter}              % label
+        {}                                                             % label
+        {-3ex}                                                          % sep
+        {\skChapBefore }                                                % before-code
+        [\skChapAfter  \minitoc \vfill]                                        % after-code
+}
+
+\newcommand{\ChapterStyleApdx}{                                     % APPENDIX with mini TOC
+        \titleformat                                                % ======================
+        {\chapter}                                                  % command
+        [display]                                                   % shape
+        {\skChapFormat}                                             % format
+        %{\hfill \colour{ItsoBlue} Appendix \ \thechapter}          % label
+        {}
+        {-3ex}                                                      % sep
+        {\skChapBefore }                                            % before-code
+        [\skChapAfter       \minitoc \vfill ]                       % after-code
+}
+
+
+
+% ===============================================================================
+%\makeatletter
+%\renewcommand\chapter{\@startsection{chapter}{1}{\z@}%
+%                                  {-3.5ex \@plus -1ex \@minus -.2ex}%
+%                                  {2.3ex \@plus.2ex}%
+%                                  {\normalfont\Large\bfseries\color{ItsoBlue}}}
+%\makeatother
+
+\makeatletter
+\renewcommand\section{\@startsection{section}{1}{\z@}%
+                                  {-3.5ex \@plus -1ex \@minus -.2ex}%
+                                  {2.3ex \@plus.2ex}%
+                                  {\normalfont\Large\bfseries\color{ItsoBlue}}}
+
+
+\renewcommand\subsection{\@startsection{subsection}{2}{ \z@}%
+                                  {-3.5ex \@plus -1ex \@minus -.2ex}%
+                                  {2.3ex \@plus.2ex}%
+                                  {\normalfont\large\bfseries\color{ItsoBlue}}}
+
+
+\renewcommand\subsubsection{\@startsection{subsubsection}{3}{ \z@}%
+                                  {-3.5ex \@plus -1ex \@minus -.2ex}%
+                                  {2.3ex \@plus.2ex}%
+                                  {\normalfont\large\bfseries\color{ItsoBlue}}}
+
+
+\renewcommand\paragraph{\@startsection{paragraph}{4}{ \z@}%
+                                  {-3.5ex \@plus -1ex \@minus -.2ex}%
+                                  {2.3ex \@plus.2ex}%
+                                  {\normalfont\large\bfseries\color{ItsoBlue}}}
+
+
+\renewcommand\subparagraph{\@startsection{subparagraph}{5}{ \z@}%
+                                  {-3.5ex \@plus -1ex \@minus -.2ex}%
+                                  {2.3ex \@plus.2ex}%
+                                  {\normalfont\normalsize\bfseries\color{ItsoBlue}}}
+\makeatother
+
+\newcommand{\subsubsubsection}[1]{\paragraph{#1}}
+\newcommand{\subsubsubsubsection}[1]{\subparagraph{#1}}
+
+% number \paragraph
+\setcounter{secnumdepth}{5}
+
+\makeatother
+%==============================================================================
+% Chapter intro
+
+\newenvironment{ChapterIntro}
+    {
+        \begin{center}
+        \begin{tabular}{p{0.8\textwidth}}
+        \begin{itshape}
+    }
+    {
+        \end{itshape}
+        \end{tabular}
+        \end{center}
+        \vfill
+        \pagebreak
+    }
+
+
+
+\newenvironment{SkMaths}
+    { \vspace{0.5em}
+       \centering
+       \singlespace
+       $
+       \displaystyle
+       \begin{aligned}
+    }
+    {
+        \end{aligned}
+        $
+        \par
+        \vspace{1em}
+    }
+

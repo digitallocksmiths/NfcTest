@@ -1,0 +1,73 @@
+\usepackage[scaled]{helvet}
+\renewcommand\familydefault{\sfdefault}
+
+\usepackage{emerald}
+\usepackage{fontspec}
+\newfontfamily{\computerfont}{Computerfont} [Extension = .ttf]
+\newcommand{\dls}{{\computerfont\color{blue}Digital Locksmiths Ltd. }}
+
+
+
+
+% ===============================================================================
+%\makeatletter
+%\renewcommand\chapter{\@startsection{chapter}{1}{\z@}%
+%                                  {-3.5ex \@plus -1ex \@minus -.2ex}%
+%                                  {2.3ex \@plus.2ex}%
+%                                  {\normalfont\Large\bfseries\color{SubTitleColour}}}
+%\makeatother
+
+\makeatletter
+\renewcommand\section{\@startsection{section}{1}{\z@}%
+                                  {-3.5ex \@plus -1ex \@minus -.2ex}%
+                                  {2.3ex \@plus.2ex}%
+                                  {\normalfont\Large\bfseries\color{SubTitleColour}}}
+
+
+\renewcommand\subsection{\@startsection{subsection}{2}{ \z@}%
+                                  {-3.5ex \@plus -1ex \@minus -.2ex}%
+                                  {2.3ex \@plus.2ex}%
+                                  {\normalfont\large\bfseries\color{SubTitleColour}}}
+
+
+\renewcommand\subsubsection{\@startsection{subsubsection}{3}{ \z@}%
+                                  {-3.5ex \@plus -1ex \@minus -.2ex}%
+                                  {2.3ex \@plus.2ex}%
+                                  {\normalfont\large\bfseries\color{SubTitleColour}}}
+
+
+\renewcommand\paragraph{\@startsection{paragraph}{4}{ \z@}%
+                                  {-3.5ex \@plus -1ex \@minus -.2ex}%
+                                  {2.3ex \@plus.2ex}%
+                                  {\normalfont\large\bfseries\color{SubTitleColour}}}
+
+
+\renewcommand\subparagraph{\@startsection{subparagraph}{5}{ \z@}%
+                                  {-3.5ex \@plus -1ex \@minus -.2ex}%
+                                  {2.3ex \@plus.2ex}%
+                                  {\normalfont\normalsize\bfseries\color{SubTitleColour}}}
+\makeatother
+
+\newcommand{\subsubsubsection}[1]{\paragraph{#1}}
+\newcommand{\subsubsubsubsection}[1]{\subparagraph{#1}}
+
+% number \paragraph
+\setcounter{secnumdepth}{5}
+
+\makeatother
+
+\newenvironment{SkMaths}
+    { \vspace{0.5em}
+       \centering
+       \singlespace
+       $
+       \displaystyle
+       \begin{aligned}
+    }
+    {
+        \end{aligned}
+        $
+        \par
+        \vspace{1em}
+    }
+
