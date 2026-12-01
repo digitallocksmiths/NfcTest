@@ -247,7 +247,8 @@ Serialises the card, base class fields then the subclass's, encrypts it and writ
 The first save of a new card creates its directory and its keys.
 The plain text buffer is scrubbed once it has been encrypted.
 
-Subclasses call this whenever a command changes the image; the application only reaches it through \RefFunc{ImageImportJson}.
+Subclasses call this whenever a command changes the image.
+The application only reaches it through \RefFunc{ImageImportJson}.
 
 
 % ================================================================================================================= CardList
