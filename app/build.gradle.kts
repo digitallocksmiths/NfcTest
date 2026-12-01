@@ -1,5 +1,38 @@
+import java.security.cert.CertificateFactory
+
 plugins {
     alias(libs.plugins.android.application)
+}
+
+// =================================================================================================
+// Host certificate
+//      The host's public key is compiled into the app as the Java resource /HostCert.Cer.
+//      Default:  app/HostCert/HostCert.Cer
+//      Replace:  ./gradlew assembleRelease -PhostCert=<path to .cer>   (relative to app/, or absolute)
+//      The file is checked to be an X.509 certificate (PEM or DER); a bad one fails the build.
+//
+abstract class HostCertTask : DefaultTask() {
+    @get:InputFile         abstract val source: RegularFileProperty
+    @get:OutputDirectory   abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val src = source.get().asFile
+        src.inputStream().use { CertificateFactory.getInstance("X.509").generateCertificate(it) }   // throws on a bad file
+        val out = outputDir.get().asFile
+        out.deleteRecursively()
+        out.mkdirs()
+        src.copyTo(File(out, "HostCert.Cer"))
+    }
+}
+
+val hostCertFile = layout.projectDirectory.file(providers.gradleProperty("hostCert").orElse("HostCert/HostCert.Cer"))
+
+androidComponents {
+    onVariants { variant ->
+        val task = tasks.register<HostCertTask>("${variant.name}HostCert") { source.set(hostCertFile) }
+        variant.sources.resources?.addGeneratedSourceDirectory(task, HostCertTask::outputDir)
+    }
 }
 
 android {

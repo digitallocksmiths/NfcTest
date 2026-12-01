@@ -187,6 +187,7 @@ They share only what is in \gls{nvm}: the image files and the \texttt{ActiveCard
     \texttt{Delete}             & Delete the card, if its subclass allows it.                & \ref{sect:Delete}             \\    \hline
     \texttt{CardIdGet}          & The card's identifier.                                     & \ref{sect:CardIdGet}          \\    \hline
     \texttt{CardPublicKeyGet}   & The card's certificate (PEM), holding its public key.      & \ref{sect:CardPublicKeyGet}   \\    \hline
+    \texttt{HostPublicKeyGet}   & The host's certificate, built into the app.                & \ref{sect:HostPublicKeyGet}   \\    \hline
     \texttt{NameGet}, \texttt{NameSet}   & The card's display name.                          & \ref{sect:NameGet}            \\    \hline
     \texttt{TitleGet}, \texttt{TitleSet} & The card's display title.                         & \ref{sect:TitleGet}           \\    \hline
     \end{tabular}%
@@ -310,6 +311,24 @@ Returns the contents of the card's certificate file, \texttt{<UID>.cer}: the PEM
 The text includes the \texttt{BEGIN CERTIFICATE} and \texttt{END CERTIFICATE} lines, so it can be saved or sent as it is.
 
 Returns \keyw{null} if the card has no stored image (a \texttt{Cmd0}) or the certificate file cannot be read.
+
+
+% ================================================================================================================= HostPublicKeyGet
+\SubPrototype{public static String}{HostPublicKeyGet}{}
+
+Returns the contents of the host certificate file, \texttt{HostCert.Cer}, which carries the host's public key.
+Unlike a card's own key, the host key is the same for every card: the certificate is compiled into the app as the Java resource \texttt{/HostCert.Cer}.
+Subclasses can get the key itself, as a \texttt{PublicKey}, from the protected method \texttt{HostPublicKey()}.
+
+Returns \keyw{null} if the resource is missing or cannot be read.
+
+The certificate is replaceable at build time:
+\begin{itemize}
+    \item By default the build uses \texttt{app/HostCert/HostCert.Cer} from the project.
+    \item A different file can be given on the command line, as a path relative to \texttt{app/} or an absolute path: \\
+          \texttt{gradlew assembleRelease -PhostCert=<path>}
+    \item The build checks that the file is an X.509 certificate, PEM or DER. A file that does not parse fails the build.
+\end{itemize}
 
 
 % ================================================================================================================= NameGet

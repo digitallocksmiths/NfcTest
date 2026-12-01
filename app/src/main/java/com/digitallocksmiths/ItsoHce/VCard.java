@@ -15,7 +15,11 @@ import java.io.File;
 import java.io.FileReader;
 import java.io.FileOutputStream;
 import java.io.FileWriter;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.security.PublicKey;
+import java.security.cert.CertificateFactory;
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.security.GeneralSecurityException;
@@ -310,6 +314,40 @@ public abstract class VCard {
         }
         catch (IOException e) {
             Log.d(TAG, "CardPublicKeyGet: " + e.getMessage());
+            return null;
+        }
+    }
+
+    // ===============================================
+    // Host certificate:
+    //      the host's public key is built into the
+    //      app as the Java resource /HostCert.Cer
+    //      (see app/build.gradle.kts: it can be
+    //      replaced at build time). Shared by all cards.
+    // ===============================================
+    static final String szHostCertResource = "/HostCert.Cer";
+
+    public static String HostPublicKeyGet() {                                                       // the certificate file's contents, null if absent
+        try (InputStream in = VCard.class.getResourceAsStream(szHostCertResource)) {
+            if (in == null) { return null; }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] baChunk = new byte[1024];
+            for (int n; (n = in.read(baChunk)) > 0; ) { out.write(baChunk, 0, n); }
+            return out.toString("US-ASCII");
+        }
+        catch (IOException e) {
+            Log.d(TAG, "HostPublicKeyGet: " + e.getMessage());
+            return null;
+        }
+    }
+
+    protected static PublicKey HostPublicKey() {                                                    // the key itself, for the subclasses; null if absent or unreadable
+        try (InputStream in = VCard.class.getResourceAsStream(szHostCertResource)) {
+            if (in == null) { return null; }
+            return CertificateFactory.getInstance("X.509").generateCertificate(in).getPublicKey();
+        }
+        catch (IOException | GeneralSecurityException e) {
+            Log.d(TAG, "HostPublicKey: " + e.getMessage());
             return null;
         }
     }
