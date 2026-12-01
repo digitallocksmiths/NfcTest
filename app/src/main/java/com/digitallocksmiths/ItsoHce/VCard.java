@@ -18,7 +18,10 @@ import java.io.FileWriter;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.security.Key;
+import java.security.KeyFactory;
 import java.security.PublicKey;
+import android.security.keystore.KeyInfo;
 import java.security.cert.CertificateFactory;
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
@@ -99,6 +102,11 @@ public abstract class VCard {
     static final int    iRsaKeySize     = 2048;
     static final int    iRsaCertYears   = 25;                           // validity of the self-signed certificate
 
+    // Key storage: try StrongBox first? (see GenerateStrongest)
+    static final boolean fStrongBoxRsaKeys   = true;                    // card identity key: rarely used, so StrongBox's speed doesn't matter
+    static final boolean fStrongBoxImageKeys = true;                    // image keys: used on every SELECT and save. StrongBox is slow:
+                                                                        //      set false if transactions time out (keys then go to the TEE)
+
 
     // Shared by all cards                                              // one key store and one image root per app
     private   static  String      szImageRoot;                          // each card lives in szImageRoot/<UID as hex>/
@@ -169,13 +177,17 @@ public abstract class VCard {
             SecretKey key = (SecretKey) keyStore.getKey(szAlias, null);
             if ((key == null) && fCreate) {
                 KeyGenerator keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, szKeyStore);
-                keyGen.init(new KeyGenParameterSpec.Builder(szAlias, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
-                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)                                // AES/GCM/NoPadding, as the image encryption will use
-                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                        .setKeySize(256)
-                        .build());
-                key = keyGen.generateKey();
-                Log.d(TAG, "KeyGet: created " + szAlias);
+                GenerateStrongest(szAlias, fStrongBoxImageKeys, fStrongBox -> {
+                    KeyGenParameterSpec.Builder spec = new KeyGenParameterSpec.Builder(szAlias, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)                            // AES/GCM/NoPadding, as the image encryption will use
+                            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                            .setKeySize(256);
+                    if (fStrongBox && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) { spec.setIsStrongBoxBacked(true); }
+                    keyGen.init(spec.build());
+                    keyGen.generateKey();
+                });
+                key = (SecretKey) keyStore.getKey(szAlias, null);
+                Log.d(TAG, "KeyGet: created " + szAlias + " in " + KeySecurityLevel(key));
             }
             return key;
         }
@@ -197,6 +209,60 @@ public abstract class VCard {
     private static void KeysDelete(String szCardId) {                                               // both shadows' keys
         KeyDelete(KeyAlias(szCardId, Shadow.A));
         KeyDelete(KeyAlias(szCardId, Shadow.B));
+    }
+
+
+    // ===============================================
+    // Strongest key storage:
+    //      StrongBox (a separate secure chip) if the
+    //      phone has one, otherwise the Keystore's
+    //      default: the TEE where there is one,
+    //      software where there isn't.
+    //      StrongBox needs Android 9 (API 28) and must
+    //      be asked for; generation throws if the
+    //      phone has none or StrongBox can't make the
+    //      key as specified. We then retry without it.
+    //      A key's storage is fixed when it is made.
+    // ===============================================
+    private interface KeyMaker {
+        void Make(boolean fStrongBox) throws GeneralSecurityException;                              // generate the key, in StrongBox if asked
+    }
+
+    private static void GenerateStrongest(String szAlias, boolean fTryStrongBox, KeyMaker maker) throws GeneralSecurityException {
+        if (fTryStrongBox && (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)) {
+            try {
+                maker.Make(true);
+                return;
+            }
+            catch (GeneralSecurityException | ProviderException e) {                                // incl. StrongBoxUnavailableException
+                Log.d(TAG, "GenerateStrongest: no StrongBox for " + szAlias + ": " + e.getMessage());
+                KeyDelete(szAlias);                                                                 // don't leave a half-made entry
+            }
+        }
+        maker.Make(false);                                                                          // TEE if the phone has one, else software
+    }
+
+    private static String KeySecurityLevel(Key key) {                                               // where a Keystore key ended up, for the log
+        try {
+            KeyInfo info;
+            if (key instanceof SecretKey) {
+                info = (KeyInfo) SecretKeyFactory.getInstance(key.getAlgorithm(), szKeyStore).getKeySpec((SecretKey) key, KeyInfo.class);
+            } else {
+                info = KeyFactory.getInstance(key.getAlgorithm(), szKeyStore).getKeySpec(key, KeyInfo.class);
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                switch (info.getSecurityLevel()) {
+                    case KeyProperties.SECURITY_LEVEL_STRONGBOX:           return "StrongBox";
+                    case KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT: return "TEE";
+                    case KeyProperties.SECURITY_LEVEL_SOFTWARE:            return "software";
+                    default:                                               return "unknown storage";
+                }
+            }
+            return info.isInsideSecureHardware() ? "secure hardware" : "software";                  // before Android 12: no finer detail
+        }
+        catch (GeneralSecurityException | ProviderException | NullPointerException e) {
+            return "unknown storage";
+        }
     }
 
 
@@ -224,24 +290,27 @@ public abstract class VCard {
                 Calendar end   = Calendar.getInstance();
                 end.add(Calendar.YEAR, iRsaCertYears);
                 KeyPairGenerator keyGen = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_RSA, szKeyStore);
-                KeyGenParameterSpec.Builder spec = new KeyGenParameterSpec.Builder(szAlias,
-                                                       KeyProperties.PURPOSE_SIGN    | KeyProperties.PURPOSE_VERIFY |
-                                                       KeyProperties.PURPOSE_DECRYPT | KeyProperties.PURPOSE_ENCRYPT);     // fixed at creation: can't be added later
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {                        // Android 14+: OAEP's MGF1 may use SHA-256 too
-                    spec.setMgf1Digests(KeyProperties.DIGEST_SHA256);                                       //      (older Keystores allow only SHA-1 for MGF1)
-                }
-                keyGen.initialize(spec
-                        .setKeySize(iRsaKeySize)
-                        .setDigests(KeyProperties.DIGEST_SHA256)                                    // signatures and OAEP
-                        .setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1, KeyProperties.SIGNATURE_PADDING_RSA_PSS)
-                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_OAEP, KeyProperties.ENCRYPTION_PADDING_RSA_PKCS1)
-                        .setCertificateSubject(new X500Principal("CN=" + szCardId))                 // a signing key gets a genuinely self-signed certificate
-                        .setCertificateSerialNumber(BigInteger.valueOf(System.currentTimeMillis()))
-                        .setCertificateNotBefore(start.getTime())
-                        .setCertificateNotAfter(end.getTime())
-                        .build());
-                keyGen.generateKeyPair();
-                Log.d(TAG, "RsaKeyEnsure: created " + szAlias);
+                GenerateStrongest(szAlias, fStrongBoxRsaKeys, fStrongBox -> {
+                    KeyGenParameterSpec.Builder spec = new KeyGenParameterSpec.Builder(szAlias,
+                                                           KeyProperties.PURPOSE_SIGN    | KeyProperties.PURPOSE_VERIFY |
+                                                           KeyProperties.PURPOSE_DECRYPT | KeyProperties.PURPOSE_ENCRYPT); // fixed at creation: can't be added later
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {                    // Android 14+: OAEP's MGF1 may use SHA-256 too
+                        spec.setMgf1Digests(KeyProperties.DIGEST_SHA256);                                   //      (older Keystores allow only SHA-1 for MGF1)
+                    }
+                    if (fStrongBox && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) { spec.setIsStrongBoxBacked(true); }
+                    keyGen.initialize(spec
+                            .setKeySize(iRsaKeySize)
+                            .setDigests(KeyProperties.DIGEST_SHA256)                                // signatures and OAEP
+                            .setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1, KeyProperties.SIGNATURE_PADDING_RSA_PSS)
+                            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_OAEP, KeyProperties.ENCRYPTION_PADDING_RSA_PKCS1)
+                            .setCertificateSubject(new X500Principal("CN=" + szCardId))             // a signing key gets a genuinely self-signed certificate
+                            .setCertificateSerialNumber(BigInteger.valueOf(System.currentTimeMillis()))
+                            .setCertificateNotBefore(start.getTime())
+                            .setCertificateNotAfter(end.getTime())
+                            .build());
+                    keyGen.generateKeyPair();
+                });
+                Log.d(TAG, "RsaKeyEnsure: created " + szAlias + " in " + KeySecurityLevel(keyStore.getKey(szAlias, null)));
             }
 
             File cert = new File(cardNvm.szImageDir, RsaCertFile(szCardId));

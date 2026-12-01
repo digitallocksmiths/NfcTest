@@ -129,6 +129,55 @@ If the file is missing, for instance because an import wiped the directory, it i
 
 Deleting the card deletes the key pair, along with the directory and its certificate.
 
+\subsection{Key storage strength}                        \label{sect:VCardKeyStrength}
+
+The Android Keystore can hold a key in one of three places. From strongest to weakest:
+
+\begin{center}
+\small
+\begin{tabular}{|l|p{26em}|}
+    \hline
+    \rowcolor[rgb]{ .863,  .902,  .945} \textbf{Storage} & \textbf{What it is} \\    \hline
+    StrongBox & A separate secure chip with its own processor and memory, such as the Titan M on Pixel phones or Samsung's secure element. Available from Android 9. \\    \hline
+    TEE       & The Trusted Execution Environment: an isolated secure area of the main processor. Present on most modern phones. \\    \hline
+    Software  & The key is encrypted on disk by Android itself. Old or cheap devices and emulators only. \\    \hline
+\end{tabular}
+\end{center}
+
+\textbf{The decision.}
+Every key a \textbf{VCard} creates, image keys and \gls{rsa} key pair alike, goes in the strongest storage the phone can provide for it:
+
+\begin{enumerate}
+    \item On Android 9 or later, the key is first generated with StrongBox requested.
+    \item If that fails, the key is generated again without the request.
+          It fails if the phone has no StrongBox (\texttt{StrongBoxUnavailableException}), or if its StrongBox cannot make the key as specified.
+          Any partly made entry is deleted first.
+    \item Without the request, the Keystore uses the TEE if the phone has one, and software otherwise.
+          An app cannot do better than this: the Keystore offers no way to ask for the TEE explicitly, and it always uses the TEE when one exists.
+\end{enumerate}
+
+The choice is made once, when the key is created, and cannot change afterwards.
+A key made before this policy, or on a phone with no StrongBox, stays where it is until the card is deleted or re-imported.
+The storage each key actually got is written to the debug log when it is created: StrongBox, TEE or software from Android 12, and secure hardware or software on earlier versions.
+
+\textbf{Speed.}
+StrongBox is much slower than the TEE: every operation crosses to a separate chip.
+That matters for the image keys, which decrypt the image on every \textsc{Select} and encrypt it on every save, while the reader is waiting for a response.
+It does not matter for the \gls{rsa} key pair, which is made once and used rarely.
+Each kind of key therefore has its own switch in \texttt{VCard.java}:
+
+\begin{center}
+\small
+\begin{tabular}{|l|c|p{20em}|}
+    \hline
+    \rowcolor[rgb]{ .863,  .902,  .945} \textbf{Constant} & \textbf{Default} & \textbf{Effect} \\    \hline
+    \texttt{fStrongBoxRsaKeys}   & \keyw{true} & Try StrongBox for each card's \gls{rsa} key pair. \\    \hline
+    \texttt{fStrongBoxImageKeys} & \keyw{true} & Try StrongBox for the image keys. Set it to \keyw{false} if transactions time out on phones with StrongBox: new image keys then go to the TEE. \\    \hline
+\end{tabular}
+\end{center}
+
+Changing a switch affects only keys created afterwards.
+
 
 % =================================================================================================================
 \section{Use by the HCE service}                         \label{sect:VCardService}
