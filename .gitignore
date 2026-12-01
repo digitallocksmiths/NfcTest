@@ -51,3 +51,6 @@ Documents/**/*.fls
 
 # Commercial fonts: install them locally (see Documents/Macros/Fonts/_ReadMe.Txt)
 Documents/**/*.otf
+
+# Script editor view settings
+Scripts/**/*.editor.Json
