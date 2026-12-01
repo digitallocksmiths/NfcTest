@@ -1,5 +1,11 @@
 
+
+\subsection{Key storage}
+
+How safe are keys in the Android key store? What is the risk if a phone is rooted?
+
 \thought{
+From Claude...
 
 
 Where keys can live:
@@ -26,12 +32,12 @@ So the main risk on a rooted phone is that the key gets used without permission.
 
 How to reduce the risk:
 
-Require the user for each use: .setUserAuthenticationRequired(true) combined with setUserAuthenticationParameters(...) or BiometricPrompt. 
-The secure hardware itself enforces the fingerprint or PIN, so root can't skip it. 
+Require the user for each use: .setUserAuthenticationRequired(true) combined with setUserAuthenticationParameters(...) or BiometricPrompt.
+The secure hardware itself enforces the fingerprint or PIN, so root can't skip it.
 This is the strongest protection against misuse.
 .setUnlockedDeviceRequired(true) (API 28+): the key works only while the phone is unlocked.
 StrongBox where available, for the strongest isolation.
-Key attestation, checked on the server. This matters most for your third party. 
+Key attestation, checked on the server. This matters most for your third party.
 The attestation chain, signed by Google's root certificate, reports:
 whether the key is in TEE, StrongBox or software, whether the bootloader is unlocked and whether the OS passed Verified Boot (rooting almost always means unlocking the bootloader), the OS patch level and which app created the key.
 
@@ -43,3 +49,44 @@ Plan for compromise: keep certificates short-lived, have a way to revoke a devic
 In short: a hardware-backed key on a modern, unrooted phone is about as safe as consumer devices get. Root doesn't usually let an attacker steal it, but it can let them use it. Requiring user authentication per use limits that, and attestation lets the third party detect and refuse rooted or weak devices in the first place.
 
 }
+
+
+\subsection{Attestation} 
+
+Can an android application reliably detect whether it is on a rooted phone or a safe phone?
+
+\thought{
+from Claude...
+Not reliably, if the app checks by itself. A trustworthy result needs a check signed by the secure hardware and verified on a server, and even that isn't perfect.
+
+Why checks inside the app can't be trusted: typical checks look for an su binary, the Magisk app, test-keys builds, writable system folders and so on (libraries like RootBeer bundle these). The trouble is that root sits below your app. Current root tools (Magisk with Zygisk, DenyList and add-ons) specifically hide all of that from chosen apps, and an attacker can also hook your detection code so it always returns "safe". These checks catch casual users, but anyone determined gets past them easily.
+
+More reliable: checks signed by hardware and verified on a server.
+
+Play Integrity API: your app requests a verdict, Google signs it, and your server checks it. The device can't change the answer. The useful labels are:
+MEETS\_DEVICE\_INTEGRITY: a genuine, certified Android device that isn't obviously modified.
+MEETS\_STRONG\_INTEGRITY: also backed by hardware attestation and a recent security patch. This is the hardest one to fake.
+Key attestation (from the last answer): the attestation certificate chain for your key reports the bootloader lock state and the Verified Boot result, signed by keys inside the secure hardware. Your server checks that the chain ends in Google's root certificate and isn't on Google's revocation list.
+}
+
+\thought{
+Rooting almost always means unlocking the bootloader, and the secure hardware reports that whatever Android says. That makes these checks much stronger than anything done inside the app.
+
+Their limits:
+
+Leaked attestation keys. Attackers sometimes obtain real device attestation keys from leaked firmware and use them to fake a "locked, verified" result on rooted phones. Google revokes those keys once they're found, so checking the revocation list matters. There can be a gap before revocation, though.
+Rare exploits in the secure hardware itself can defeat everything, but they're expensive and quickly patched.
+Some legitimate users fail: custom ROMs, phones without Google services, uncertified devices and very old phones.
+Timing: a phone can pass today and be rooted tomorrow. Check regularly, for example when you issue a certificate and before sensitive actions, not just once at install.
+
+Recommendation for your setup:
+
+Make the decision on the server, never in the app.
+Use key attestation when the third party accepts the device's certificate. Require a hardware-backed key, a locked bootloader and verified boot, and check revocation.
+Add Play Integrity (ideally requiring MEETS\_STRONG\_INTEGRITY) for sensitive actions.
+Add user authentication per key use, so a phone that slips through is still limited.
+Treat checks inside the app as a quick filter only, never as a security boundary.
+
+In short: no app can be sure by itself. Verdicts signed by the hardware and checked on your server make bypassing root detection hard and expensive. Design the system so that a phone that does get through can only do limited damage.
+}
+
