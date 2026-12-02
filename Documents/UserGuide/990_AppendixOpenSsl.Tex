@@ -67,7 +67,8 @@ gradlew assembleRelease -PhostCert=C:/Keys/HostCert.Cer
 \end{itemize}
 Either way the build checks that the file is an X.509 certificate, PEM or DER, and fails if it is not.
 Only the certificate goes into the application, never \texttt{host.key}.
-The project's own \texttt{app/HostCert/HostCert.Cer} is a placeholder, made for this purpose and with its private key thrown away: no file signed by anyone will verify against it.
+The project's own \texttt{app/HostCert/HostCert.Cer} is a development certificate (subject \texttt{CN=Your Name or Org}, valid until December 2027).
+A release build should use the production host's certificate in its place.
 
 \textbf{Checking the build.}
 The certificate inside the APK should have the same fingerprint as the host's:
