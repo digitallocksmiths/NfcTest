@@ -19,7 +19,7 @@
 @ReaderA.Reset.cold;
 @ReaderB.Reset.cold;
 
-@PrintLn(" ************ 1: Authenticate the Card with the ISAM *******************");
+@Print(" ************ 1: Authenticate the Card with the ISAM *******************");
 @Include ("01_Auth.Use");                                       // Sets variables including 'Shell' & 'Directory'
 
 
@@ -29,19 +29,19 @@ u8  ShellE = Shell[18_d];
 var Tx;
 var Rx;
 
-@PrintLn(" ************ 2: Verify the directory. *********************************");
+@Print(" ************ 2: Verify the directory. *********************************");
 
 Rx = @ReaderB.Apdu("WSAM Dir", 9040 0002 ((u8)(2 + Directory.Length)) ((u16)Directory.Length)  Directory);
 Rx = @ReaderB.Apdu("VERIFY_ITSO", 904E 0000 00 );
 @Assert(Rx[¬1..] == 9000, "Verify Directory");
 
 
-@PrintLn(" ************ 3: Reads Log and Ipe+Vrg #1 ******************************");
+@Print(" ************ 3: Reads Log and Ipe+Vrg #1 ******************************");
 
 var HashAcc = @Sha256.init;
 u8  IpeNo = 1;
 
-@PrintLn("============ Reading All Logs");
+@Print("============ Reading All Logs");
 
 Tx = 9016 0500 00;                                              // read all 5 log records
 Rx = @ReaderA.Apdu("Read  5 Log", Tx );
@@ -49,7 +49,7 @@ HashAcc = @Sha256.Update(HashAcc, Tx);
 HashAcc = @Sha256.Update(HashAcc, Rx);
 @Assert(Rx[¬1..] == 9000, "Read 5 Log OK");
 
-@PrintLn("============ Reading IPE 1");
+@Print("============ Reading IPE 1");
 
 Tx = 9012 IpeNo 00 00 ;                                         // read IPE IpeNo
 Rx = @ReaderA.Apdu("Read  Ipe #" :: IpeNo , Tx );
@@ -58,8 +58,8 @@ HashAcc = @Sha256.Update(HashAcc, Rx);
 @Assert(Rx[¬1..] == 9000, "Expecting success");
 
 
-@PrintLn("============ Reading VRG 1");
-@PrintLn("Only expecting #1 to be populated");
+@Print("============ Reading VRG 1");
+@Print("Only expecting #1 to be populated");
 
 
 Tx = 9014 IpeNo 00 00;                                          // read VRG IpeNo
@@ -69,7 +69,7 @@ HashAcc = @Sha256.Update(HashAcc, Rx);
 @Assert(Rx[¬1..] == 9000, "Expecting success");
 
 
-@PrintLn(" ************ 4: Create new Log and IPE+Vrg #2 *************************");
+@Print(" ************ 4: Create new Log and IPE+Vrg #2 *************************");
 
 IpeNo           = 2;
 
@@ -84,7 +84,7 @@ var Log         = 1C0400FCC7A29E80009B0000CA000D5222000001CA000D522200000000FF00
 u8  IpeKas = 01;
 
 
-@PrintLn(" ============ Create VRG ");
+@Print(" ============ Create VRG ");
 Tx = IpeEntry Vrg;
 Rx = @ReaderB.Apdu("WSAM VRG", 9040 0002 ((u8)(2 + Tx.length)) ((u16)(Tx.length)) Tx);
 @Assert(Rx[¬1..] == 9000, "WSAM");
@@ -100,7 +100,7 @@ Rx = @ReaderB.Apdu("RSAM body", 90420004 Rx[1]);
 @Assert(Rx[¬1..] == 9000, "WSAM");
 var SignedVrg = Rx[5..¬2];
 
-@PrintLn(" ============ Create IPE ");
+@Print(" ============ Create IPE ");
 Tx = IpeEntry Ipe;
 Rx = @ReaderB.Apdu("WSAM IPE", 9040 0002 ((u8)(2 + Tx.length)) ((u16)(Tx.length)) Tx);
 @Assert(Rx[¬1..] == 9000, "WSAM");
@@ -117,7 +117,7 @@ Rx = @ReaderB.Apdu("RSAM body", 90420004 Rx[1]);
 var SignedIpe = Rx[5..¬2];
 
 
-@PrintLn(" ============ Create LOG ");
+@Print(" ============ Create LOG ");
 Tx = LogE_Orphan Log;
 Rx = @ReaderB.Apdu("WSAM LOG", 9040 0002 ((u8)(2 + Tx.length)) ((u16)(Tx)) Tx);
 @Assert(Rx[¬1..] == 9000, "WSAM");
@@ -134,7 +134,7 @@ Rx = @ReaderB.Apdu("RSAM body", 90420004 Rx[1]);
 var SignedLog = Rx[5..¬2];
 
 
-@PrintLn(" ************ 5: Update the directory. *********************************");
+@Print(" ************ 5: Update the directory. *********************************");
 
 //var newDir = 0021 IpeEntry 0000000000 0000000000 0000000000 0000000000 0000000000 0000000000 LogEntry 000000000110FF00000254E8F12156C677B4;
 var _D1 = Directory[0..(2 + 5 *(IpeNo-1))-1];   // -1 'cos it's inclusive
@@ -169,16 +169,16 @@ Rx = @ReaderB.Apdu("RSAM body", 90420004 Rx[1]);
 var SignedDir = Rx[..¬2];
 
 
-@PrintLn(" ************ 6: Write them to the Card. *******************************");
+@Print(" ************ 6: Write them to the Card. *******************************");
 
-@PrintLn(" ============ CMD11 Update Ipe ");
+@Print(" ============ CMD11 Update Ipe ");
 Tx      = 9018 IpeNo 00 ((u8)(SectorPwdIpe.length + SignedIpe.length)) SectorPwdIpe SignedIpe;
 Rx      = @ReaderA.Apdu("Update Ipe", Tx);
 HashAcc = @Sha256.Update(HashAcc, Tx);
 HashAcc = @Sha256.Update(HashAcc, Rx);
 @Assert(Rx[¬1..] == 9000, "UpdateIpe");
 
-@PrintLn(" ============ CMD11 Update Ipe ");
+@Print(" ============ CMD11 Update Ipe ");
 Tx      = 901A IpeNo 00 ((u8)(SectorPwdVrg.length + SignedVrg.length)) SectorPwdVrg SignedVrg;
 Rx      = @ReaderA.Apdu("Update Vrg", Tx);
 HashAcc = @Sha256.Update(HashAcc, Tx);
@@ -186,14 +186,14 @@ HashAcc = @Sha256.Update(HashAcc, Rx);
 @Assert(Rx[¬1..] == 9000, "UpdateVrg");
 
 
-@PrintLn(" ============ CMD11 Update Log ");
+@Print(" ============ CMD11 Update Log ");
 Tx      = 901C 0000 ((u8)(SectorPwdLog.length + SignedLog.length)) SectorPwdLog SignedLog;
 Rx      = @ReaderA.Apdu("Update Log", Tx);
 HashAcc = @Sha256.Update(HashAcc, Tx);
 HashAcc = @Sha256.Update(HashAcc, Rx);
 @Assert(Rx[¬1..] == 9000, "UpdateLog");
 
-@PrintLn(" ============ CMD11 Update Dir ");
+@Print(" ============ CMD11 Update Dir ");
 Tx      = 901E 0000 ((u8)(SectorPwdDir.length + SignedDir.length)) SectorPwdDir SignedDir;
 Rx      = @ReaderA.Apdu("Update Dir", Tx);
 HashAcc = @Sha256.Update(HashAcc, Tx);
@@ -201,7 +201,7 @@ HashAcc = @Sha256.Update(HashAcc, Rx);
 @Assert(Rx[¬1..] == 9000, "UpdateDir");
 
 
-@PrintLn(" ============ Commit Updates ");
+@Print(" ============ Commit Updates ");
 var Hash = @Sha256.Final(HashAcc);
 
 Rx      = @ReaderB.Apdu("WSAM", 9040 0002 ((u8)(2 + Hash.Length)) ((u16)Hash.Length) Hash);

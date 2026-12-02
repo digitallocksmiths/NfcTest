@@ -102,7 +102,7 @@ u8  k        = 0;
 u8  P        = 0;
 
 
-@PrintLn(" ************ Setup: pick an empty IPE entry ***************************");
+@Print(" ************ Setup: pick an empty IPE entry ***************************");
 @Include ("Authenticate.Inc");
 OrigDir = RaDir;
 @Debug(OrigDir);
@@ -115,7 +115,7 @@ for (Slot = 1; Slot < ShellE; Slot++) {                               // IPE ent
     }
 }
 @Assert(IpeNo != 0, "The directory needs an empty IPE entry");
-@PrintLn("Using slot #" :: IpeNo);
+@Print("Using slot #" :: IpeNo);
 Off = 2 + 5*(IpeNo-1);
 
 Snapshot = 00;
@@ -162,13 +162,13 @@ Rx   = @ReaderA.Apdu("Update Ipe (setup)", Tx);  HashAcc = @Sha256.Update(HashAc
 @Include ("Commit.Inc");
 
 
-@PrintLn(" ************ A: Not authenticated ***********************************");
+@Print(" ************ A: Not authenticated ***********************************");
 @Include ("Authenticate.Inc");                                        // to get the committed directory ...
 @ReaderA.Reset.cold;                                                  // ... then drop the session
 Rx = @ReaderA.Apdu("Media Select", CardSelect);
 @Assert(Rx[¬1..] == SW_OK, "Select OK?");
 
-@PrintLn("============ Every slot 1..E-1");
+@Print("============ Every slot 1..E-1");
 for (Slot = 1; Slot < ShellE; Slot++) {
     Entry = RaDir[(2 + 5*(Slot-1))..(2 + 5*(Slot-1) + 4)];
     Rx    = @ReaderA.Apdu("Read Ipe #" :: Slot, 9012 Slot 00 00);
@@ -184,7 +184,7 @@ for (Slot = 1; Slot < ShellE; Slot++) {
 Rx = @ReaderA.Apdu("Read Ipe #" :: IpeNo, 9012 IpeNo 00 00);
 @Test(Rx[5..¬2] == Ipe[..¬16_d] Redacted, "Test slot: committed IPE body read back, seal redacted");
 
-@PrintLn("============ Illegal P1: 00 and E..FF");
+@Print("============ Illegal P1: 00 and E..FF");
 Rx = @ReaderA.Apdu("Read Ipe P1 00", 9012 0000 00);
 @Test(Rx[¬1..] == SW_P1P2, "P1 00 rejected");
 for (k = 0; k < FF; k++) {                                            // P1 01..FF. Counting k, so the u8 never wraps
@@ -195,7 +195,7 @@ for (k = 0; k < FF; k++) {                                            // P1 01..
     }
 }
 
-@PrintLn("============ Illegal P2: 01..FF");
+@Print("============ Illegal P2: 01..FF");
 for (k = 0; k < FF; k++) {
     P = 1 + k;
     Rx = @ReaderA.Apdu("Read Ipe P2 " :: P, 9012 IpeNo P 00);
@@ -203,7 +203,7 @@ for (k = 0; k < FF; k++) {
 }
 
 
-@PrintLn(" ************ B: Authenticated: every size, read at once ****************");
+@Print(" ************ B: Authenticated: every size, read at once ****************");
 @Include ("Authenticate.Inc");
 Mark = B1;
 for (Size = 4; Size <= 228_d; Size += 4) {
@@ -221,7 +221,7 @@ for (Size = 4; Size <= 228_d; Size += 4) {
 @Include ("Commit.Inc");                                              // largest written last: E4
 
 
-@PrintLn(" ************ C: Committed sizes read without authentication **********");
+@Print(" ************ C: Committed sizes read without authentication **********");
 @ReaderA.Reset.cold;
 Rx = @ReaderA.Apdu("Media Select", CardSelect);
 @Assert(Rx[¬1..] == SW_OK, "Select OK?");
@@ -248,7 +248,7 @@ Rx = @ReaderA.Apdu("Read Ipe (04, not authenticated)", 9012 IpeNo 00 00);
 @Test(Rx[5..¬2] == Ipe[..¬16_d] Redacted, "Smallest IPE: body intact, seal redacted");
 
 
-@PrintLn(" ************ D: The directory decides ********************************");
+@Print(" ************ D: The directory decides ********************************");
 @Include ("Authenticate.Inc");
 Tx = 901E 0000 ((u8)(DirPwd.length + OrigDir.length)) DirPwd OrigDir;
 Rx = @ReaderA.Apdu("Update Dir (entry removed)", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
@@ -265,7 +265,7 @@ Rx = @ReaderA.Apdu("Read Ipe (entry back)", Tx);  HashAcc = @Sha256.Update(HashA
 @Test(Rx[5..¬2] == Ipe, "Entry back: the IPE reads again");
 
 
-@PrintLn(" ************ E: Restore the original directory ***********************");
+@Print(" ************ E: Restore the original directory ***********************");
 @Print("Original : " :: OrigDir);
 Tx = 901E 0000 ((u8)(DirPwd.length + OrigDir.length)) DirPwd OrigDir;
 Rx = @ReaderA.Apdu("Update Dir (restore)", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);

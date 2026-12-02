@@ -125,7 +125,7 @@ u8  Slot     = 0;
 u8  Off      = 0;
 
 
-@PrintLn(" ************ Setup: pick an empty IPE entry ***************************");
+@Print(" ************ Setup: pick an empty IPE entry ***************************");
 @Include ("Authenticate.Inc");
 OrigDir = RaDir;
 @Debug(OrigDir);
@@ -140,7 +140,7 @@ for (Slot = 1; Slot < ShellE; Slot++) {                               // IPE ent
 }
 @Assert(IpeNo != 0, "The directory needs an empty IPE entry");
 if (IpeNo == 1) { OtherNo = 2; } else { OtherNo = IpeNo - 1; }
-@PrintLn("Using slot #" :: IpeNo :: ", and slot #" :: OtherNo :: " for the wrong slot password");
+@Print("Using slot #" :: IpeNo :: ", and slot #" :: OtherNo :: " for the wrong slot password");
 Off = 2 + 5*(IpeNo-1);
 
 Snapshot = 00;
@@ -152,7 +152,7 @@ for (Slot = 1; Slot < ShellE; Slot++) {
     }
 }
 
-@PrintLn("============ Passwords for slot #" :: IpeNo :: " and slot #" :: OtherNo);
+@Print("============ Passwords for slot #" :: IpeNo :: " and slot #" :: OtherNo);
 Tx = IpeEntry IsamIpe;
 Rx = @ReaderB.Apdu("WSAM IPE", 9040 0002 ((u8)(2 + Tx.length)) ((u16)(Tx.length)) Tx);
 @Assert(Rx[¬1..] == SW_OK, "WSAM");
@@ -188,7 +188,7 @@ if (Rx[¬1..] == SW_OK) {
     Rx = @ReaderB.Apdu("RSAM body", 90420004 Rx[1]);
 }
 else {
-    @PrintLn("The ISAM won't CREATE_IPE on slot #" :: OtherNo :: " (occupied): the other slot password test is skipped");
+    @Print("The ISAM won't CREATE_IPE on slot #" :: OtherNo :: " (occupied): the other slot password test is skipped");
     OtherPwd = 00;
 }
 
@@ -210,14 +210,14 @@ Rx = @ReaderA.Apdu("Update Ipe (fixed)", Tx);  HashAcc = @Sha256.Update(HashAcc,
 @Include ("Commit.Inc");
 
 
-@PrintLn(" ************ A: Rejections, in one session ****************************");
+@Print(" ************ A: Rejections, in one session ****************************");
 @Include ("Authenticate.Inc");
 Mark = A1;
 SB   = 20;
 Vrg  = SB Pattern[0..1E] Mark SB SealTail;                            // a good update, Lc 38
 LegalLc = Pwd.Length + Vrg.Length;
 
-@PrintLn("============ A1: Illegal P1 (00, E..FF) and P2 (01..FF)");
+@Print("============ A1: Illegal P1 (00, E..FF) and P2 (01..FF)");
 Tx = 901A 00 00 LegalLc Pwd Vrg;
 Rx = @ReaderA.Apdu("Update Vrg P1 00", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Test(Rx[¬1..] == SW_P1P2, "P1 00 rejected");
@@ -239,7 +239,7 @@ Tx = 9014 IpeNo 00 00;
 Rx = @ReaderA.Apdu("Read Vrg", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Test(Rx[5..¬2] == Good, "A1: VRG unchanged by the rejected P1/P2");
 
-@PrintLn("============ A2: Size byte 20, every Lc but 38");
+@Print("============ A2: Size byte 20, every Lc but 38");
 Tmp = Pwd Vrg Filler;                                                 // long enough for Lc = FF
 for (k = 0; k < FF; k++) {                                            // Lc 01..FF
     Lc = 1 + k;
@@ -253,7 +253,7 @@ Tx = 9014 IpeNo 00 00;
 Rx = @ReaderA.Apdu("Read Vrg", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Test(Rx[5..¬2] == Good, "A2: VRG unchanged by the wrong lengths");
 
-@PrintLn("============ A3: The size byte's low 2 bits are kept, not counted");
+@Print("============ A3: The size byte's low 2 bits are kept, not counted");
 for (SB = 21; SB <= 23; SB++) {
     Mark = SB;
     Vrg  = SB Pattern[0..1E] Mark SB SealTail;                        // still size 20
@@ -276,7 +276,7 @@ Rx = @ReaderA.Apdu("Read Vrg", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  Has
 @Test(Rx[5..¬2] == Vrg, "Size byte E7: reads back exactly as written");
 Good = Vrg;
 
-@PrintLn("============ A4: Size 0 (size bytes 00..03)");
+@Print("============ A4: Size 0 (size bytes 00..03)");
 for (SB = 0; SB <= 3; SB++) {
     Vrg = SB A4 SealTail;                                             // 16 bytes: what size 0 + seal adds up to, so Lc 18 matches
     Tx  = 901A IpeNo 00 ((u8)(Pwd.Length + Vrg.Length)) Pwd Vrg;
@@ -287,7 +287,7 @@ Tx = 9014 IpeNo 00 00;
 Rx = @ReaderA.Apdu("Read Vrg", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Test(Rx[5..¬2] == Good, "A4: VRG unchanged by the size 0 updates");
 
-@PrintLn("============ A5: Wrong passwords");
+@Print("============ A5: Wrong passwords");
 SB   = 20;
 Mark = A5;
 Vrg  = SB Pattern[0..1E] Mark SB SealTail;
@@ -309,7 +309,7 @@ Tx = 9014 IpeNo 00 00;
 Rx = @ReaderA.Apdu("Read Vrg", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Test(Rx[5..¬2] == Good, "A5: VRG unchanged by the wrong passwords");
 
-@PrintLn("============ The rest of the card is untouched");
+@Print("============ The rest of the card is untouched");
 Tx = 9012 IpeNo 00 00;
 Rx = @ReaderA.Apdu("Read Ipe #" :: IpeNo, Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Test(Rx[5..¬2] == FixedIpe, "The slot's IPE is untouched");
@@ -326,7 +326,7 @@ for (Slot = 1; Slot < ShellE; Slot++) {
 @Include ("Commit.Inc");                                              // every rejected exchange is in the hash
 
 
-@PrintLn(" ************ B: After commit ******************************************");
+@Print(" ************ B: After commit ******************************************");
 @Include ("Authenticate.Inc");
 Tx = 9014 IpeNo 00 00;
 Rx = @ReaderA.Apdu("Read Vrg #" :: IpeNo, Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
@@ -336,7 +336,7 @@ Rx = @ReaderA.Apdu("Read Ipe #" :: IpeNo, Tx);  HashAcc = @Sha256.Update(HashAcc
 @Test(Rx[5..¬2] == FixedIpe, "The slot's IPE is still the fixed one");
 
 
-@PrintLn(" ************ C: Restore the original directory ***********************");
+@Print(" ************ C: Restore the original directory ***********************");
 @Print("Original : " :: OrigDir);
 Tx = 901E 0000 ((u8)(DirPwd.length + OrigDir.length)) DirPwd OrigDir;
 Rx = @ReaderA.Apdu("Update Dir (restore)", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);

@@ -110,7 +110,7 @@ var IsamLog     = 1C0400FCC7A29E80009B0000CA000D5222000001CA000D522200000000FF00
 u8  ShellE      = 0;
 
 
-@PrintLn(" ************ Setup: get the log password *****************************");
+@Print(" ************ Setup: get the log password *****************************");
 @Include ("Authenticate.Inc");
 ShellE = RaShell[18_d];
 
@@ -133,8 +133,8 @@ OrigLog = Rx[..¬2];
 Model   = OrigLog;
 
 
-@PrintLn(" ************ A: Every record length in one session ********************");
-@PrintLn("============ Every length going up");
+@Print(" ************ A: Every record length in one session ********************");
+@Print("============ Every length going up");
 Mark  = A1;
 for (Len = 1; Len <= 30; Len++) {
     Tmp = Mark Len Pattern;
@@ -152,7 +152,7 @@ for (Len = 1; Len <= 30; Len++) {
     @Test(Rx[..¬2] == Model, "Full log image as expected (length " :: Len :: ")");
 }
 
-@PrintLn("============ Every length going down: each lands on a longer record");
+@Print("============ Every length going down: each lands on a longer record");
 Mark  = D1;
 for (Len = 2F; Len >= 1; Len--) {
     Tmp = Mark Len Pattern;
@@ -168,7 +168,7 @@ for (Len = 2F; Len >= 1; Len--) {
     @Test(Rx[..¬2] == Model, "Full log image as expected (length " :: Len :: ")");
 }
 
-@PrintLn("============ Rejected updates leave the log alone");
+@Print("============ Rejected updates leave the log alone");
 //  Every illegal Lc: 01..07 (not even a whole password), 08 (password,
 //  no record) and 39..FF (record longer than 30). The data is the real
 //  password followed by filler, cut to Lc bytes, so only the length is
@@ -207,9 +207,9 @@ Rx = @ReaderA.Apdu("Read 5 Log (after commit)", Tx);  HashAcc = @Sha256.Update(H
 @Test(Rx[..¬2] == Committed, "Session A committed: the last 5 records read back after a reset");
 
 
-@PrintLn(" ************ B: One record per session, 7 sessions ********************");
+@Print(" ************ B: One record per session, 7 sessions ********************");
 for (n = 1; n <= 7; n++) {
-    @PrintLn("============ Session B" :: n);
+    @Print("============ Session B" :: n);
     if (n != 1) {
         @Include ("Authenticate.Inc");
     }
@@ -227,13 +227,13 @@ for (n = 1; n <= 7; n++) {
     @Test(Rx[0..(Len-1)] == Rec, "Record B" :: n :: " is at the head after a reset");
     @Test(Rx[..¬2] == Committed, "Log holds the newest 5 committed records, newest first (after B" :: n :: ")");
 }
-@PrintLn("============ Only B3..B7 are left");
+@Print("============ Only B3..B7 are left");
 for (n = 1; n <= 5; n++) {
     @Test(Rx[(30*(n-1))] == B8 - n, "Record #" :: n :: " is from session B" :: (8 - n));
 }
 
 
-@PrintLn(" ************ C1: Updates without End Session are discarded ************");
+@Print(" ************ C1: Updates without End Session are discarded ************");
 Mark  = C1;
 for (n = 1; n <= 2; n++) {
     Len = 30;
@@ -242,7 +242,7 @@ for (n = 1; n <= 2; n++) {
     @Include ("LogUpdate.Inc");
 }
 
-@PrintLn("Reset without End Session");
+@Print("Reset without End Session");
 @Include ("Authenticate.Inc");
 Model = Committed;
 
@@ -251,7 +251,7 @@ Rx = @ReaderA.Apdu("Read 5 Log", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  H
 @Test(Rx[..¬2] == Committed, "Updates not committed (no End Session) were discarded: previous records read back");
 
 
-@PrintLn(" ************ C2: Updates with a failed End Session are discarded ******");
+@Print(" ************ C2: Updates with a failed End Session are discarded ******");
 Mark  = C2;
 for (n = 1; n <= 2; n++) {
     Len = 30;
@@ -264,7 +264,7 @@ Rx = @ReaderA.Apdu("End Session (bad signature)", 9020 0000 08 0000000000000000 
 @Test(Rx[¬1..] == SW_AUTH, "End Session with a bad signature rejected");
 Model = Committed;
 
-@PrintLn("Session over but no reset yet: the abandoned records must not be visible, the old ones must be");
+@Print("Session over but no reset yet: the abandoned records must not be visible, the old ones must be");
 Rx = @ReaderA.Apdu("Read 5 Log (not authenticated)", 9016 0500 00);
 @Test(Rx[¬1..] == SW_OK, "Read Log OK");
 @Test(Rx[..¬2] == Committed, "Abandoned updates not visible after a failed End Session: previous records read back");
@@ -276,7 +276,7 @@ Rx = @ReaderA.Apdu("Read 5 Log", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  H
 @Test(Rx[..¬2] == Committed, "Updates discarded after a failed End Session and a reset: previous records read back");
 
 
-@PrintLn(" ************ D: Restore the original log ******************************");
+@Print(" ************ D: Restore the original log ******************************");
 @Print("Original : " :: OrigLog);
 
 Mark  = 00;                                                           // no Mark in restored records: 00 just labels the messages

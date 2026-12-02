@@ -104,7 +104,7 @@ u8  OccNo    = 0;
 u8  Slot     = 0;
 
 
-@PrintLn(" ************ 0: Learn the card *************************************");
+@Print(" ************ 0: Learn the card *************************************");
 @Include ("Authenticate.Inc");
 RealShell = RaShell;  RealSUid = RaSUid;  RealKas = RaKas;
 ShellE    = RaShell[18_d];
@@ -114,8 +114,8 @@ for (Slot = ShellE - 1; Slot >= 1; Slot--) {                          // the fir
         OccNo = Slot;
     }
 }
-if (OccNo == 0) { @PrintLn("No occupied IPE slot: the read checks are skipped"); }
-else            { @PrintLn("Read checks use IPE #" :: OccNo); }
+if (OccNo == 0) { @Print("No occupied IPE slot: the read checks are skipped"); }
+else            { @Print("Read checks use IPE #" :: OccNo); }
 
 @ReaderA.Reset.cold;
 @ReaderB.Reset.cold;
@@ -127,14 +127,14 @@ RsFci = @ReaderA.Apdu("Media Select", CardSelect);
 if (RsPUid.Length != 0) {
     Pseudo = 1;
     PsShell = RsShell;  PsUid = RsPUid;  PsKas = RsKas;
-    @PrintLn("Pseudo UID card");
+    @Print("Pseudo UID card");
 }
 else {
-    @PrintLn("Static UID card");
+    @Print("Static UID card");
 }
 
 
-@PrintLn(" ************ A: Before authentication ********************************");
+@Print(" ************ A: Before authentication ********************************");
 if (OccNo != 0) {
     Rx = @ReaderA.Apdu("Read Ipe #" :: OccNo :: " (not authenticated)", 9012 OccNo 00 00);
     @Test(Rx[¬1..] == SW_OK, "Read Ipe OK");
@@ -151,7 +151,7 @@ if (OccNo != 0) {
 }
 
 
-@PrintLn(" ************ B1: Wrong answer, then the right one, same challenge *****");
+@Print(" ************ B1: Wrong answer, then the right one, same challenge *****");
 @ReaderA.Reset.cold;
 @ReaderB.Reset.cold;
 Rx = @ReaderB.Apdu("Isam Password", 90 18 00 00  10  @Itso.PwdI2F);
@@ -173,7 +173,7 @@ Rx = @ReaderA.Apdu("Media Authenticate (right answer, used challenge)", GoodTx);
 @Test(Rx[¬1..] == SW_SEC, "Right answer to an already answered challenge refused: a challenge is single use");
 
 if (Rx[¬1..] == SW_OK) {                                              // the card took it: it is now authenticated and
-    @PrintLn("The card accepted a used challenge: cold reset to carry on"); //   would refuse Reselect, so start again
+    @Print("The card accepted a used challenge: cold reset to carry on"); //   would refuse Reselect, so start again
     @ReaderA.Reset.cold;
     @ReaderB.Reset.cold;
     Rx = @ReaderB.Apdu("Isam Password", 90 18 00 00  10  @Itso.PwdI2F);
@@ -191,7 +191,7 @@ Rx = @ReaderB.Apdu("Isam External Authenticate", 00 82 00 RsKas[1] (MediaRx.Leng
 @Test(Rx[¬1..] == SW_OK, "ISAM accepts the card's response");
 
 
-@PrintLn(" ************ B2: Authenticate again in a session *********************");
+@Print(" ************ B2: Authenticate again in a session *********************");
 @Include ("Authenticate.Inc");
 ReplayTx = 9010 0000 ((u8)(RaIsam.Length-2)) RaIsam[..¬2] 08;         // the Media Authenticate Authenticate.Inc sent last
 
@@ -209,7 +209,7 @@ if (OccNo != 0) {
 @Include ("Commit.Inc");                                              // the refused Authenticate is in the hash
 
 
-@PrintLn(" ************ B3: Replay the last good Authenticate after End Session **");
+@Print(" ************ B3: Replay the last good Authenticate after End Session **");
 Rx = @ReaderA.Apdu("Media Authenticate (replayed)", ReplayTx);
 @Test(Rx[¬1..] == SW_SEC, "Replayed Authenticate after End Session refused: its challenge was used");
 
@@ -220,7 +220,7 @@ if (OccNo != 0) {
 
 
 if (Pseudo == 1) {
-    @PrintLn(" ************ C1: Pseudo UID card: skip the pseudo step ***************");
+    @Print(" ************ C1: Pseudo UID card: skip the pseudo step ***************");
     @ReaderA.Reset.cold;
     @ReaderB.Reset.cold;
     Rx = @ReaderB.Apdu("Isam Password", 90 18 00 00  10  @Itso.PwdI2F);
@@ -236,7 +236,7 @@ if (Pseudo == 1) {
     @Test(MediaRx[¬1..] == SW_SEC, "Static authentication without the pseudo step refused");
 
 
-    @PrintLn(" ************ C2: Pseudo UID card: repeat the pseudo step *************");
+    @Print(" ************ C2: Pseudo UID card: repeat the pseudo step *************");
     @ReaderA.Reset.cold;
     @ReaderB.Reset.cold;
     Rx = @ReaderB.Apdu("Isam Password", 90 18 00 00  10  @Itso.PwdI2F);

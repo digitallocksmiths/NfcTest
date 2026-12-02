@@ -103,7 +103,7 @@ u8  IpeNo    = 0;
 u8  Slot     = 0;
 
 
-@PrintLn(" ************ Setup: pick an empty IPE entry ***************************");
+@Print(" ************ Setup: pick an empty IPE entry ***************************");
 @Include ("Authenticate.Inc");
 
 OrigDir = RaDir;
@@ -117,9 +117,9 @@ for (Slot = 1; Slot < ShellE; Slot++) {                               // IPE ent
     }
 }
 @Assert(IpeNo != 0, "The directory needs an empty IPE entry");
-@PrintLn("Using IPE #" :: IpeNo);
+@Print("Using IPE #" :: IpeNo);
 
-@PrintLn("============ CREATE_IPE: get the sector password for IPE #" :: IpeNo);
+@Print("============ CREATE_IPE: get the sector password for IPE #" :: IpeNo);
 Tx = IpeEntry IsamIpe;
 Rx = @ReaderB.Apdu("WSAM IPE", 9040 0002 ((u8)(2 + Tx.length)) ((u16)(Tx.length)) Tx);
 @Assert(Rx[¬1..] == SW_OK, "WSAM");
@@ -131,7 +131,7 @@ Rx = @ReaderB.Apdu("RSAM len", 90420002 02);
 Rx = @ReaderB.Apdu("RSAM body", 90420004 Rx[1]);
 @Assert(Rx[¬1..] == SW_OK, "RSAM");
 
-@PrintLn("============ WDIR: add an entry for IPE #" :: IpeNo);
+@Print("============ WDIR: add an entry for IPE #" :: IpeNo);
 var _D1 = RaDir[0..(2 + 5*(IpeNo-1))-1];                              // -1 'cos it's inclusive
 var _D3 = RaDir[(2 + 5*IpeNo)..];
 NewDir  = _D1 IpeEntry _D3;
@@ -153,9 +153,9 @@ Rx = @ReaderA.Apdu("Update Dir", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  H
 @Assert(Rx[¬1..] == SW_OK, "Update Dir");
 
 
-@PrintLn(" ************ A: Many overwrites in one session ***********************");
+@Print(" ************ A: Many overwrites in one session ***********************");
 
-@PrintLn("============ Write every size going up");
+@Print("============ Write every size going up");
 Mark = A1;
 for (Size = 4; Size <= 228_d; Size += 4) {
     Ipe = Size Pattern[0..(Size-2)] Mark Size SealTail;
@@ -164,7 +164,7 @@ for (Size = 4; Size <= 228_d; Size += 4) {
     @Test(Rx[¬1..] == SW_OK, "Overwrite (up) accepted, size " :: Size);
 }
 
-@PrintLn("============ Write every size going down");
+@Print("============ Write every size going down");
 Mark = D1;
 for (Size = 228_d; Size >= 4; Size -= 4) {
     Ipe = Size Pattern[0..(Size-2)] Mark Size SealTail;
@@ -174,19 +174,19 @@ for (Size = 228_d; Size >= 4; Size -= 4) {
 }
 Prev = Ipe;                                                           // last write, size 04, Mark D1
 
-@PrintLn("============ For information: what an in-session read returns");
+@Print("============ For information: what an in-session read returns");
 Tx = 9012 IpeNo 00 00;
 Rx = @ReaderA.Apdu("Read Ipe #" :: IpeNo :: " (in session)", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Debug(Rx);
-@PrintLn("(new data = card reads its RAM copy, 6A83 = card reads the committed directory)");
+@Print("(new data = card reads its RAM copy, 6A83 = card reads the committed directory)");
 
 @Include ("Commit.Inc");
 
 
-@PrintLn(" ************ B: Each size committed in its own session ***************");
+@Print(" ************ B: Each size committed in its own session ***************");
 Mark = B1;
 for (Size = 4; Size <= 228_d; Size += StepB) {
-    @PrintLn("============ Size " :: Size);
+    @Print("============ Size " :: Size);
     @Include ("Authenticate.Inc");
 
     Tx = 9012 IpeNo 00 00;
@@ -204,7 +204,7 @@ for (Size = 4; Size <= 228_d; Size += StepB) {
 }
 
 
-@PrintLn(" ************ C1: Update without End Session is discarded *************");
+@Print(" ************ C1: Update without End Session is discarded *************");
 @Include ("Authenticate.Inc");
 
 Tx = 9012 IpeNo 00 00;
@@ -218,7 +218,7 @@ Tx   = 9018 IpeNo 00 ((u8)(Pwd.Length + Ipe.Length)) Pwd Ipe;
 Rx   = @ReaderA.Apdu("Update Ipe (not committed)", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Test(Rx[¬1..] == SW_OK, "Update accepted");
 
-@PrintLn("Reset without End Session");
+@Print("Reset without End Session");
 @Include ("Authenticate.Inc");
 
 Tx = 9012 IpeNo 00 00;
@@ -226,7 +226,7 @@ Rx = @ReaderA.Apdu("Read Ipe #" :: IpeNo, Tx);  HashAcc = @Sha256.Update(HashAcc
 @Test(Rx[5..¬2] == Prev, "Update not committed (no End Session) was discarded: previous IPE read back");
 
 
-@PrintLn(" ************ C2: Update with a failed End Session is discarded *******");
+@Print(" ************ C2: Update with a failed End Session is discarded *******");
 Tx = 9018 IpeNo 00 ((u8)(Pwd.Length + Ipe.Length)) Pwd Ipe;
 Rx = @ReaderA.Apdu("Update Ipe (not committed)", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Test(Rx[¬1..] == SW_OK, "Update accepted");
@@ -234,7 +234,7 @@ Rx = @ReaderA.Apdu("Update Ipe (not committed)", Tx);  HashAcc = @Sha256.Update(
 Rx = @ReaderA.Apdu("End Session (bad signature)", 9020 0000 08 0000000000000000 00);
 @Test(Rx[¬1..] == SW_AUTH, "End Session with a bad signature rejected");
  
-@PrintLn("Session over but no reset yet: the abandoned update must not be visible, the old data must be");
+@Print("Session over but no reset yet: the abandoned update must not be visible, the old data must be");
 Rx = @ReaderA.Apdu("Read Ipe #" :: IpeNo :: " (not authenticated)", 9012 IpeNo 00 00);
 @Test(Rx[¬1..] == SW_OK, "Read Ipe OK");
 @Test(Rx[5..¬2] == Prev[..¬16_d] Redacted, "Abandoned update not visible after a failed End Session: previous IPE (redacted seal) read back");
@@ -246,7 +246,7 @@ Rx = @ReaderA.Apdu("Read Ipe #" :: IpeNo, Tx);  HashAcc = @Sha256.Update(HashAcc
 @Test(Rx[5..¬2] == Prev, "Update discarded after a failed End Session and a reset: previous IPE read back");
 
 
-@PrintLn(" ************ D: Restore the original directory ***********************");
+@Print(" ************ D: Restore the original directory ***********************");
 
 //  No ISAM WDIR here: IpeNo is now occupied, so WDIR would be rejected.
 //  OrigDir is the directory as read from the card (already signed), so it is

@@ -89,7 +89,7 @@ var IsamLog     = 1C0400FCC7A29E80009B0000CA000D5222000001CA000D522200000000FF00
 u8  ShellE      = 0;
 
 
-@PrintLn(" ************ Setup: get the log password *****************************");
+@Print(" ************ Setup: get the log password *****************************");
 @Include ("Authenticate.Inc");
 ShellE = RaShell[18_d];
 
@@ -112,12 +112,12 @@ OrigLog = Rx[..¬2];
 Model   = OrigLog;
 
 
-@PrintLn(" ************ A: Not authenticated ***********************************");
+@Print(" ************ A: Not authenticated ***********************************");
 @ReaderA.Reset.cold;
 Rx = @ReaderA.Apdu("Media Select", CardSelect);
 @Assert(Rx[¬1..] == SW_OK, "Select OK?");
 
-@PrintLn("============ P1 = 1..5");
+@Print("============ P1 = 1..5");
 Rx = @ReaderA.Apdu("Read 5 Log", 9016 0500 00);
 @Test(Rx[¬1..] == SW_OK, "Read 5 OK");
 OpenLog = Rx[..¬2];
@@ -129,7 +129,7 @@ for (n = 1; n <= 5; n++) {
     @Test(Rx[..¬2] == OpenLog[0..(30*n - 1)], "Read " :: n :: ": the newest " :: n :: " records, newest first");
 }
 
-@PrintLn("============ Illegal P1: 00 and 06..FF");
+@Print("============ Illegal P1: 00 and 06..FF");
 Rx = @ReaderA.Apdu("Read Log P1 00", 9016 0000 00);
 @Test(Rx[¬1..] == SW_P1P2, "P1 00 rejected");
 for (k = 0; k < FA; k++) {                                            // P1 06..FF. Counting k, so the u8 never wraps
@@ -138,7 +138,7 @@ for (k = 0; k < FA; k++) {                                            // P1 06..
     @Test(Rx[¬1..] == SW_P1P2, "P1 " :: P :: " rejected");
 }
 
-@PrintLn("============ Illegal P2: 01..FF");
+@Print("============ Illegal P2: 01..FF");
 for (k = 0; k < FF; k++) {
     P = 1 + k;
     Rx = @ReaderA.Apdu("Read Log P2 " :: P, 9016 05 P 00);
@@ -149,7 +149,7 @@ Rx = @ReaderA.Apdu("Read 5 Log (after the rejected reads)", 9016 0500 00);
 @Test(Rx[..¬2] == OrigLog, "The rejected reads changed nothing");
 
 
-@PrintLn(" ************ B: Authenticated ****************************************");
+@Print(" ************ B: Authenticated ****************************************");
 @Include ("Authenticate.Inc");
 for (n = 1; n <= 5; n++) {
     Tx = 9016 n 00 00;
@@ -157,7 +157,7 @@ for (n = 1; n <= 5; n++) {
     @Test(Rx[..¬2] == OpenLog[0..(30*n - 1)], "Authenticated: Read " :: n :: " gives the same as before authentication");
 }
 
-@PrintLn("============ Write 5 records, reading after each");
+@Print("============ Write 5 records, reading after each");
 Len = 30;
 for (r = 1; r <= 5; r++) {
     Mark = B0 + r;
@@ -175,7 +175,7 @@ for (r = 1; r <= 5; r++) {
 @Include ("Commit.Inc");
 
 
-@PrintLn(" ************ C: Committed, not authenticated **************************");
+@Print(" ************ C: Committed, not authenticated **************************");
 @ReaderA.Reset.cold;
 Rx = @ReaderA.Apdu("Media Select", CardSelect);
 @Assert(Rx[¬1..] == SW_OK, "Select OK?");
@@ -186,7 +186,7 @@ for (n = 1; n <= 5; n++) {
 }
 
 
-@PrintLn(" ************ D: Restore the original log ******************************");
+@Print(" ************ D: Restore the original log ******************************");
 @Print("Original : " :: OrigLog);
 @Include ("Authenticate.Inc");
 Len = 30;

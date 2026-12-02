@@ -103,7 +103,7 @@ u8  Slot     = 0;
 u8  Off      = 0;
 
 
-@PrintLn(" ************ Setup: pick an empty IPE entry ***************************");
+@Print(" ************ Setup: pick an empty IPE entry ***************************");
 @Include ("Authenticate.Inc");
 OrigDir = RaDir;
 @Debug(OrigDir);
@@ -116,7 +116,7 @@ for (Slot = 1; Slot < ShellE; Slot++) {                               // IPE ent
     }
 }
 @Assert(IpeNo != 0, "The directory needs an empty IPE entry");
-@PrintLn("Using slot #" :: IpeNo);
+@Print("Using slot #" :: IpeNo);
 Off = 2 + 5*(IpeNo-1);
 
 Tx = IpeEntry IsamIpe;
@@ -155,7 +155,7 @@ Rx   = @ReaderA.Apdu("Update Ipe, mark 00", Tx);  HashAcc = @Sha256.Update(HashA
 Committed = Ipe;
 
 
-@PrintLn(" ************ Control 1: all the traffic, hashed correctly *************");
+@Print(" ************ Control 1: all the traffic, hashed correctly *************");
 @Include ("Authenticate.Inc");
 Mark = C1;
 Ipe  = 10 Mark IpeBody Mark Mark SealTail;
@@ -177,7 +177,7 @@ Rx = @ReaderA.Apdu("INS EE", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashA
 Committed = Ipe;
 
 
-@PrintLn(" ************ 1: a Read IPE left out ***********************************");
+@Print(" ************ 1: a Read IPE left out ***********************************");
 Case = 1;
 @Include ("Authenticate.Inc");
 Mark = 01;
@@ -189,7 +189,7 @@ Rx = @ReaderA.Apdu("Read Ipe (not hashed)", 9012 IpeNo 00 00);
 @Include ("HashReject.Inc");
 
 
-@PrintLn(" ************ 2: a rejected Update IPE (wrong password) left out *******");
+@Print(" ************ 2: a rejected Update IPE (wrong password) left out *******");
 Case = 2;
 @Include ("Authenticate.Inc");
 Mark = 02;
@@ -202,7 +202,7 @@ Rx = @ReaderA.Apdu("Update Ipe, wrong password (not hashed)", 9018 IpeNo 00 ((u8
 @Include ("HashReject.Inc");
 
 
-@PrintLn(" ************ 3: a rejected Read IPE (bad P1) left out *****************");
+@Print(" ************ 3: a rejected Read IPE (bad P1) left out *****************");
 Case = 3;
 @Include ("Authenticate.Inc");
 Mark = 03;
@@ -215,7 +215,7 @@ Rx = @ReaderA.Apdu("Read Ipe P1 00 (not hashed)", 9012 0000 00);
 @Include ("HashReject.Inc");
 
 
-@PrintLn(" ************ 4: an unknown INS left out *******************************");
+@Print(" ************ 4: an unknown INS left out *******************************");
 Case = 4;
 @Include ("Authenticate.Inc");
 Mark = 04;
@@ -228,7 +228,7 @@ Rx = @ReaderA.Apdu("INS EE (not hashed)", 90EE 0000 00);
 @Include ("HashReject.Inc");
 
 
-@PrintLn(" ************ 5: a command hashed without its response ****************");
+@Print(" ************ 5: a command hashed without its response ****************");
 Case = 5;
 @Include ("Authenticate.Inc");
 Mark = 05;
@@ -241,7 +241,7 @@ Rx = @ReaderA.Apdu("Read Ipe (response not hashed)", Tx);  HashAcc = @Sha256.Upd
 @Include ("HashReject.Inc");
 
 
-@PrintLn(" ************ 6: a response with one byte changed ********************");
+@Print(" ************ 6: a response with one byte changed ********************");
 Case = 6;
 @Include ("Authenticate.Inc");
 Mark = 06;
@@ -257,7 +257,7 @@ HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Bent);
 @Include ("HashReject.Inc");
 
 
-@PrintLn(" ************ 7: two exchanges hashed in the wrong order **************");
+@Print(" ************ 7: two exchanges hashed in the wrong order **************");
 Case = 7;
 @Include ("Authenticate.Inc");
 Mark = 07;
@@ -272,7 +272,7 @@ HashAcc = @Sha256.Update(HashAcc, Tx1);  HashAcc = @Sha256.Update(HashAcc, Rx1);
 @Include ("HashReject.Inc");
 
 
-@PrintLn(" ************ 8: one exchange hashed twice ****************************");
+@Print(" ************ 8: one exchange hashed twice ****************************");
 Case = 8;
 @Include ("Authenticate.Inc");
 Mark = 08;
@@ -287,7 +287,7 @@ HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Include ("HashReject.Inc");
 
 
-@PrintLn(" ************ 9: an exchange the card never saw ***********************");
+@Print(" ************ 9: an exchange the card never saw ***********************");
 Case = 9;
 @Include ("Authenticate.Inc");
 Mark = 09;
@@ -300,7 +300,7 @@ HashAcc = @Sha256.Update(HashAcc, 9000);
 @Include ("HashReject.Inc");
 
 
-@PrintLn(" ************ 10: the Media Authenticate exchange added ****************");
+@Print(" ************ 10: the Media Authenticate exchange added ****************");
 Case = 0A;                                                            // ten
 @Include ("Authenticate.Inc");
 AuthTx  = 9010 0000 ((u8)(RaIsam.Length-2)) RaIsam[..¬2] 08;          // what Authenticate.Inc sent last,
@@ -314,7 +314,7 @@ Rx   = @ReaderA.Apdu("Update Ipe, mark 10", Tx);  HashAcc = @Sha256.Update(HashA
 @Include ("HashReject.Inc");
 
 
-@PrintLn(" ************ Control 2: hashed correctly again, after all the cases ***");
+@Print(" ************ Control 2: hashed correctly again, after all the cases ***");
 //  The session from the end of case 10 is still open.
 Mark = C2;
 Ipe  = 10 Mark IpeBody Mark Mark SealTail;
@@ -331,7 +331,7 @@ Rx = @ReaderA.Apdu("Read Ipe", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  Has
 @Test(Rx[5..¬2] == Committed, "Control 2 committed: the card still commits a correct hash");
 
 
-@PrintLn(" ************ End: restore the original directory **********************");
+@Print(" ************ End: restore the original directory **********************");
 @Print("Original : " :: OrigDir);
 Tx = 901E 0000 ((u8)(DirPwd.length + OrigDir.length)) DirPwd OrigDir;
 Rx = @ReaderA.Apdu("Update Dir (restore)", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);

@@ -91,7 +91,7 @@ BigIpe = BigIpe Z16;
 Rec30 = Z16 Z16 Z16;
 
 
-@PrintLn(" ************ A: Commands with no Select *******************************");
+@Print(" ************ A: Commands with no Select *******************************");
 @Include ("Authenticate.Inc");
 DirLen = RaDir.Length;
 Tx = 9012 0100 00;
@@ -99,7 +99,7 @@ Rx = @ReaderA.Apdu("Read Ipe #1 (before)", Tx);  HashAcc = @Sha256.Update(HashAc
 @Assert(Rx[¬1..] == SW_OK, "Slot 1 must hold an IPE (run 03_CreateIpeSuccess first)");
 Before = Rx;
 
-@PrintLn("============ A session with an update, then the field drops");
+@Print("============ A session with an update, then the field drops");
 Tx = 901C 0000 38 BadPwd Rec30;                                       // well formed, wrong password: no update made,
 Rx = @ReaderA.Apdu("Update Log (wrong password)", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Include ("SessionSig.Inc");                                          //   but a session worth a signature
@@ -129,8 +129,8 @@ Rx = @ReaderA.Apdu("Read Ipe #1 (after Select)", 9012 0100 00);
 @Test(Rx[..¬18_d] == Before[..¬18_d], "After Select: slot 1 reads as before (entry and body)");
 
 
-@PrintLn(" ************ B: Unknown commands, not authenticated *******************");
-@PrintLn("============ Every CLA but 90 (and FF: PC/SC readers keep CLA FF for themselves)");
+@Print(" ************ B: Unknown commands, not authenticated *******************");
+@Print("============ Every CLA but 90 (and FF: PC/SC readers keep CLA FF for themselves)");
 for (k = 0; k < FF; k++) {                                            // CLA 00..FE. Counting k, so the u8 never wraps
     Cla = k;
     if (Cla != 90) {
@@ -139,7 +139,7 @@ for (k = 0; k < FF; k++) {                                            // CLA 00.
     }
 }
 
-@PrintLn("============ Every INS that is not a CMD11 command");
+@Print("============ Every INS that is not a CMD11 command");
 for (k = 0; k < FF; k++) {                                            // INS 00..FE, then FF
     Ins = k;
     Known = 0;
@@ -155,7 +155,7 @@ for (k = 0; k < FF; k++) {                                            // INS 00.
 Rx = @ReaderA.Apdu("INS FF", 90FF 0000 00);
 @Test(Rx[¬1..] == SW_INS, "INS FF rejected");
 
-@PrintLn("============ Malformed");
+@Print("============ Malformed");
 Rx = @ReaderA.Apdu("3 bytes", 901201);
 @Test(Rx[¬1..] == SW_UNKNOWN, "A 3 byte APDU is malformed");
 Rx = @ReaderA.Apdu("6 bytes, Lc 00", 9012 0100 00 00);
@@ -164,7 +164,7 @@ Rx = @ReaderA.Apdu("Lc 02, 4 bytes of data", 9012 0100 02 00000000);
 @Test(Rx[¬1..] == SW_UNKNOWN, "Lc not matching the data is malformed");
 
 
-@PrintLn(" ************ C: Unknown commands in a session **************************");
+@Print(" ************ C: Unknown commands in a session **************************");
 @Include ("Authenticate.Inc");
 for (k = 0; k < FF; k++) {
     Cla = k;
@@ -200,8 +200,8 @@ Rx = @ReaderA.Apdu("Read Ipe #1 (still authenticated?)", Tx);  HashAcc = @Sha256
 @Include ("Commit.Inc");                                              // all the rejected exchanges are in the hash
 
 
-@PrintLn(" ************ D: Extended length APDUs *********************************");
-@PrintLn("============ Not authenticated");
+@Print(" ************ D: Extended length APDUs *********************************");
+@Print("============ Not authenticated");
 RaFci = @ReaderA.Apdu("Media Select", CardSelect);
 @Assert(RaFci[¬1..] == SW_OK, "Select OK?");
 Rx = @ReaderA.Apdu("Read Ipe (2E, Le 0000)", 9012 0100 00 0000);
@@ -221,7 +221,7 @@ Rx = @ReaderA.Apdu("Update Ipe (3E, no session)", 9018 0100 00 001C BadPwd Small
 Rx = @ReaderA.Apdu("Read Ipe #1 (short)", 9012 0100 00);
 @Test(Rx[¬1..] == SW_OK, "The same Read IPE in short form works");
 
-@PrintLn("============ In a session");
+@Print("============ In a session");
 @Include ("Authenticate.Inc");
 Tx = 9018 0100 00 001C BadPwd SmallIpe;
 Rx = @ReaderA.Apdu("Update Ipe (3E)", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
@@ -243,7 +243,7 @@ Rx = @ReaderA.Apdu("Read Ipe (2E, in session)", Tx);  HashAcc = @Sha256.Update(H
 @Test(Rx[¬1..] == SW_LEN, "In session: Read IPE, extended, rejected");
 @Include ("Commit.Inc");                                              // the session survived, every exchange hashed
 
-@PrintLn("============ End Session, extended");
+@Print("============ End Session, extended");
 @Include ("Authenticate.Inc");
 @Include ("SessionSig.Inc");
 Rx = @ReaderA.Apdu("End Session (4E)", 9020 0000 00 0008 Sig 0000);

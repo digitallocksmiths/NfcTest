@@ -19,13 +19,13 @@
 //  Fuller read checks are in 10_ReadIpe, 13_ReadVrg and 17_ReadLog.
 //
 
-@PrintLn("Media Select");
+@Print("Media Select");
 var Aid    = @Itso.Aid;
 var Select = 00A40400 Aid.Length Aid;
 var Fci    = @ReaderA.Apdu(Select);
 @Assert(Fci[¬1..] == 9000, "Select OK?");
 
-@PrintLn("Parsing the FCI");          @Debug(Fci);    
+@Print("Parsing the FCI");          @Debug(Fci);    
 var Body_6F      = @Tlv(6F, Fci);        @Debug(Body_6F);
 var Body_A5      = @Tlv(A5, Body_6F);    @Debug(Body_A5);
 var Shell        = @Tlv(C0, Body_A5);    @Debug(Shell);
@@ -44,7 +44,7 @@ u8  _bE = 0;
 
 var Res;
 
-@PrintLn("Reading Logs");
+@Print("Reading Logs");
 Res = @ReaderA.Apdu("Read  0 Log", 9016 0000 00 );
 @Test(Res[¬1..] == 6A86, "Read 0 Log was expected to fail");
 
@@ -66,8 +66,8 @@ Res = @ReaderA.Apdu("Read  5 Log", 9016 0500 00 );
 Res = @ReaderA.Apdu("Read  6 Log", 9016 0600 00 );
 @Test(Res[¬1..] == 6A86, "Read 6 Log was expected to fail");
 
-@PrintLn("============ Reading IPEs ===================");
-@PrintLn("Only expecting #1 to be populated");
+@Print("============ Reading IPEs ===================");
+@Print("Only expecting #1 to be populated");
 
 _bE = 0;
 
@@ -96,8 +96,8 @@ Res = @ReaderA.Apdu("Read  Ipe #"::_bE, 9012 ((u8)_bE) 00 00 );
 
 
 
-@PrintLn("============ Reading VRGs ===================");
-@PrintLn("Only expecting #1 to be populated");
+@Print("============ Reading VRGs ===================");
+@Print("Only expecting #1 to be populated");
 
 _bE = 0;
 

@@ -123,7 +123,7 @@ u8  Lc       = 0;
 u8  n        = 0;
 
 
-@PrintLn(" ************ Setup: pick an empty IPE entry ***************************");
+@Print(" ************ Setup: pick an empty IPE entry ***************************");
 @Include ("Authenticate.Inc");
 
 OrigDir = RaDir;
@@ -138,10 +138,10 @@ for (Slot = 1; Slot < ShellE; Slot++) {                               // IPE ent
     }
 }
 @Assert(IpeNo != 0, "The directory needs an empty IPE entry");
-@PrintLn("Using slot #" :: IpeNo);
+@Print("Using slot #" :: IpeNo);
 Off = 2 + 5*(IpeNo-1);
 
-@PrintLn("============ CREATE_IPE: get the sector password for slot #" :: IpeNo);
+@Print("============ CREATE_IPE: get the sector password for slot #" :: IpeNo);
 Tx = IpeEntry IsamIpe;
 Rx = @ReaderB.Apdu("WSAM IPE", 9040 0002 ((u8)(2 + Tx.length)) ((u16)(Tx.length)) Tx);
 @Assert(Rx[¬1..] == SW_OK, "WSAM");
@@ -153,7 +153,7 @@ Rx = @ReaderB.Apdu("RSAM len", 90420002 02);
 Rx = @ReaderB.Apdu("RSAM body", 90420004 Rx[1]);
 @Assert(Rx[¬1..] == SW_OK, "RSAM");
 
-@PrintLn("============ WDIR: sign a directory with an entry for slot #" :: IpeNo);
+@Print("============ WDIR: sign a directory with an entry for slot #" :: IpeNo);
 NewDir = OrigDir[0..(Off-1)] IpeEntry OrigDir[(Off+5)..];
 @Debug(NewDir);
 
@@ -173,19 +173,19 @@ SignedDir = Rx[..¬2];
 Junk1 = OrigDir[0..(Off-1)] A1A2A3A4A5 OrigDir[(Off+5)..];
 Junk2 = Filler[0..(Off-1)] 0000000000 Filler[(Off+5)..(DirLen-1)];
 
-@PrintLn("============ Write the fixed IPE for slot #" :: IpeNo);
+@Print("============ Write the fixed IPE for slot #" :: IpeNo);
 FixedIpe = Size Pattern[0..(Size-2)] EE Size SealTail;
 Tx = 9018 IpeNo 00 ((u8)(Pwd.Length + FixedIpe.Length)) Pwd FixedIpe;
 Rx = @ReaderA.Apdu("Update Ipe (fixed)", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Assert(Rx[¬1..] == SW_OK, "Update Ipe");
 
 
-@PrintLn(" ************ A: Many overwrites in one session ***********************");
+@Print(" ************ A: Many overwrites in one session ***********************");
 ExpDir = OrigDir;
 @Include ("DirProbe.Inc");                                            // slot empty to start with
 
 for (n = 1; n <= 3; n++) {
-    @PrintLn("============ Round " :: n);
+    @Print("============ Round " :: n);
     ExpDir = Junk1;      @Include ("DirWrite.Inc");  @Include ("DirProbe.Inc");
     ExpDir = OrigDir;    @Include ("DirWrite.Inc");  @Include ("DirProbe.Inc");
     ExpDir = Junk2;      @Include ("DirWrite.Inc");  @Include ("DirProbe.Inc");
@@ -193,7 +193,7 @@ for (n = 1; n <= 3; n++) {
 }
 @Test(Rx[5..¬2] == FixedIpe, "The slot's IPE data is unchanged by the directory writes");
 
-@PrintLn("============ Rejected updates leave the directory alone");
+@Print("============ Rejected updates leave the directory alone");
 //  Every illegal Lc: 01..FF except 8 + DirLen. The data is the real password
 //  followed by filler, cut to Lc bytes, so only the length is wrong.
 //  Lc = 00 is not a case 3 APDU, so it is not tried here.
@@ -224,9 +224,9 @@ ExpDir = Committed;
 @Test(Rx[5..¬2] == FixedIpe, "IPE written in session A committed with the directory");
 
 
-@PrintLn(" ************ B: One directory per session, 4 sessions ****************");
+@Print(" ************ B: One directory per session, 4 sessions ****************");
 for (n = 1; n <= 2; n++) {
-    @PrintLn("============ Commit OrigDir");
+    @Print("============ Commit OrigDir");
     if (n != 1) {
         @Include ("Authenticate.Inc");
     }
@@ -238,7 +238,7 @@ for (n = 1; n <= 2; n++) {
     ExpDir = Committed;
     @Include ("DirProbe.Inc");
 
-    @PrintLn("============ Commit SignedDir");
+    @Print("============ Commit SignedDir");
     @Include ("Authenticate.Inc");
     ExpDir = SignedDir;  @Include ("DirWrite.Inc");
     @Include ("Commit.Inc");
@@ -251,24 +251,24 @@ for (n = 1; n <= 2; n++) {
 }
 
 
-@PrintLn(" ************ C1: Update without End Session is discarded *************");
+@Print(" ************ C1: Update without End Session is discarded *************");
 @Include ("Authenticate.Inc");
 ExpDir = OrigDir;  @Include ("DirWrite.Inc");  @Include ("DirProbe.Inc");
 
-@PrintLn("Reset without End Session");
+@Print("Reset without End Session");
 @Include ("Authenticate.Inc");
 @Test(RaDir == Committed, "Update not committed (no End Session) was discarded: previous directory in the FCI");
 ExpDir = Committed;
 @Include ("DirProbe.Inc");
 
 
-@PrintLn(" ************ C2: Update with a failed End Session is discarded *******");
+@Print(" ************ C2: Update with a failed End Session is discarded *******");
 ExpDir = OrigDir;  @Include ("DirWrite.Inc");  @Include ("DirProbe.Inc");
 
 Rx = @ReaderA.Apdu("End Session (bad signature)", 9020 0000 08 0000000000000000 00);
 @Test(Rx[¬1..] == SW_AUTH, "End Session with a bad signature rejected");
 
-@PrintLn("Session over but no reset yet: the abandoned directory must not be in use, the old one must be");
+@Print("Session over but no reset yet: the abandoned directory must not be in use, the old one must be");
 ExpDir = Committed;
 @Include ("DirProbe.Inc");
 @Test(Rx[5..¬2] == FixedIpe[..¬16_d] Redacted, "Abandoned directory not in use after a failed End Session: previous one in use");
@@ -279,7 +279,7 @@ ExpDir = Committed;
 @Include ("DirProbe.Inc");
 
 
-@PrintLn(" ************ D: Restore the original directory ***********************");
+@Print(" ************ D: Restore the original directory ***********************");
 @Print("Original : " :: OrigDir);
 ExpDir = OrigDir;  @Include ("DirWrite.Inc");
 @Include ("Commit.Inc");

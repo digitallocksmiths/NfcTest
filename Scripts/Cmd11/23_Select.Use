@@ -134,7 +134,7 @@ u8  Slot     = 0;
 u8  Off      = 0;
 
 
-@PrintLn(" ************ Setup: pick an empty IPE entry ***************************");
+@Print(" ************ Setup: pick an empty IPE entry ***************************");
 @Include ("Authenticate.Inc");
 OrigDir = RaDir;
 @Debug(OrigDir);
@@ -147,7 +147,7 @@ for (Slot = 1; Slot < ShellE; Slot++) {                               // IPE ent
     }
 }
 @Assert(IpeNo != 0, "The directory needs an empty IPE entry");
-@PrintLn("Using slot #" :: IpeNo);
+@Print("Using slot #" :: IpeNo);
 Off = 2 + 5*(IpeNo-1);
 
 Tx = IpeEntry IsamIpe;
@@ -186,14 +186,14 @@ Rx   = @ReaderA.Apdu("Update Ipe, mark 00", Tx);  HashAcc = @Sha256.Update(HashA
 Committed = Ipe;
 
 
-@PrintLn(" ************ A: Two Selects in a row *********************************");
+@Print(" ************ A: Two Selects in a row *********************************");
 RsFci = @ReaderA.Apdu("Select 1", CardSelect);
 @Test(RsFci[¬1..] == SW_OK, "Select 1 OK");
 @Include ("FciParse.Inc");
 S1Shell = RsShell;  S1Cap = RsCap;  S1Dir = RsDir;  S1Oid = RsOid;  S1Css = RsCss;
 S1Chal  = RsChal;   S1PUid = RsPUid; S1SUid = RsSUid; S1Kas = RsKas;
-if (S1PUid.Length != 0) { Pseudo = 1;  @PrintLn("Pseudo UID card"); }
-else                    {              @PrintLn("Static UID card"); }
+if (S1PUid.Length != 0) { Pseudo = 1;  @Print("Pseudo UID card"); }
+else                    {              @Print("Static UID card"); }
 
 RsFci = @ReaderA.Apdu("Select 2", CardSelect);
 @Test(RsFci[¬1..] == SW_OK, "Select 2 OK");
@@ -209,7 +209,7 @@ RsFci = @ReaderA.Apdu("Select 2", CardSelect);
 @Test(RsChal  != S1Chal,  "Select 2: a new challenge");
 
 
-@PrintLn(" ************ B: Select in the middle of a session *********************");
+@Print(" ************ B: Select in the middle of a session *********************");
 @Include ("Authenticate.Inc");
 Mark = B1;
 Ipe  = 10 Mark IpeBody Mark Mark SealTail;
@@ -225,7 +225,7 @@ Rx = @ReaderA.Apdu("Read Ipe (in session)", Tx);  HashAcc = @Sha256.Update(HashA
 @Include ("SessionSig.Inc");                                          // the correct End Session signature, held back
 OldSig = Sig;
 
-@PrintLn("============ Select, no reset");
+@Print("============ Select, no reset");
 RsFci = @ReaderA.Apdu("Select (mid session)", CardSelect);
 @Test(RsFci[¬1..] == SW_OK, "Select mid session OK");
 @Include ("FciParse.Inc");
@@ -247,7 +247,7 @@ Rx = @ReaderA.Apdu("Update Ipe (after Select)", Tx);
 Rx = @ReaderA.Apdu("End Session (old session's signature)", 9020 0000 08 OldSig 00);
 @Test(Rx[¬1..] == SW_SEC, "The old session can't be committed after a Select");
 
-@PrintLn("============ A new session from the Select's FCI, no reset");
+@Print("============ A new session from the Select's FCI, no reset");
 @Include ("AuthTry.Inc");
 @Test(MediaRx[¬1..] == SW_OK, "Authenticate against the new challenge accepted");
 Rx = @ReaderB.Apdu("Isam External Authenticate", 00 82 00 RsKas[1] (MediaRx.Length-2) MediaRx[..¬2]);
@@ -269,8 +269,8 @@ Rx = @ReaderA.Apdu("Read Ipe (new session)", Tx);  HashAcc = @Sha256.Update(Hash
 @Include ("Commit.Inc");                                              // the new session commits normally
 
 
-@PrintLn(" ************ C: Select part way through authentication ****************");
-@PrintLn("============ C1: after a failed Media Authenticate");
+@Print(" ************ C: Select part way through authentication ****************");
+@Print("============ C1: after a failed Media Authenticate");
 RsFci = @ReaderA.Apdu("Select", CardSelect);
 @Assert(RsFci[¬1..] == SW_OK, "Select OK?");
 Rx = @ReaderA.Apdu("Media Authenticate (garbage)", 9010 0000 10 AuthJunk 08);
@@ -284,7 +284,7 @@ Rx = @ReaderB.Apdu("Isam External Authenticate", 00 82 00 RsKas[1] (MediaRx.Leng
 @Test(Rx[¬1..] == SW_OK, "ISAM accepts the card's response");
 
 if (Pseudo == 1) {
-    @PrintLn("============ C2: pseudo UID card, after the pseudo step");
+    @Print("============ C2: pseudo UID card, after the pseudo step");
     //  The card is pseudo authenticated now (C1 did the pseudo step).
     RsFci = @ReaderA.Apdu("Select (pseudo authenticated)", CardSelect);
     @Test(RsFci[¬1..] == SW_OK, "Select OK");
@@ -298,7 +298,7 @@ if (Pseudo == 1) {
     @Test(Rx[¬1..] == SW_OK, "ISAM accepts the card's pseudo response");
 }
 
-@PrintLn("============ C3: fully authenticated, then Select");
+@Print("============ C3: fully authenticated, then Select");
 @Include ("Authenticate.Inc");
 RsFci = @ReaderA.Apdu("Select (fully authenticated)", CardSelect);
 @Test(RsFci[¬1..] == SW_OK, "Select OK");
@@ -309,7 +309,7 @@ Rx = @ReaderA.Apdu("Read Ipe (after Select)", 9012 IpeNo 00 00);
 @Test(Rx[¬17_d..¬2] == Redacted, "Full authentication forgotten: the seal is redacted again");
 
 
-@PrintLn(" ************ D: Select after a commit *********************************");
+@Print(" ************ D: Select after a commit *********************************");
 @Include ("Authenticate.Inc");
 Mark = D1;
 Ipe  = 10 Mark IpeBody Mark Mark SealTail;
@@ -327,7 +327,7 @@ Rx = @ReaderA.Apdu("Read Ipe (after Select)", 9012 IpeNo 00 00);
 @Test(Rx[5..¬2] == Committed[..¬16_d] Redacted, "The committed IPE survives the Select");
 
 
-@PrintLn(" ************ E: Restore the original directory ***********************");
+@Print(" ************ E: Restore the original directory ***********************");
 @Print("Original : " :: OrigDir);
 @Include ("Authenticate.Inc");
 Tx = 901E 0000 ((u8)(DirPwd.length + OrigDir.length)) DirPwd OrigDir;

@@ -169,7 +169,7 @@ u8  Off      = 0;
 u8  OidOff   = 0;                                                     // offset of slot IpeNo's OID in the OID list
 
 
-@PrintLn(" ************ 0: Learn the directory length ****************************");
+@Print(" ************ 0: Learn the directory length ****************************");
 @Include ("Authenticate.Inc");
 DirLen  = RaDir.Length;
 RealShell = RaShell;  RealDir = RaDir;  RealSUid = RaSUid;  RealKas = RaKas;
@@ -179,7 +179,7 @@ for (n = 1; n < DirLen; n++) {
 }
 
 
-@PrintLn(" ************ A: Reselect before authentication ***********************");
+@Print(" ************ A: Reselect before authentication ***********************");
 @ReaderA.Reset.cold;
 @ReaderB.Reset.cold;
 Rx = @ReaderB.Apdu("Isam Password", 90 18 00 00  10  @Itso.PwdI2F);
@@ -195,13 +195,13 @@ T84      = @Tlv(84, Rs6F);
 @Test(T84 == CardAid, "Select FCI carries the AID (tag 84)");
 if (SelPUid.Length != 0) {
     Pseudo = 1;
-    @PrintLn("Pseudo UID card: Reselect must repeat the random UID FCI");
+    @Print("Pseudo UID card: Reselect must repeat the random UID FCI");
 }
 else {
-    @PrintLn("Static UID card: Reselect must give the reselect FCI");
+    @Print("Static UID card: Reselect must give the reselect FCI");
 }
 
-@PrintLn("============ Gate 1: no updates after Select");
+@Print("============ Gate 1: no updates after Select");
 Expect = SW_SEC;  Ctx = 1;
 @Include ("UpdateGate.Inc");
 
@@ -233,12 +233,12 @@ for (n = 1; n <= 5; n++) {
     PrevChal = RsChal;
 }
 
-@PrintLn("============ Gate 2: no updates after Reselects");
+@Print("============ Gate 2: no updates after Reselects");
 Expect = SW_SEC;  Ctx = 2;
 @Include ("UpdateGate.Inc");
 
 
-@PrintLn(" ************ A2: 20 Reselects, no challenge ever repeats **************");
+@Print(" ************ A2: 20 Reselects, no challenge ever repeats **************");
 AllChal = SelChal;                                                    // the Select challenge counts too: 21 in all
 for (n = 1; n <= 14; n++) {                                           // 14 hex = 20
     RsFci = @ReaderA.Apdu("Reselect " :: n :: " (challenges)", 9022 0000 00);
@@ -255,7 +255,7 @@ for (i = 0; i < 14; i++) {                                            // every p
 }
 
 
-@PrintLn(" ************ A3: Rejected Reselects leave the challenge alone ********");
+@Print(" ************ A3: Rejected Reselects leave the challenge alone ********");
 //  RsChal is the challenge of the last good Reselect. Every Reselect below
 //  is rejected (6A86); afterwards that challenge must still be the one to
 //  answer.
@@ -275,7 +275,7 @@ Rx = @ReaderB.Apdu("Isam External Authenticate", 00 82 00 RsKas[1] (MediaRx.Leng
 @Test(Rx[¬1..] == SW_OK, "ISAM accepts the card's response");
 
 
-@PrintLn(" ************ B1: Authenticate against a stale challenge **************");
+@Print(" ************ B1: Authenticate against a stale challenge **************");
 @ReaderA.Reset.cold;
 @ReaderB.Reset.cold;
 Rx = @ReaderB.Apdu("Isam Password", 90 18 00 00  10  @Itso.PwdI2F);
@@ -298,12 +298,12 @@ IsamRx  = @ReaderB.Apdu("Isam Begin (stale challenge)", 90 48 00 RsKas[0] Body.L
 MediaRx = @ReaderA.Apdu("Media Authenticate (stale challenge)", 90 10 00 00 (IsamRx.Length-2) IsamRx[..¬2] 08);
 @Test(MediaRx[¬1..] == SW_SEC, "Authenticate against the Select challenge after Reselects rejected");
 
-@PrintLn("============ Gate 3: no updates after a failed authentication");
+@Print("============ Gate 3: no updates after a failed authentication");
 Expect = SW_SEC;  Ctx = 3;
 @Include ("UpdateGate.Inc");
 
 
-@PrintLn(" ************ B2: Authenticate against the last challenge **************");
+@Print(" ************ B2: Authenticate against the last challenge **************");
 @ReaderA.Reset.cold;
 @ReaderB.Reset.cold;
 Rx = @ReaderB.Apdu("Isam Password", 90 18 00 00  10  @Itso.PwdI2F);
@@ -327,7 +327,7 @@ Rx      = @ReaderB.Apdu("Isam External Authenticate", 00 82 00 RsKas[1] (MediaRx
 @Test(Rx[¬1..] == SW_OK, "ISAM accepts the card's response");
 
 if (Pseudo == 1) {
-    @PrintLn("============ Gate 4: pseudo authentication alone permits no updates");
+    @Print("============ Gate 4: pseudo authentication alone permits no updates");
     Expect = SW_SEC;  Ctx = 4;
     @Include ("UpdateGate.Inc");
 
@@ -348,11 +348,11 @@ if (Pseudo == 1) {
     Rx = @ReaderB.Apdu("Isam End (pseudo)", 90 58 00 00 00);
     @Assert(Rx[¬1..] == SW_OK, "End OK?");
 
-    @PrintLn("============ Gate 5: still no updates after the pseudo Reselect");
+    @Print("============ Gate 5: still no updates after the pseudo Reselect");
     Expect = SW_SEC;  Ctx = 5;
     @Include ("UpdateGate.Inc");
 
-    @PrintLn("============ Full authentication against the static FCI");
+    @Print("============ Full authentication against the static FCI");
     Body    = @Itso.DateX RsShell RsSUid RsChal;
     IsamRx  = @ReaderB.Apdu("Isam Begin (static)", 90 48 00 RsKas[0] Body.Length Body 00);
     @Assert(IsamRx[¬1..] == SW_OK, "Begin OK?");
@@ -362,16 +362,16 @@ if (Pseudo == 1) {
     @Test(Rx[¬1..] == SW_OK, "ISAM accepts the card's response");
 }
 
-@PrintLn("============ Fully authenticated: Reselect refused");
+@Print("============ Fully authenticated: Reselect refused");
 Rx = @ReaderA.Apdu("Reselect (fully authenticated)", 9022 0000 00);
 @Test(Rx[¬1..] == SW_SEC, "Reselect refused once fully authenticated");
 
-@PrintLn("============ Gate 6 (control): fully authenticated, updates get as far as the password check");
+@Print("============ Gate 6 (control): fully authenticated, updates get as far as the password check");
 Expect = SW_AUTH;  Ctx = 6;
 @Include ("UpdateGate.Inc");
 
 
-@PrintLn(" ************ C: Reselect during a session ****************************");
+@Print(" ************ C: Reselect during a session ****************************");
 @Include ("Authenticate.Inc");
 OrigDir = RaDir;
 @Debug(OrigDir);
@@ -384,11 +384,11 @@ for (Slot = 1; Slot < ShellE; Slot++) {                               // IPE ent
     }
 }
 @Assert(IpeNo != 0, "The directory needs an empty IPE entry");
-@PrintLn("Using slot #" :: IpeNo);
+@Print("Using slot #" :: IpeNo);
 Off    = 2 + 5*(IpeNo-1);
 OidOff = 2*(IpeNo-1);
 
-@PrintLn("============ CREATE_IPE + WDIR: get a signed directory and its password");
+@Print("============ CREATE_IPE + WDIR: get a signed directory and its password");
 Tx = IpeEntry IsamIpe;
 Rx = @ReaderB.Apdu("WSAM IPE", 9040 0002 ((u8)(2 + Tx.length)) ((u16)(Tx.length)) Tx);
 @Assert(Rx[¬1..] == SW_OK, "WSAM");
@@ -411,7 +411,7 @@ Rx = @ReaderB.Apdu("RSAM body", 90420004 Rx[1]);
 @Assert(Rx[¬1..] == SW_OK, "RSAM");
 SignedDir = Rx[..¬2];
 
-@PrintLn("============ Reselect in session: refused, session carries on");
+@Print("============ Reselect in session: refused, session carries on");
 Tx = 9022 0000 00;
 Rx = @ReaderA.Apdu("Reselect (in session)", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Test(Rx[¬1..] == SW_SEC, "Reselect in session refused");
@@ -430,7 +430,7 @@ for (n = 1; n <= 4; n++) {
 @Include ("Commit.Inc");                                              // the refused Reselects are in the hash
 
 
-@PrintLn(" ************ D: Reselect after End Session ***************************");
+@Print(" ************ D: Reselect after End Session ***************************");
 RsFci = @ReaderA.Apdu("Reselect (session ended)", 9022 0000 00);
 @Test(RsFci[¬1..] == SW_OK, "Reselect after End Session OK");
 @Include ("FciParse.Inc");
@@ -446,11 +446,11 @@ Tx = 901E 0000 ((u8)(DirPwd.Length + OrigDir.Length)) DirPwd OrigDir;
 Rx = @ReaderA.Apdu("Update Dir (no session, real password)", Tx);
 @Test(Rx[¬1..] == SW_SEC, "Reselect did not restart the session: Update Dir rejected");
 
-@PrintLn("============ Gate 7: no updates after End Session and a Reselect");
+@Print("============ Gate 7: no updates after End Session and a Reselect");
 Expect = SW_SEC;  Ctx = 7;
 @Include ("UpdateGate.Inc");
 
-@PrintLn("============ New session from the Reselect challenge, no Select");
+@Print("============ New session from the Reselect challenge, no Select");
 Rx      = @ReaderB.Apdu("Isam End", 90 58 00 00 00);                 // close the ISAM's previous session first
 @Assert(Rx[¬1..] == SW_OK, "End OK?");
 Body    = @Itso.DateX RsShell RsSUid RsChal;
@@ -474,12 +474,12 @@ Rx = @ReaderA.Apdu("Update Dir (original, new session)", Tx);  HashAcc = @Sha256
 @Test(RaDir == OrigDir, "Card ends with its original directory");
 
 
-@PrintLn(" ************ E: Reselect after a rejected End Session *****************");
+@Print(" ************ E: Reselect after a rejected End Session *****************");
 //  A rejected End Session ends the session too, so Reselect works again
 //  and shows the committed directory, not the one written in the session.
 for (n = 1; n <= 2; n++) {
-    if (n == 1) { @PrintLn("============ E1: End Session with P1 = 01"); }
-    else        { @PrintLn("============ E2: End Session with a bad MAC"); }
+    if (n == 1) { @Print("============ E1: End Session with P1 = 01"); }
+    else        { @Print("============ E2: End Session with a bad MAC"); }
     @Include ("Authenticate.Inc");
     Tx = 901E 0000 ((u8)(DirPwd.Length + SignedDir.Length)) DirPwd SignedDir;
     Rx = @ReaderA.Apdu("Update Dir (not to be committed)", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);

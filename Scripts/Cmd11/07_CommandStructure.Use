@@ -65,12 +65,12 @@ var Rx;
 @ReaderB.Reset.cold;
 
 
-@PrintLn(" ************ 1: Pre-authentication: Reads, Reselect, Authenticate ******");
+@Print(" ************ 1: Pre-authentication: Reads, Reselect, Authenticate ******");
 
 Rx = @ReaderA.Apdu("Media Select", CardSelect);
 @Assert(Rx[¬1..] == SW_OK, "Select OK?");
 
-@PrintLn("============ Read IPE (9012) ");
+@Print("============ Read IPE (9012) ");
 Rx = @ReaderA.Apdu("Read Ipe: control",       9012 0100 00);          @Test(Rx[¬1..] == SW_OK,      "Read Ipe: correct case 2 accepted");
 Rx = @ReaderA.Apdu("Read Ipe: P1=00",         9012 0000 00);          @Test(Rx[¬1..] == SW_P1P2,    "Read Ipe: P1=00 rejected");
 Rx = @ReaderA.Apdu("Read Ipe: P1=FF",         9012 FF00 00);          @Test(Rx[¬1..] == SW_P1P2,    "Read Ipe: P1=FF rejected");
@@ -82,7 +82,7 @@ Rx = @ReaderA.Apdu("Read Ipe: case 4",        9012 0100 01 00 00);    @Test(Rx[�
 Rx = @ReaderA.Apdu("Read Ipe: Le=01",         9012 0100 01);          @Test(Rx[¬1..] == SW_LEN,     "Read Ipe: Le=01 (not 00) rejected");
 Rx = @ReaderA.Apdu("Read Ipe: Lc mismatch",   9012 0100 01 0000 00);  @Test(Rx[¬1..] == SW_UNKNOWN, "Read Ipe: Lc not matching data rejected");
 
-@PrintLn("============ Read VRG (9014) ");
+@Print("============ Read VRG (9014) ");
 Rx = @ReaderA.Apdu("Read Vrg: control",       9014 0100 00);          @Test(Rx[¬1..] == SW_OK,      "Read Vrg: correct case 2 accepted");
 Rx = @ReaderA.Apdu("Read Vrg: P1=00",         9014 0000 00);          @Test(Rx[¬1..] == SW_P1P2,    "Read Vrg: P1=00 rejected");
 Rx = @ReaderA.Apdu("Read Vrg: P1=FF",         9014 FF00 00);          @Test(Rx[¬1..] == SW_P1P2,    "Read Vrg: P1=FF rejected");
@@ -94,7 +94,7 @@ Rx = @ReaderA.Apdu("Read Vrg: case 4",        9014 0100 01 00 00);    @Test(Rx[�
 Rx = @ReaderA.Apdu("Read Vrg: Le=01",         9014 0100 01);          @Test(Rx[¬1..] == SW_LEN,     "Read Vrg: Le=01 (not 00) rejected");
 Rx = @ReaderA.Apdu("Read Vrg: Lc mismatch",   9014 0100 01 0000 00);  @Test(Rx[¬1..] == SW_UNKNOWN, "Read Vrg: Lc not matching data rejected");
 
-@PrintLn("============ Read Log (9016) ");
+@Print("============ Read Log (9016) ");
 Rx = @ReaderA.Apdu("Read Log: control",       9016 0100 00);          @Test(Rx[¬1..] == SW_OK,      "Read Log: correct case 2 accepted");
 Rx = @ReaderA.Apdu("Read Log: P1=00",         9016 0000 00);          @Test(Rx[¬1..] == SW_P1P2,    "Read Log: P1=00 rejected");
 Rx = @ReaderA.Apdu("Read Log: P1=06",         9016 0600 00);          @Test(Rx[¬1..] == SW_P1P2,    "Read Log: P1=06 rejected");
@@ -106,7 +106,7 @@ Rx = @ReaderA.Apdu("Read Log: case 4",        9016 0100 01 00 00);    @Test(Rx[�
 Rx = @ReaderA.Apdu("Read Log: Le=01",         9016 0100 01);          @Test(Rx[¬1..] == SW_LEN,     "Read Log: Le=01 (not 00) rejected");
 Rx = @ReaderA.Apdu("Read Log: Lc mismatch",   9016 0100 01 0000 00);  @Test(Rx[¬1..] == SW_UNKNOWN, "Read Log: Lc not matching data rejected");
 
-@PrintLn("============ Reselect (9022) ");
+@Print("============ Reselect (9022) ");
 Rx = @ReaderA.Apdu("Reselect: control",       9022 0000 00);          @Test(Rx[¬1..] == SW_OK,   "Reselect: correct case 2 accepted");
 Rx = @ReaderA.Apdu("Reselect: P1=01",         9022 0100 00);          @Test(Rx[¬1..] == SW_P1P2, "Reselect: P1=01 rejected");
 Rx = @ReaderA.Apdu("Reselect: P2=01",         9022 0001 00);          @Test(Rx[¬1..] == SW_P1P2, "Reselect: P2=01 rejected");
@@ -115,8 +115,8 @@ Rx = @ReaderA.Apdu("Reselect: case 3",        9022 0000 01 00);       @Test(Rx[�
 Rx = @ReaderA.Apdu("Reselect: case 4",        9022 0000 01 00 00);    @Test(Rx[¬1..] == SW_LEN,  "Reselect: case 4 (data + Le) rejected");
 Rx = @ReaderA.Apdu("Reselect: Le=01",         9022 0000 01);          @Test(Rx[¬1..] == SW_LEN,  "Reselect: Le=01 (not 00) rejected");
 
-@PrintLn("============ Authenticate (9010) ");
-@PrintLn("Garbage response data: a correct structure should fail the crypto with 6982");
+@Print("============ Authenticate (9010) ");
+@Print("Garbage response data: a correct structure should fail the crypto with 6982");
 Rx = @ReaderA.Apdu("Auth: control",           9010 0000 10 AuthJunk 08);         @Test(Rx[¬1..] == SW_SEC,     "Auth: correct case 4 passes structure checks");
 Rx = @ReaderA.Apdu("Auth: P1=01",             9010 0100 10 AuthJunk 08);         @Test(Rx[¬1..] == SW_P1P2,    "Auth: P1=01 rejected");
 Rx = @ReaderA.Apdu("Auth: P2=01",             9010 0001 10 AuthJunk 08);         @Test(Rx[¬1..] == SW_P1P2,    "Auth: P2=01 rejected");
@@ -129,7 +129,7 @@ Rx = @ReaderA.Apdu("Auth: Le!=8",             9010 0000 10 AuthJunk 07);        
 Rx = @ReaderA.Apdu("Auth: Lc mismatch",       9010 0000 10 AuthJunk 0000 00);    @Test(Rx[¬1..] == SW_UNKNOWN, "Auth: Lc not matching data rejected");
 
 
-@PrintLn(" ************ 2: Authenticate the Card with the ISAM *******************");
+@Print(" ************ 2: Authenticate the Card with the ISAM *******************");
 @Include ("01_Auth.Use");                                       // Sets variables including 'Shell' & 'Directory'
 
 u8  ShellE  = Shell[18_d];
@@ -140,8 +140,8 @@ Rx = @ReaderB.Apdu("VERIFY_ITSO", 904E 0000 00 );
 @Assert(Rx[¬1..] == SW_OK, "Verify Directory");
 
 
-@PrintLn(" ************ 3: Post-authentication: Reads & Reselect ****************");
-@PrintLn("Every exchange from here on is part of the session hash");
+@Print(" ************ 3: Post-authentication: Reads & Reselect ****************");
+@Print("Every exchange from here on is part of the session hash");
 
 Tx = 9012 0100 00;          Rx = @ReaderA.Apdu("Read Ipe: control",  Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Test(Rx[¬1..] == SW_OK,   "Auth'd Read Ipe: correct case 2 accepted");
@@ -164,7 +164,7 @@ Tx = 9016 0600 00;          Rx = @ReaderA.Apdu("Read Log: P1=06",    Tx);  HashA
 Tx = 9016 0100 01 00 00;    Rx = @ReaderA.Apdu("Read Log: case 4",   Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Test(Rx[¬1..] == SW_LEN,  "Auth'd Read Log: case 4 rejected");
 
-@PrintLn("Reselect is not permitted once fully authenticated: 6982 before any structure check");
+@Print("Reselect is not permitted once fully authenticated: 6982 before any structure check");
 Tx = 9022 0000 00;          Rx = @ReaderA.Apdu("Reselect: control",  Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Test(Rx[¬1..] == SW_SEC,  "Auth'd Reselect: correct case 2 refused");
 Tx = 9022 0100 00;          Rx = @ReaderA.Apdu("Reselect: P1=01",    Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
@@ -173,10 +173,10 @@ Tx = 9022 0000 01 00 00;    Rx = @ReaderA.Apdu("Reselect: case 4",   Tx);  HashA
 @Test(Rx[¬1..] == SW_SEC,  "Auth'd Reselect: case 4 refused");
 
 
-@PrintLn(" ************ 4: Post-authentication: Updates (wrong password) *********");
-@PrintLn("A correct structure should get past the structure checks and then fail the password with 6300");
+@Print(" ************ 4: Post-authentication: Updates (wrong password) *********");
+@Print("A correct structure should get past the structure checks and then fail the password with 6300");
 
-@PrintLn("============ Update IPE (9018) ");
+@Print("============ Update IPE (9018) ");
 Tx = 9018 0100 ((u8)UpIpe.Length) UpIpe;                Rx = @ReaderA.Apdu("Upd Ipe: control",      Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Test(Rx[¬1..] == SW_AUTH, "Update Ipe: correct case 3 passes structure checks");
 Tx = 9018 0100 ((u8)UpBig.Length) UpBig;                Rx = @ReaderA.Apdu("Upd Ipe: Lc=80",        Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
@@ -200,7 +200,7 @@ Tx = 9018 0100 ((u8)(UpIpe.Length-1)) UpIpe[..¬1];      Rx = @ReaderA.Apdu("Upd
 Tx = 9018 0100 ((u8)UpIpe.Length) UpIpe 0000;           Rx = @ReaderA.Apdu("Upd Ipe: Lc mismatch",  Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Test(Rx[¬1..] == SW_UNKNOWN,  "Update Ipe: Lc not matching data rejected");
 
-@PrintLn("============ Update VRG (901A) ");
+@Print("============ Update VRG (901A) ");
 Tx = 901A 0100 ((u8)UpIpe.Length) UpIpe;                Rx = @ReaderA.Apdu("Upd Vrg: control",      Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Test(Rx[¬1..] == SW_AUTH, "Update Vrg: correct case 3 passes structure checks");
 Tx = 901A 0000 ((u8)UpIpe.Length) UpIpe;                Rx = @ReaderA.Apdu("Upd Vrg: P1=00",        Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
@@ -220,7 +220,7 @@ Tx = 901A 0100 ((u8)(UpIpe.Length-1)) UpIpe[..¬1];      Rx = @ReaderA.Apdu("Upd
 Tx = 901A 0100 ((u8)UpIpe.Length) UpIpe 0000;           Rx = @ReaderA.Apdu("Upd Vrg: Lc mismatch",  Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Test(Rx[¬1..] == SW_UNKNOWN,  "Update Vrg: Lc not matching data rejected");
 
-@PrintLn("============ Update Log (901C) ");
+@Print("============ Update Log (901C) ");
 Tx = 901C 0000 ((u8)UpLog.Length) UpLog;                Rx = @ReaderA.Apdu("Upd Log: control",      Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Test(Rx[¬1..] == SW_AUTH, "Update Log: correct case 3 passes structure checks");
 Tx = 901C 0100 ((u8)UpLog.Length) UpLog;                Rx = @ReaderA.Apdu("Upd Log: P1=01",        Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
@@ -242,7 +242,7 @@ Tx = 901C 0000 ((u8)(UpLog.Length+1)) UpLog 00;         Rx = @ReaderA.Apdu("Upd 
 Tx = 901C 0000 ((u8)UpLog.Length) UpLog 0000;           Rx = @ReaderA.Apdu("Upd Log: Lc mismatch",  Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Test(Rx[¬1..] == SW_UNKNOWN,  "Update Log: Lc not matching data rejected");
 
-@PrintLn("============ Update Dir (901E) ");
+@Print("============ Update Dir (901E) ");
 var UpDir = BadPwd Directory;                                                    // current directory as dummy contents
 Tx = 901E 0000 ((u8)UpDir.Length) UpDir;                Rx = @ReaderA.Apdu("Upd Dir: control",      Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Test(Rx[¬1..] == SW_AUTH, "Update Dir: correct case 3 passes structure checks");
@@ -264,7 +264,7 @@ Tx = 901E 0000 ((u8)UpDir.Length) UpDir 0000;           Rx = @ReaderA.Apdu("Upd 
 @Test(Rx[¬1..] == SW_UNKNOWN,  "Update Dir: Lc not matching data rejected");
 
 
-@PrintLn(" ============ Commit: card must have hashed all of the above ");
+@Print(" ============ Commit: card must have hashed all of the above ");
 var Hash = @Sha256.Final(HashAcc);
 
 Rx      = @ReaderB.Apdu("WSAM", 9040 0002 ((u8)(2 + Hash.Length)) ((u16)Hash.Length) Hash);
@@ -288,9 +288,9 @@ var IsamProof = Rx[..¬2];
 @Test(CmProof == IsamProof, "Verify the session signatures.");
 
 
-@PrintLn(" ************ 5: End Session (9020) structure *************************");
-@PrintLn("End Session always ends the session, so we re-authenticate before each test.");
-@PrintLn("A dummy signature is used, so a correct structure should give 6300.");
+@Print(" ************ 5: End Session (9020) structure *************************");
+@Print("End Session always ends the session, so we re-authenticate before each test.");
+@Print("A dummy signature is used, so a correct structure should give 6300.");
 
 var RaResp;
 var RaFci;
@@ -308,7 +308,7 @@ u8  Pass = 0;
 
 for (Pass = 0; Pass < 9; Pass++) {
 
-    @PrintLn("============ End Session test #" :: Pass :: ": re-authenticate");
+    @Print("============ End Session test #" :: Pass :: ": re-authenticate");
     @ReaderA.Reset.cold;
     @ReaderB.Reset.cold;
 

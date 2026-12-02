@@ -101,7 +101,7 @@ u8  k        = 0;
 u8  P        = 0;
 
 
-@PrintLn(" ************ Setup: passwords and the card as found *******************");
+@Print(" ************ Setup: passwords and the card as found *******************");
 @Include ("Authenticate.Inc");
 OrigDir = RaDir;
 @Debug(OrigDir);
@@ -114,7 +114,7 @@ for (Slot = 1; Slot < ShellE; Slot++) {                               // IPE ent
     }
 }
 @Assert(IpeNo != 0, "The directory needs an empty IPE entry");
-@PrintLn("Using slot #" :: IpeNo);
+@Print("Using slot #" :: IpeNo);
 Off = 2 + 5*(IpeNo-1);
 
 Tx = IpeEntry IsamIpe;
@@ -167,19 +167,19 @@ for (Slot = 1; Slot < ShellE; Slot++) {
     }
 }
 
-@PrintLn("============ A known IPE in slot #" :: IpeNo :: ", read once its entry is in");
+@Print("============ A known IPE in slot #" :: IpeNo :: ", read once its entry is in");
 Tx = 9018 IpeNo 00 ((u8)(IpePwd.Length + SlotIpe.Length)) IpePwd SlotIpe;
 Rx = @ReaderA.Apdu("Update Ipe (slot)", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Assert(Rx[¬1..] == SW_OK, "Update Ipe");
 @Include ("Commit.Inc");
 
 
-@PrintLn(" ************ A: Rejections, in one session ****************************");
+@Print(" ************ A: Rejections, in one session ****************************");
 @Include ("Authenticate.Inc");
 ExpDir = OrigDir;
 @Include ("DirProbe.Inc");                                            // slot empty to start with
 
-@PrintLn("============ A1: Illegal P1 (01..FF) and P2 (01..FF)");
+@Print("============ A1: Illegal P1 (01..FF) and P2 (01..FF)");
 for (k = 0; k < FF; k++) {                                            // Counting k, so the u8 never wraps
     P  = 1 + k;
     Tx = 901E P 00 DirLc DirPwd SignedDir;
@@ -195,7 +195,7 @@ for (k = 0; k < FF; k++) {
 Step = 1;
 @Include ("DirProbe.Inc");                                            // still OrigDir
 
-@PrintLn("============ A2: Wrong passwords");
+@Print("============ A2: Wrong passwords");
 Tx = 901E 0000 DirLc BadPwd SignedDir;
 Rx = @ReaderA.Apdu("Update Dir, password all FF", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Test(Rx[¬1..] == SW_AUTH, "Password all FF rejected");
@@ -211,7 +211,7 @@ Rx = @ReaderA.Apdu("Update Dir, the log's password", Tx);  HashAcc = @Sha256.Upd
 Step = 2;
 @Include ("DirProbe.Inc");                                            // still OrigDir
 
-@PrintLn("============ A3: A good update after all that");
+@Print("============ A3: A good update after all that");
 Tx = 901E 0000 DirLc DirPwd SignedDir;
 Rx = @ReaderA.Apdu("Update Dir (good)", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Test(Rx[¬1..] == SW_OK, "Good Update Dir accepted");
@@ -239,7 +239,7 @@ for (Slot = 1; Slot < ShellE; Slot++) {
 @Include ("Commit.Inc");                                              // every rejected exchange is in the hash
 
 
-@PrintLn(" ************ B: After commit ******************************************");
+@Print(" ************ B: After commit ******************************************");
 @Include ("Authenticate.Inc");
 @Test(RaDir == SignedDir, "Committed: the new directory is in the FCI");
 Step = 4;
@@ -261,7 +261,7 @@ for (Slot = 1; Slot < ShellE; Slot++) {
 @Test(Snap2 == Snapshot, "Committed: the log and every other IPE and VRG as at the start");
 
 
-@PrintLn(" ************ C: Restore the original directory ***********************");
+@Print(" ************ C: Restore the original directory ***********************");
 @Print("Original : " :: OrigDir);
 Tx = 901E 0000 ((u8)(DirPwd.length + OrigDir.length)) DirPwd OrigDir;
 Rx = @ReaderA.Apdu("Update Dir (restore)", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);

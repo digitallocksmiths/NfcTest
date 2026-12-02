@@ -103,7 +103,7 @@ var IpeEntry    = 440440A3CA;
 var IsamIpe     = 1801FF1003600065 03E80F9F01F307D0 8F14000200000000 1088080000000000;
 
 
-@PrintLn(" ************ Setup: passwords and the card as found *******************");
+@Print(" ************ Setup: passwords and the card as found *******************");
 @Include ("Authenticate.Inc");
 OrigDir = RaDir;
 ShellE  = RaShell[18_d];
@@ -154,14 +154,14 @@ for (Slot = 1; Slot < ShellE; Slot++) {
 }
 
 
-@PrintLn(" ************ A: Rejections, in one session ****************************");
+@Print(" ************ A: Rejections, in one session ****************************");
 @Include ("Authenticate.Inc");
 Model = OrigLog;
 Mark  = A1;
 Len   = 30;
 Good  = Mark Len Pattern[0..2D];                                      // 30 bytes
 
-@PrintLn("============ A1: Illegal P1 (01..FF) and P2 (01..FF)");
+@Print("============ A1: Illegal P1 (01..FF) and P2 (01..FF)");
 for (k = 0; k < FF; k++) {                                            // Counting k, so the u8 never wraps
     P  = 1 + k;
     Tx = 901C P 00 38 LogPwd Good;
@@ -178,7 +178,7 @@ Tx = 9016 0500 00;
 Rx = @ReaderA.Apdu("Read 5 Log", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Test(Rx[..¬2] == Model, "A1: log unchanged, the FIFO did not move");
 
-@PrintLn("============ A2: Wrong passwords");
+@Print("============ A2: Wrong passwords");
 Tx = 901C 0000 38 BadPwd Good;
 Rx = @ReaderA.Apdu("Update Log, password all FF", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Test(Rx[¬1..] == SW_AUTH, "Password all FF rejected");
@@ -192,7 +192,7 @@ Tx = 9016 0500 00;
 Rx = @ReaderA.Apdu("Read 5 Log", Tx);  HashAcc = @Sha256.Update(HashAcc, Tx);  HashAcc = @Sha256.Update(HashAcc, Rx);
 @Test(Rx[..¬2] == Model, "A2: log unchanged, the FIFO did not move");
 
-@PrintLn("============ A3: A good update after all that");
+@Print("============ A3: A good update after all that");
 Rec = Good;
 @Include ("LogUpdate.Inc");
 Tx = 9016 0500 00;
@@ -213,7 +213,7 @@ for (Slot = 1; Slot < ShellE; Slot++) {
 @Include ("Commit.Inc");                                              // every rejected exchange is in the hash
 
 
-@PrintLn(" ************ B: After commit ******************************************");
+@Print(" ************ B: After commit ******************************************");
 @Include ("Authenticate.Inc");
 @Test(RaDir == OrigDir, "The directory is as at the start");
 Tx = 9016 0500 00;
@@ -231,7 +231,7 @@ for (Slot = 1; Slot < ShellE; Slot++) {
 @Test(Snap2 == Snapshot, "Committed: every IPE and VRG as at the start");
 
 
-@PrintLn(" ************ C: Restore the original log ******************************");
+@Print(" ************ C: Restore the original log ******************************");
 @Print("Original : " :: OrigLog);
 Len  = 30;
 Mark = 00;                                                            // no Mark in restored records: 00 just labels the messages

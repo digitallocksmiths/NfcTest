@@ -30,7 +30,7 @@ u8  _bE = 0;
 
 var Res;
 
-@PrintLn("Reading Logs");
+@Print("Reading Logs");
 Res = @ReaderA.Apdu("Read  0 Log", 9016 0000 00 );
 @Test(Res[¬1..] == 6A86, "Read 0 Log was expected to fail");
 
@@ -52,8 +52,8 @@ Res = @ReaderA.Apdu("Read  5 Log", 9016 0500 00 );
 Res = @ReaderA.Apdu("Read  6 Log", 9016 0600 00 );
 @Test(Res[¬1..] == 6A86, "Read 6 Log was expected to fail");
 
-@PrintLn("============ Reading IPEs ===================");
-@PrintLn("Only expecting #1 to be populated");
+@Print("============ Reading IPEs ===================");
+@Print("Only expecting #1 to be populated");
 
 _bE = 0;
 
@@ -78,8 +78,8 @@ Res = @ReaderA.Apdu("Read  Ipe #"::_bE, 9012 ((u8)_bE) 00 00 );
 
 
 
-@PrintLn("============ Reading VRGs ===================");
-@PrintLn("Only expecting #1 to be populated");
+@Print("============ Reading VRGs ===================");
+@Print("Only expecting #1 to be populated");
 
 _bE = 0;
 
