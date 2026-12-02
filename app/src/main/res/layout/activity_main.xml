@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Portrait, top to bottom: the card name banner, the card's picture with its title overlaid,
      the log text box (takes the space left), then the buttons in a 3 x 2 grid.
-     The button area is a fixed height and the grid is full; a seventh button
+     The button area is a fixed height with one free slot (5 buttons); a seventh button
      needs a third row (raise buttonFlow's height by 58dp). Button size, padding and
      label sizing are in the GridButton style (values/styles.xml).
      Width: 3 x 100dp + 2 x 8dp gaps + 2 x 16dp margins = 348dp, within the narrowest common phone (360dp).
@@ -29,28 +29,59 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- The card's picture (VCard.GraphicGet), bank card shaped: 85.6 x 54 mm = 856:540 -->
+    <!-- The card area, bank card shaped: 85.6 x 54 mm = 856:540. With more than one card,
+         MainActivity shrinks the top card and shows the next two (cardBack1, cardBack2)
+         behind it as a stack; swiping the top card aside selects the next card. -->
     <ImageView
-        android:id="@+id/cardImage"
+        android:id="@+id/cardBack2"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:importantForAccessibility="no"
+        android:scaleType="fitCenter"
+        android:visibility="invisible"
+        app:layout_constraintBottom_toBottomOf="@+id/cardTop"
+        app:layout_constraintEnd_toEndOf="@+id/cardTop"
+        app:layout_constraintStart_toStartOf="@+id/cardTop"
+        app:layout_constraintTop_toTopOf="@+id/cardTop" />
+
+    <ImageView
+        android:id="@+id/cardBack1"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:importantForAccessibility="no"
+        android:scaleType="fitCenter"
+        android:visibility="invisible"
+        app:layout_constraintBottom_toBottomOf="@+id/cardTop"
+        app:layout_constraintEnd_toEndOf="@+id/cardTop"
+        app:layout_constraintStart_toStartOf="@+id/cardTop"
+        app:layout_constraintTop_toTopOf="@+id/cardTop" />
+
+    <!-- The active card: its picture (VCard.GraphicGet), title overlaid along the bottom -->
+    <FrameLayout
+        android:id="@+id/cardTop"
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:layout_marginStart="16dp"
         android:layout_marginTop="8dp"
         android:layout_marginEnd="16dp"
-        android:contentDescription="@string/card_image_desc"
-        android:scaleType="fitCenter"
         app:layout_constraintDimensionRatio="H,856:540"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/txtTitle" />
+        app:layout_constraintTop_toBottomOf="@+id/txtTitle">
 
-    <!-- The card's title, overlaid along the bottom of its picture -->
-    <TextView
-        android:id="@+id/cardTitle"
-        style="@style/CardTitleOverlay"
-        app:layout_constraintBottom_toBottomOf="@+id/cardImage"
-        app:layout_constraintEnd_toEndOf="@+id/cardImage"
-        app:layout_constraintStart_toStartOf="@+id/cardImage" />
+        <ImageView
+            android:id="@+id/cardImage"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/card_image_desc"
+            android:scaleType="fitCenter" />
+
+        <TextView
+            android:id="@+id/cardTitle"
+            style="@style/CardTitleOverlay"
+            android:layout_width="match_parent"
+            android:layout_gravity="bottom" />
+    </FrameLayout>
 
     <TextView
         android:id="@+id/txtquestion"
@@ -67,7 +98,7 @@
         app:layout_constraintBottom_toTopOf="@+id/buttonFlow"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/cardImage" />
+        app:layout_constraintTop_toBottomOf="@+id/cardTop" />
 
     <!-- 2 rows x 50dp + 8dp gap -->
     <androidx.constraintlayout.helper.widget.Flow
@@ -77,7 +108,7 @@
         android:layout_marginStart="16dp"
         android:layout_marginEnd="16dp"
         android:layout_marginBottom="16dp"
-        app:constraint_referenced_ids="buttonImportP7m,buttonExport,buttonExportCert,buttonCards,buttonDelete,buttonClose"
+        app:constraint_referenced_ids="buttonImportP7m,buttonExport,buttonExportCert,buttonDelete,buttonClose"
         app:flow_horizontalGap="8dp"
         app:flow_horizontalStyle="packed"
         app:flow_maxElementsWrap="3"
@@ -103,11 +134,6 @@
         android:id="@+id/buttonExportCert"
         style="@style/GridButton"
         android:text="Export Cert" />
-
-    <Button
-        android:id="@+id/buttonCards"
-        style="@style/GridButton"
-        android:text="Cards" />
 
     <Button
         android:id="@+id/buttonDelete"

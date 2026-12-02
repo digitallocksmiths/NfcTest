@@ -983,7 +983,7 @@ public abstract class VCard {
     //      szImageRoot/ActiveCard                  id of the card the service presents
     //
 
-    public static class CardInfo {                                                                  // what the card picker shows
+    public static class CardInfo {                                                                  // what the card stack needs
         public final String szCardId;
         public final String szName;
         public final String szTitle;

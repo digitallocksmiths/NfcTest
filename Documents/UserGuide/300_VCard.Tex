@@ -273,7 +273,9 @@ The GUI application uses \textbf{VCard} to manage the store of cards; it never s
           A host needs this file to make \texttt{.p7m} files for this phone (\RefFunc{ImageImportP7m}).
           An earlier export is replaced.
           The log also shows the MGF1 setting the host must use for this phone, e.g.\ \texttt{-keyopt rsa\_mgf1\_md:sha1}.
-    \item \textbf{Choose a card.} \RefFunc{CardList} fills the card picker; \RefFunc{ActiveCardIdSet} records the choice. The service picks it up on the next \textsc{Select}.
+    \item \textbf{Choose a card.} With more than one card stored, the picture is drawn a little smaller as the top of a stack, with the next two cards in \RefFunc{CardList} order peeking out behind it.
+          Swiping the top card to either side selects the card it uncovers, the next one; swiping again goes on round the stack, always the same way.
+          \RefFunc{ActiveCardIdSet} records the choice, and the service picks it up on the next \textsc{Select}.
     \item \textbf{Delete.} \RefFunc{Delete}, with the GUI supplying the dialogs. The card is reloaded first so the decision is made on its current image.
 \end{itemize}
 

@@ -1,5 +1,6 @@
 package com.digitallocksmiths.ItsoHce;
 
+import android.annotation.SuppressLint;
 import android.content.ComponentName;
 import android.content.res.XmlResourceParser;
 import android.graphics.Bitmap;
@@ -10,6 +11,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.text.method.ScrollingMovementMethod;
 import android.util.Log;
+import android.view.GestureDetector;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -58,7 +61,6 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.buttonImportP7m).setOnClickListener(this::ImportP7mButton);
         findViewById(R.id.buttonExport).setOnClickListener(this::ExportButton);
         findViewById(R.id.buttonExportCert).setOnClickListener(this::ExportCertButton);
-        findViewById(R.id.buttonCards).setOnClickListener(this::CardsButton);
         findViewById(R.id.buttonDelete).setOnClickListener(this::DeleteButton);
         findViewById(R.id.buttonClose).setOnClickListener(this::CloseButton);
 
@@ -118,9 +120,125 @@ public class MainActivity extends AppCompatActivity {
             tvTitle.setText(vcard.TitleGet());
         }
 
-        byte[] baImage = VCard.GraphicGet((vcard == null) ? null : vcard.CardIdGet());              // the card's picture, or the placeholder
-        Bitmap bitmap  = (baImage == null) ? null : BitmapFactory.decodeByteArray(baImage, 0, baImage.length);
-        ivCard.setImageBitmap(bitmap);                                                              // null: nothing shown, nothing broken
+        ivCard.setImageBitmap(CardBitmap((vcard == null) ? null : vcard.CardIdGet()));              // null: nothing shown, nothing broken
+        ShowStack();
+    }
+
+    private static Bitmap CardBitmap(String szCardId) {                                             // the card's picture, or the placeholder
+        byte[] baImage = VCard.GraphicGet(szCardId);
+        return (baImage == null) ? null : BitmapFactory.decodeByteArray(baImage, 0, baImage.length);
+    }
+
+    // =================================
+    // Card stack
+    //      with more than one card, the
+    //      top card shrinks a little and
+    //      the next two in CardList order
+    //      peek out behind it. Swiping the
+    //      top card aside, left or right,
+    //      selects the next card: one way
+    //      round the stack.
+    // =================================
+
+    private static final float STACK_SCALE  = 0.88f;                                               // cards shrink to this when stacked
+    private static final float STACK_STEP_X = 0.025f;                                              // each card behind: this much of the width to the right,
+    private static final float STACK_STEP_Y = 0.05f;                                               //      this much of the height up
+    private static final float SWIPE_DISTANCE = 0.3f;                                             // a drag past this much of the card width selects too
+
+    private void ShowStack() {
+        View      top   = findViewById(R.id.cardTop);
+        ImageView back1 = findViewById(R.id.cardBack1);
+        ImageView back2 = findViewById(R.id.cardBack2);
+
+        ArrayList<VCard.CardInfo> cards = VCard.CardList();
+        int iActive = ActiveIndex(cards);
+        int iBehind = (iActive < 0) ? 0 : Math.min(cards.size() - 1, 2);                          // cards shown behind: 0, 1 or 2
+
+        back1.setVisibility(iBehind >= 1 ? View.VISIBLE : View.INVISIBLE);
+        back2.setVisibility(iBehind >= 2 ? View.VISIBLE : View.INVISIBLE);
+        if (iBehind >= 1) back1.setImageBitmap(CardBitmap(cards.get((iActive + 1) % cards.size()).szCardId));   // the next card,
+        if (iBehind >= 2) back2.setImageBitmap(CardBitmap(cards.get((iActive + 2) % cards.size()).szCardId));   //      then the one after
+
+        top.post(() -> {                                                                            // sizes are known once laid out
+            float fScale = (iBehind == 0) ? 1f : STACK_SCALE;
+            float fShift = iBehind / 2f;                                                            // centre the stack in the card area
+            Place(top,   0, fScale, fShift);
+            Place(back1, 1, fScale, fShift);
+            Place(back2, 2, fScale, fShift);
+            top.setAlpha(1f);
+        });
+
+        top.setOnTouchListener(iBehind == 0 ? null : SwipeListener(top, cards, iActive));
+    }
+
+    private static void Place(View v, int iDepth, float fScale, float fShift) {                    // iDepth 0 is the top card
+        v.setScaleX(fScale);
+        v.setScaleY(fScale);
+        v.setTranslationX((iDepth - fShift) *  STACK_STEP_X * v.getWidth());
+        v.setTranslationY((iDepth - fShift) * -STACK_STEP_Y * v.getHeight());
+    }
+
+    private static int ActiveIndex(ArrayList<VCard.CardInfo> cards) {
+        String szActive = VCard.ActiveCardIdGet();
+        for (int i = 0; i < cards.size(); i++) {
+            if (cards.get(i).szCardId.equals(szActive)) return i;
+        }
+        return -1;
+    }
+
+    @SuppressLint("ClickableViewAccessibility")                                                    // a swipe, not a click
+    private View.OnTouchListener SwipeListener(View top, ArrayList<VCard.CardInfo> cards, int iActive) {
+        float[] afDown = new float[2];                                                              // the card's resting x, the finger's start x
+        java.util.function.IntConsumer SwipeAway = iDir -> {                                        // iDir -1 left, +1 right: either way, the next card
+            int iNext = (iActive + 1) % cards.size();                                               // one way round the stack
+            top.setOnTouchListener(null);                                                           // one swipe at a time
+            top.animate()
+                    .translationX(afDown[0] + iDir * top.getWidth() * 1.2f)
+                    .alpha(0f)
+                    .setDuration(180)
+                    .withEndAction(() -> SelectCard(cards.get(iNext)))                             // SelectCard redraws the stack
+                    .start();
+        };
+        GestureDetector detector = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override
+            public boolean onDown(@NonNull MotionEvent e) { return true; }
+
+            @Override
+            public boolean onFling(MotionEvent e1, @NonNull MotionEvent e2, float vx, float vy) {
+                if (Math.abs(vx) < Math.abs(vy)) return false;                                     // mostly vertical: not a swipe
+                SwipeAway.accept(vx < 0 ? -1 : 1);
+                return true;
+            }
+        });
+        return (v, event) -> {
+            int iAction = event.getActionMasked();
+            if (iAction == MotionEvent.ACTION_DOWN) {
+                afDown[0] = v.getTranslationX();
+                afDown[1] = event.getRawX();                                                        // raw: the card moves under the finger
+            }
+            else if (iAction == MotionEvent.ACTION_MOVE) {
+                float fDragged = event.getRawX() - afDown[1];
+                v.setTranslationX(afDown[0] + fDragged);                                            // follow the finger
+            }
+
+            MotionEvent screen = MotionEvent.obtain(event);                                         // the detector must see screen positions too, or
+            screen.setLocation(event.getRawX(), event.getRawY());                                   //      a card that follows the finger never "moves"
+            boolean bFlung = detector.onTouchEvent(screen);
+            screen.recycle();
+
+            if (iAction == MotionEvent.ACTION_UP && !bFlung) {
+                float fDragged = event.getRawX() - afDown[1];
+                if (Math.abs(fDragged) > v.getWidth() * SWIPE_DISTANCE) {                           // dragged far enough: a slow swipe counts
+                    SwipeAway.accept(fDragged < 0 ? -1 : 1);
+                } else {
+                    v.animate().translationX(afDown[0]).setDuration(150).start();                  // not far enough: spring back
+                }
+            }
+            else if (iAction == MotionEvent.ACTION_CANCEL) {
+                v.animate().translationX(afDown[0]).setDuration(150).start();
+            }
+            return true;
+        };
     }
 
     private List<String> GetDeclaredAids() {
@@ -307,37 +425,12 @@ public class MainActivity extends AppCompatActivity {
     }
 
     // =================================
-    // Cards Button
-    //      pick the default card: the one
-    //      the service presents to readers.
+    // Select a card
+    //      make it the default card: the
+    //      one the service presents to
+    //      readers. Called by a swipe of
+    //      the card stack.
     // =================================
-
-    public void CardsButton(View v) {
-        Log.d(TAG, "BUTTONS: User tapped the CardsButton");
-        ArrayList<VCard.CardInfo> cards = VCard.CardList();
-        if (cards.isEmpty()) {
-            Print("No cards stored. Use Import to add one.\n");
-            return;
-        }
-
-        String   szActive = VCard.ActiveCardIdGet();
-        String[] aszItems = new String[cards.size()];
-        int      iChecked = -1;
-        for (int i = 0; i < cards.size(); i++) {
-            VCard.CardInfo card = cards.get(i);
-            aszItems[i] = getString(R.string.title_card, card.szName, card.szTitle);                // szName: szTitle
-            if (card.szCardId.equals(szActive)) { iChecked = i; }
-        }
-
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.cards_picker_title)
-                .setSingleChoiceItems(aszItems, iChecked, (dialog, which) -> {
-                    dialog.dismiss();
-                    SelectCard(cards.get(which));
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
-    }
 
     private void SelectCard(VCard.CardInfo card) {
         if (vcard != null) {                                                                        // scrub the card we are leaving
