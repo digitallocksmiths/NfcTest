@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Landscape: log text box on the left, buttons in a 2 x 3 grid to its right.
-     The button area is a fixed width so one more button can be added
-     (append their ids to buttonFlow's constraint_referenced_ids) without moving the text box. -->
+     The button area is a fixed width; more buttons add rows below (append their ids to
+     buttonFlow's constraint_referenced_ids). Button size, padding and label sizing are in
+     the GridButton style (values/styles.xml).
+     Keep the button ids in step with layout/activity_main.xml: MainActivity looks them all up,
+     and a button missing here crashes the app in landscape. -->
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -50,7 +53,7 @@
         android:layout_marginTop="16dp"
         android:layout_marginEnd="16dp"
         android:layout_marginBottom="16dp"
-        app:constraint_referenced_ids="buttonImport,buttonExport,buttonCards,buttonDelete,buttonClose"
+        app:constraint_referenced_ids="buttonImportP7m,buttonExport,buttonExportCert,buttonCards,buttonDelete,buttonClose"
         app:flow_horizontalBias="0"
         app:flow_horizontalGap="8dp"
         app:flow_horizontalStyle="packed"
@@ -64,33 +67,33 @@
         app:layout_constraintTop_toTopOf="parent" />
 
     <Button
-        android:id="@+id/buttonImport"
-        android:layout_width="100dp"
-        android:layout_height="50dp"
-        android:text="Import" />
+        android:id="@+id/buttonImportP7m"
+        style="@style/GridButton"
+        android:text="Import P7M" />
 
     <Button
         android:id="@+id/buttonExport"
-        android:layout_width="100dp"
-        android:layout_height="50dp"
-        android:text="Export" />
+        style="@style/GridButton"
+        android:text="Export JSON" />
+
+    <Button
+        android:id="@+id/buttonExportCert"
+        style="@style/GridButton"
+        android:text="Export Cert" />
 
     <Button
         android:id="@+id/buttonCards"
-        android:layout_width="100dp"
-        android:layout_height="50dp"
+        style="@style/GridButton"
         android:text="Cards" />
 
     <Button
         android:id="@+id/buttonDelete"
-        android:layout_width="100dp"
-        android:layout_height="50dp"
+        style="@style/GridButton"
         android:text="Delete" />
 
     <Button
         android:id="@+id/buttonClose"
-        android:layout_width="100dp"
-        android:layout_height="50dp"
+        style="@style/GridButton"
         android:text="Close" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

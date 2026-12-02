@@ -20,7 +20,6 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.digitallocksmiths.ItsoHce.VcardCmd0.Cmd0;
-import com.github.angads25.filepicker.controller.DialogSelectionListener;
 import com.github.angads25.filepicker.model.DialogConfigs;
 import com.github.angads25.filepicker.model.DialogProperties;
 import com.github.angads25.filepicker.view.FilePickerDialog;
@@ -56,7 +55,6 @@ public class MainActivity extends AppCompatActivity {
             return insets;
         });
 
-        findViewById(R.id.buttonImport).setOnClickListener(this::ImportButton);
         findViewById(R.id.buttonImportP7m).setOnClickListener(this::ImportP7mButton);
         findViewById(R.id.buttonExport).setOnClickListener(this::ExportButton);
         findViewById(R.id.buttonExportCert).setOnClickListener(this::ExportCertButton);
@@ -204,13 +202,13 @@ public class MainActivity extends AppCompatActivity {
     private String GetImageDirectory()      { return GetAppPrivateDirectory() + File.separator + "Image"; }     // card images: private storage
 
 
-    private void ImportImage(String szFilename, boolean fP7m) {                                     // fP7m: signed and encrypted .p7m, else plain JSON
+    private void ImportImage(String szP7mFilename) {                                                // a signed and encrypted .p7m card file
         if (vcard != null) {                                                                        // every path below replaces the image,
             vcard.Dispose();                                                                        //      so scrub the old one first
             vcard = null;
         }
         try {
-            vcard = fP7m ? VCard.ImageImportP7m(szFilename) : VCard.ImageImportJson(szFilename);
+            vcard = VCard.ImageImportP7m(szP7mFilename);
             VCard.ActiveCardIdSet(vcard.CardIdGet());                                               // an imported card becomes the default
             Print("Image import: " + vcard.szFilename + " (card " + vcard.CardIdGet() + ")\n");
             ShowTitle();
@@ -248,43 +246,11 @@ public class MainActivity extends AppCompatActivity {
     }
 
     // =================================
-    // Import Button
-    //      triggers ImportImage(jsonFilename)
-    // =================================
-
-    public void ImportButton(View v) {
-        //Print("Import\n");
-
-        DialogProperties properties = new DialogProperties();
-        properties.selection_type = DialogConfigs.FILE_SELECT;
-        properties.selection_mode = DialogConfigs.SINGLE_MODE;
-        properties.root = new File(GetAppPublicDirectory());
-        properties.error_dir = new File(GetAppPublicDirectory());
-        properties.offset = new File(GetAppPublicDirectory());
-        properties.extensions = null;
-
-        FilePickerDialog dialog = new FilePickerDialog(MainActivity.this, properties);
-        dialog.setTitle("Select an image File");
-        dialog.setDialogSelectionListener(new DialogSelectionListener() {
-            @Override
-            public void onSelectedFilePaths(String[] files) {
-                //files is the array of the paths of files selected by the Application User.
-                if (files != null && files.length > 0) {
-                    Log.d(TAG, "Selected fileName is " + files[0]);
-                    //Print("Selected: " + files[0] + "\n");
-                    ImportImage(files[0], false);
-                }
-            }
-
-        });
-        dialog.show();
-    }
-
-    // =================================
     // Import P7M Button
-    //      as Import JSON, for a .p7m file:
+    //      import a card from a .p7m file:
     //      signed by the host, encrypted to
-    //      this app's key.
+    //      this app's key. Cards are never
+    //      imported as plain JSON.
     // =================================
 
     public void ImportP7mButton(View v) {
@@ -301,7 +267,7 @@ public class MainActivity extends AppCompatActivity {
         dialog.setDialogSelectionListener(files -> {
             if (files != null && files.length > 0) {
                 Log.d(TAG, "Selected p7m file is " + files[0]);
-                ImportImage(files[0], true);
+                ImportImage(files[0]);
             }
         });
         dialog.show();

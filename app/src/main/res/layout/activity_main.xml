@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Portrait: log text box on top, buttons in a 4 x 2 grid below it.
-     The button area is a fixed height. The grid has one free slot; a ninth button
+<!-- Portrait: log text box on top, buttons in a 3 x 2 grid below it.
+     The button area is a fixed height and the grid is full; a seventh button
      needs a third row (raise buttonFlow's height by 58dp). Button size, padding and
      label sizing are in the GridButton style (values/styles.xml).
-     Width: 4 x 76dp + 3 x 8dp gaps + 2 x 16dp margins = 360dp, the narrowest common phone. -->
+     Width: 3 x 100dp + 2 x 8dp gaps + 2 x 16dp margins = 348dp, within the narrowest common phone (360dp).
+     Keep the button ids in step with layout-land/activity_main.xml: MainActivity looks them all up. -->
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -52,10 +53,10 @@
         android:layout_marginStart="16dp"
         android:layout_marginEnd="16dp"
         android:layout_marginBottom="16dp"
-        app:constraint_referenced_ids="buttonImport,buttonImportP7m,buttonExport,buttonExportCert,buttonCards,buttonDelete,buttonClose"
+        app:constraint_referenced_ids="buttonImportP7m,buttonExport,buttonExportCert,buttonCards,buttonDelete,buttonClose"
         app:flow_horizontalGap="8dp"
         app:flow_horizontalStyle="packed"
-        app:flow_maxElementsWrap="4"
+        app:flow_maxElementsWrap="3"
         app:flow_verticalBias="0"
         app:flow_verticalGap="8dp"
         app:flow_verticalStyle="packed"
@@ -63,11 +64,6 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
-
-    <Button
-        android:id="@+id/buttonImport"
-        style="@style/GridButton"
-        android:text="Import JSON" />
 
     <Button
         android:id="@+id/buttonImportP7m"

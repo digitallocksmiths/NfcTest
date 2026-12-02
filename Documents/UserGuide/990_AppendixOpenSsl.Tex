@@ -16,7 +16,7 @@ The commands use OpenSSL 3.
     \texttt{host.key}     & The host's private key. It signs every card file. Keep it secret: it never goes to a phone or into the project. \\    \hline
     \texttt{HostCert.Cer} & The host's certificate: its public key. Built into the application, which trusts files it has signed. \\    \hline
     \texttt{AppCert.Cer}  & One phone's application key certificate, from that phone's \textit{Export Cert} button. Files are encrypted to it. \\    \hline
-    \texttt{card.json}    & The card description, as for \RefFunc{ImageImportJson}. \\    \hline
+    \texttt{card.json}    & The card description (section \ref{sect:VCardImage}). \\    \hline
     \texttt{card.p7m}     & The signed and encrypted card file for one phone. \\    \hline
 \end{tabular}
 \end{center}
@@ -223,6 +223,12 @@ openssl cms -verify -binary -inform DER -in decrypted.der \
           Never send a file with a test recipient outside development: anyone holding \texttt{test.key} can read the card's secrets.
 
     \item \textbf{Is the JSON itself a valid card?}
-          If the import fails only after decrypting and verifying (\texttt{Error parsing Json}), import the plain \texttt{card.json} with \textit{Import JSON}.
-          It should fail the same way, and the problem is in the card description, not the \texttt{.p7m}.
+          If the import fails only after decrypting and verifying (\texttt{Error parsing Json}), the \texttt{.p7m} is sound and the problem is in the card description.
+          The application has no plain JSON import to try it with, so check it on the host:
+          \begin{itemize}
+              \item It must be valid JSON, which any JSON checker confirms.
+              \item It must have the members in section \ref{sect:VCardImage}, with byte arrays as Base64; \texttt{baShell} must hold a \gls{shell} whose \gls{fvc} selects a card type.
+              \item Compare it with a known good card: \textit{Export JSON} on a phone that holds one writes it to the public folder.
+                    Signing and encrypting that file, unchanged, makes a \texttt{.p7m} that should import.
+          \end{itemize}
 \end{enumerate}

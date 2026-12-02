@@ -38,8 +38,7 @@ This chapter lists every method of the \textbf{VCard} class (chapter \ref{chap:V
     \rowcolor[rgb]{ .863,  .902,  .945} \multicolumn{1}{|c|}{\textbf{Method}}  & \multicolumn{1}{c|}{\textbf{Purpose}}                      & \multicolumn{1}{c|}{\textbf{Ref}} \\    \hline
     \texttt{Initialize}         & Set the image root, open the Keystore, make the app key.   & \ref{sect:Initialize}         \\    \hline
     \texttt{FactoryImageLoad}   & Load a stored card.                                        & \ref{sect:FactoryImageLoad}   \\    \hline
-    \texttt{ImageImportJson}    & Create and store a card from a JSON file.                  & \ref{sect:ImageImportJson}    \\    \hline
-    \texttt{ImageImportP7m}     & As above, from a signed and encrypted .p7m file.           & \ref{sect:ImageImportP7m}     \\    \hline
+    \texttt{ImageImportP7m}     & Create and store a card from a signed, encrypted .p7m file. & \ref{sect:ImageImportP7m}     \\    \hline
     \texttt{ImageExportJson}    & Write a card out as a JSON file.                           & \ref{sect:ImageExportJson}    \\    \hline
     \texttt{CardList}           & List the stored cards.                                     & \ref{sect:CardList}           \\    \hline
     \texttt{ActiveCardIdGet}    & Which card the service presents.                           & \ref{sect:ActiveCardIdGet}      \\    \hline
@@ -79,22 +78,12 @@ If \texttt{szCardId} is \keyw{null}, names no stored card, or neither shadow can
 A \texttt{Cmd0} has nothing stored and cannot be saved or deleted.
 
 
-% ================================================================================================================= ImageImportJson
-\SubPrototype{public static VCard}{ImageImportJson}{\keyw{String} szJsonFilename}
-
-Reads the JSON card description in \texttt{szJsonFilename} (section \ref{sect:VCardImage}), builds the subclass named by its \gls{shell}, and lets the subclass parse the rest.
-If all goes well the card is saved as a new image.
-A stored card with the same \gls{uid} is replaced: its image files and its image keys are deleted first, so the new image starts at age 1 with fresh keys.
-The returned card's \texttt{szFilename} holds the name of the JSON file it came from.
-Importing does not make the card active; call \RefFunc{ActiveCardIdSet} for that.
-
-Throws \texttt{VirtualCardException} if the file cannot be read or parsed. Nothing is stored in that case.
-
-
 % ================================================================================================================= ImageImportP7m
 \SubPrototype{public static VCard}{ImageImportP7m}{\keyw{String} szP7mFilename}
 
-Imports a card exactly as \RefFunc{ImageImportJson} does, but the JSON card description arrives protected in a CMS (\texttt{.p7m}) file.
+Imports a card.
+This is the only way a card reaches the phone: there is no plain JSON import.
+The card's JSON description (section \ref{sect:VCardImage}) arrives protected in a CMS (\texttt{.p7m}) file.
 The host signs the JSON with its private key, then encrypts the result to this application's key:
 
 \begin{center}
@@ -107,7 +96,7 @@ The host signs the JSON with its private key, then encrypts the result to this a
                             Content encryption: AES-CBC, e.g.\ \texttt{aes-256-cbc}. \\    \hline
     SignedData (inner)    & Exactly one signer, which must be the host certificate built into the application (\texttt{HostCert.Cer}, section \ref{sect:HostPublicKeyGet}).
                             The JSON must be encapsulated in the file, not detached. \\    \hline
-    JSON                  & The card description, as for \RefFunc{ImageImportJson}. \\    \hline
+    JSON                  & The card description (section \ref{sect:VCardImage}). \\    \hline
 \end{tabular}
 \end{center}
 
@@ -115,11 +104,15 @@ The file may be DER, or PEM with \texttt{-----BEGIN CMS-----} or \texttt{-----BE
 
 \textbf{Order of checks.}
 The file must decrypt with the application key, the host signature must verify, and the JSON must parse.
-Only then is the card stored, replacing any card with the same \gls{uid}.
+Only then is the card built, from the subclass named by its \gls{shell}, and stored.
+A stored card with the same \gls{uid} is replaced: its image files and its image keys are deleted first, so the new image starts at age 1 with fresh keys.
 If any step fails, \texttt{VirtualCardException} is thrown, saying which step, and nothing is stored.
 Before decrypting, the OAEP settings in the file are compared with what the application key accepts (\RefFunc{AppKeyMgf1Get}).
 A mismatch gives a message naming the setting to use, such as \emph{make the file with -keyopt rsa\_mgf1\_md:sha1}, rather than a bare decryption failure.
 The decrypted JSON holds the card's secrets in clear, so its buffer is overwritten as soon as it has been parsed.
+
+The returned card's \texttt{szFilename} holds the name of the \texttt{.p7m} file it came from.
+Importing does not make the card active; call \RefFunc{ActiveCardIdSet} for that.
 
 \textbf{How the keys are used.}
 The RSA-OAEP step, which recovers the AES content key, runs inside the Android Keystore with the application's private key; the key never leaves it.
@@ -140,7 +133,8 @@ and finding out why a file is refused (section \ref{sect:AppxDebugP7m}).
 % ================================================================================================================= ImageExportJson
 \SubPrototype{public void}{ImageExportJson}{\keyw{String} szJsonFilename}
 
-Writes the card, base class fields first and then the subclass's, to \texttt{szJsonFilename} in the format \RefFunc{ImageImportJson} reads.
+Writes the card, base class fields first and then the subclass's, to \texttt{szJsonFilename}, as plain JSON in the card description format (section \ref{sect:VCardImage}).
+The application cannot import this file as it is: to put the card on a phone, the host signs and encrypts it as a \texttt{.p7m} (\RefFunc{ImageImportP7m}).
 The exported file holds the card's secrets in clear, so it should be treated with the same care as the card itself.
 
 Throws \texttt{VirtualCardException} if the image cannot be encoded or the file cannot be written.
@@ -476,7 +470,7 @@ Throws \texttt{VirtualCardException} if the data is not valid.
 % ================================================================================================================= JsonParse
 \SubPrototype{protected abstract void}{JsonParse}{\keyw{JSONObject} json}
 
-Reads the subclass's members of a JSON card description, during \RefFunc{ImageImportJson} or \RefFunc{ImageImportP7m}.
+Reads the subclass's members of a JSON card description, during \RefFunc{ImageImportP7m}.
 
 % ================================================================================================================= JsonExport
 \SubPrototype{protected abstract void}{JsonExport}{\keyw{JSONObject} json}
@@ -502,7 +496,7 @@ They are listed here so the class can be maintained.
     \texttt{ImageLoad}                  & Load a card from its directory.                              & \ref{sect:ImageLoad}              \\    \hline
     \texttt{ImageNewest}                & Pick the newer shadow.                                       & \ref{sect:ImageNewest}            \\    \hline
     \texttt{ImagePeek}                  & Read just a card's name and title.                           & \ref{sect:ImagePeek}              \\    \hline
-    \texttt{ImageImportJsonObject}      & The common half of the two importers.                        & \ref{sect:ImageImportJsonObject}  \\    \hline
+    \texttt{ImageImportJsonObject}      & Store a card from its decrypted JSON.                        & \ref{sect:ImageImportJsonObject}  \\    \hline
     \texttt{ImageDelete}                & Remove a card's files and keys.                              & \ref{sect:ImageDelete}            \\    \hline
     \texttt{FileReadEncryptedBuffer}    & Read and decrypt one shadow.                                 & \ref{sect:FileReadEncryptedBuffer}  \\    \hline
     \texttt{FileWriteEncryptedBuffer}   & Encrypt and write one shadow.                                & \ref{sect:FileWriteEncryptedBuffer} \\    \hline
@@ -555,7 +549,7 @@ Reads just a card's name and title, for \RefFunc{CardList}. The card's secrets a
 % ================================================================================================================= ImageImportJsonObject
 \SubPrototype{private static VCard}{ImageImportJsonObject}{\keyw{JSONObject} json, \keyw{String} szSourceName}
 
-The common half of \RefFunc{ImageImportJson} and \RefFunc{ImageImportP7m}: builds the subclass, reads the base class members, lets the subclass parse the rest, then replaces any stored card with the same \gls{uid} (its files and image keys are deleted) and saves the new one.
+The second half of \RefFunc{ImageImportP7m}, once the file has been decrypted and verified: builds the subclass, reads the base class members, lets the subclass parse the rest, then replaces any stored card with the same \gls{uid} (its files and image keys are deleted) and saves the new one.
 
 % ================================================================================================================= ImageDelete
 \SubPrototype{private void}{ImageDelete}{\keyw{DeleteUi} ui}

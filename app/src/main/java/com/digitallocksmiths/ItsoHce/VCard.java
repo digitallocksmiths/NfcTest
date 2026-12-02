@@ -609,37 +609,13 @@ public abstract class VCard {
     }
 
     // ===============================================
-    // ImageImportJson:
-    //      Read a JSON file VCard description and store it
-    //      as a card. A card with the same UID is replaced.
-    //
-    // ===============================================
-    public static VCard ImageImportJson(String szJsonFilename) throws JSONException, VirtualCardException {                  // create a card from a Json description.
-        File   file;
-        String szJson;
-        JSONObject jsonCardImage;
-
-        try {
-            file = new File(szJsonFilename);
-            Scanner scanner = new Scanner(file, "UTF-8");
-            szJson = scanner.useDelimiter("\\A").next();
-            jsonCardImage = new JSONObject(szJson);
-            scanner.close();
-        } catch (IOException e) {
-            throw new VirtualCardException("Error opening file: " + szJsonFilename);
-        }
-        catch (JSONException e) {
-            throw new VirtualCardException("Error parsing Json: " + szJsonFilename);
-        }
-        return ImageImportJsonObject(jsonCardImage, file.getName());
-    }
-
-    // ===============================================
     // ImageImportJsonObject:
-    //      the common half of the importers: build,
-    //      parse and store a card from its JSON
-    //      description. A card with the same UID is
-    //      replaced.
+    //      build, parse and store a card from its JSON
+    //      description, once ImageImportP7m has
+    //      decrypted and verified it. A card with the
+    //      same UID is replaced.
+    //      Cards are only ever imported signed and
+    //      encrypted: there is no plain JSON import.
     // ===============================================
     private static VCard ImageImportJsonObject(JSONObject jsonCardImage, String szSourceName) throws VirtualCardException {
         try {
@@ -665,8 +641,8 @@ public abstract class VCard {
 
     // ===============================================
     // ImageImportP7m:
-    //      as ImageImportJson, but the JSON arrives in
-    //      a CMS (.p7m) file: signed by the host key,
+    //      import a card: its JSON description arrives
+    //      in a CMS (.p7m) file, signed by the host key,
     //      then encrypted to the application key.
     //          EnvelopedData   RSA-OAEP (SHA-256) key
     //                          transport to AppCert,

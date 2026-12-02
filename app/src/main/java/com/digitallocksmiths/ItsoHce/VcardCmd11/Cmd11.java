@@ -72,7 +72,7 @@ public class Cmd11 extends VCard {
     // ==========================================================================
     // NV variables
     //      This is the stuff we preserve. In a card it would be in NVM
-    //      Originally delivered via Import JSON. Thereafter Load/SaveImage.
+    //      Originally delivered via ImageImportP7m. Thereafter Load/SaveImage.
     //
 
     private byte[] mAuthDesKeyA;                                                                    // Authentication key, sets up the session key

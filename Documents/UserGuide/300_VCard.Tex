@@ -29,7 +29,7 @@ Nobody constructs a subclass directly.
 Instead, one of two factories reads the \gls{shell} first and builds the matching subclass:
 \begin{itemize}
     \item \RefFunc{FactoryImageLoad} for a stored card;
-    \item \RefFunc{ImageImportJson} for a new one.
+    \item \RefFunc{ImageImportP7m} for a new one.
 \end{itemize}
 
 
@@ -40,10 +40,14 @@ A card's image is everything the card must remember between sessions: its \gls{s
 
 \subsection{Where it comes from}
 
-A card starts life as a JSON description exported from a real card or written by hand.
-\RefFunc{ImageImportJson} parses it, builds the subclass, and saves the result as an encrypted image.
-From then on the JSON file is not needed: the card is loaded from its image.
-\RefFunc{ImageExportJson} goes the other way, so a card's current state can be archived or moved to another device.
+A card starts life as a JSON description, exported from a real card or written by hand.
+It reaches the phone only inside a \texttt{.p7m} file, signed by the host and encrypted to this phone's application key (Appendix \ref{chap:AppendixOpenSsl}).
+\RefFunc{ImageImportP7m} decrypts and verifies it, builds the subclass, and saves the result as an encrypted image.
+There is no way to import a plain JSON file: every card on a phone has come from the host.
+From then on the \texttt{.p7m} file is not needed: the card is loaded from its image.
+
+\RefFunc{ImageExportJson} goes the other way, writing a card's current state as plain JSON, for example to archive it.
+To put that card on a phone again, the host must sign and encrypt the JSON as for any other card.
 
 The JSON object holds, as a minimum, the following members. Byte arrays are Base64 strings; the string \texttt{"null"} stands for an empty array.
 
@@ -241,8 +245,9 @@ The GUI application uses \textbf{VCard} to manage the store of cards; it never s
 
 \begin{itemize}
     \item \textbf{Start up.} \RefFunc{Initialize}, then load the active card to show its name and title.
-    \item \textbf{Import.} Two buttons: \textit{Import JSON} calls \RefFunc{ImageImportJson} for a plain JSON file, and \textit{Import P7M} calls \RefFunc{ImageImportP7m} for a signed and encrypted \texttt{.p7m} file (its picker lists only \texttt{.p7m} files).
-          Either way the new card is stored, and \RefFunc{ActiveCardIdSet} makes it the active card.
+    \item \textbf{Import P7M.} Calls \RefFunc{ImageImportP7m} for a signed and encrypted \texttt{.p7m} file; its picker lists only \texttt{.p7m} files.
+          The new card is stored, and \RefFunc{ActiveCardIdSet} makes it the active card.
+          There is no button for importing plain JSON.
     \item \textbf{Export JSON.} The service may have changed the image since the GUI loaded it, so the GUI reloads the active card before calling \RefFunc{ImageExportJson}.
     \item \textbf{Export Cert.} Writes the application key's certificate, from \RefFunc{AppPublicKeyGet}, to \texttt{AppCert.Cer} in the application's public folder, next to the JSON images.
           A host needs this file to make \texttt{.p7m} files for this phone (\RefFunc{ImageImportP7m}).
