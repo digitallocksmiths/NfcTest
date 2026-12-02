@@ -12,7 +12,7 @@
 
 
 \textbf{VCard} is the abstract base class of every emulated card.
-It owns everything that is common to all card types: the card's identity, its encrypted image in \gls{nvm}, the store of cards held by the application, and the helpers the subclasses share (\gls{tlv} and \gls{fci} construction, key handling, scrubbing of secrets).
+It owns everything that is common to all card types: the card's identity, its encrypted image in \gls{nvm}, the store of cards held by the application, the application's \gls{rsa} key, and the helpers the subclasses share (\gls{tlv} and \gls{fci} construction, key handling, scrubbing of secrets).
 
 What a card actually does with an \gls{apdu} is left to a subclass, one per \gls{cm} type.
 The subclass is chosen by the \gls{fvc} in the card's \gls{shell}:
@@ -79,8 +79,8 @@ Each card has its own directory, named by its \gls{uid} as a hex string, which i
     \rowcolor[rgb]{ .863,  .902,  .945} \textbf{File} & \textbf{Content} \\    \hline
     \texttt{<root>/<UID>/VCardImageA}                & Image shadow A. \\    \hline
     \texttt{<root>/<UID>/VCardImageB}                & Image shadow B. \\    \hline
-    \texttt{<root>/<UID>/<UID>.cer}                  & The card's self-signed X.509 certificate, PEM encoded (ASCII) (section \ref{sect:VCardRsa}). \\    \hline
     \texttt{<root>/ActiveCard}                       & The identifier of the card the service presents to a reader. \\    \hline
+    \texttt{<root>/AppCert.Cer}                      & The application key's self-signed X.509 certificate, PEM encoded (section \ref{sect:VCardRsa}). \\    \hline
 \end{tabular}
 \end{center}
 
@@ -111,23 +111,24 @@ The subclass's own data follows; its layout is the subclass's business.
 
 Importing a card over an existing one with the same \gls{uid}, or deleting a card, deletes its image keys as well, so no old image can be decrypted again.
 
-\subsection{Card identity key}                           \label{sect:VCardRsa}
+\subsection{Application key}                             \label{sect:VCardRsa}
 
-Each card also has its own 2048 bit \gls{rsa} key pair, generated in the Android Keystore under the alias \texttt{<UID>.Rsa}.
+The application has one 2048 bit \gls{rsa} key pair, generated in the Android Keystore under the alias \texttt{VCard.AppRsa}.
 The private key never leaves the Keystore.
-The key pair belongs to the card identifier, not to the image:
-it is created when a new identifier first gets its directory, and it is kept for as long as the card exists.
-Saving the image, or importing a new image for the same \gls{uid}, does not change it.
+The key belongs to the application, not to any card: every card and every subclass shares it.
+Subclasses reach the private key through the protected method \texttt{AppPrivateKey()}, which returns a Keystore handle, not the key material.
+
+The key pair is made as early as possible, by \RefFunc{Initialize} on the application's first run, and is never changed after that.
+Importing, saving or deleting cards does not touch it.
+It only goes when the application is uninstalled or its data is cleared, which empties its Keystore.
 
 The key pair is made for signing (SHA-256 with PKCS\#1 v1.5 or PSS padding) and for decryption (OAEP with SHA-256, or PKCS\#1 v1.5 padding).
 For OAEP, the mask generation function MGF1 also uses SHA-256 on Android 14 and later.
 Earlier versions of the Keystore only support SHA-1 for MGF1, so on those devices the key is created without the SHA-256 option and the sender must use SHA-1 for MGF1.
 These permissions are fixed when the key is generated.
-When it is generated, the Keystore issues a self-signed X.509 certificate for the public key, with subject \texttt{CN=<UID>} and a validity of 25 years.
-The certificate is exported in PEM format (Base64 text between \texttt{BEGIN CERTIFICATE} and \texttt{END CERTIFICATE} lines) to \texttt{<UID>.cer} in the card's directory.
-If the file is missing, for instance because an import wiped the directory, it is exported again from the Keystore; the key pair is not regenerated.
-
-Deleting the card deletes the key pair, along with the directory and its certificate.
+When it is generated, the Keystore issues a self-signed X.509 certificate for the public key, with subject \texttt{CN=VCard Application Key} and a validity of 25 years.
+The certificate is exported in PEM format (Base64 text between \texttt{BEGIN CERTIFICATE} and \texttt{END CERTIFICATE} lines) to \texttt{AppCert.Cer} in the image root.
+If the file is missing, \RefFunc{Initialize} exports it again from the Keystore; the key pair is not regenerated.
 
 \subsection{Key storage strength}                        \label{sect:VCardKeyStrength}
 
@@ -145,7 +146,7 @@ The Android Keystore can hold a key in one of three places. From strongest to we
 \end{center}
 
 \textbf{The decision.}
-Every key a \textbf{VCard} creates, image keys and \gls{rsa} key pair alike, goes in the strongest storage the phone can provide for it:
+Every key a \textbf{VCard} creates, image keys and the application key alike, goes in the strongest storage the phone can provide for it:
 
 \begin{enumerate}
     \item On Android 9 or later, the key is first generated with StrongBox requested.
@@ -154,16 +155,57 @@ Every key a \textbf{VCard} creates, image keys and \gls{rsa} key pair alike, goe
           Any partly made entry is deleted first.
     \item Without the request, the Keystore uses the TEE if the phone has one, and software otherwise.
           An app cannot do better than this: the Keystore offers no way to ask for the TEE explicitly, and it always uses the TEE when one exists.
+    \item If the key has nonetheless ended up in software, it is deleted at once and the phone is refused (below).
 \end{enumerate}
 
 The choice is made once, when the key is created, and cannot change afterwards.
-A key made before this policy, or on a phone with no StrongBox, stays where it is until the card is deleted or re-imported.
 The storage each key actually got is written to the debug log when it is created: StrongBox, TEE or software from Android 12, and secure hardware or software on earlier versions.
+
+\textbf{Minimum platform: a TEE.}
+
+\begin{center}
+\fcolorbox{black}{yellow!20}{\begin{minipage}{0.9\linewidth}
+The application runs only on phones whose Keystore has secure hardware: a TEE or StrongBox.
+A phone that can only keep keys in software is refused.
+\end{minipage}}
+\end{center}
+
+The reasons:
+\begin{itemize}
+    \item \textbf{The card images hold secrets.}
+          The image keys are the only protection for each card's keys and passwords at rest.
+          A key kept in software can be read by anyone with root access to the phone, and then every image can be decrypted and every card cloned.
+          A key in a TEE never leaves it: even with root, the image files are useless off the phone, and the key cannot be copied.
+    \item \textbf{The application key stands for the application.}
+          Other parties trust what it signs and send it data to decrypt.
+          That trust means nothing if the private key can be copied, because then any device, an emulator included, could pretend to be this application.
+    \item \textbf{Attestation needs hardware.}
+          Only a key in secure hardware has an attestation certificate chain that a third party can check (security level, bootloader state, Verified Boot).
+          A software key cannot prove anything about the phone it is on.
+    \item \textbf{The cost is small.}
+          A TEE is standard on current certified Android phones.
+          The phones excluded are mainly emulators, very old or very cheap devices, and uncertified builds, which are also the ones least able to protect a card.
+\end{itemize}
+
+\textbf{How it is enforced.}
+Android offers no way to stop a sideloaded APK from installing on a phone without a TEE.
+Google Play can filter on a device feature that reports a hardware Keystore:
+\begin{center}\small\texttt{android.hardware.hardware\_keystore}\end{center}
+But phones declare that feature only from Android 12, and this application is distributed as an APK, not through Google Play.
+The check is therefore made at run time, when a key is created:
+\begin{itemize}
+    \item After generating a key, \textbf{VCard} asks the Keystore where it put it (\texttt{KeyInfo}).
+          A key that is not in secure hardware is deleted at once, and \texttt{InsecurePlatformException} is thrown.
+    \item The application key is created by \RefFunc{Initialize} on the first run, so an unsuitable phone is refused straight away, before any card exists.
+    \item The GUI explains why and closes.
+          The \gls{hce} service stays up but answers every \gls{apdu}, \textsc{Select} included, with \texttt{6985} (conditions of use not satisfied), so a reader never sees a card.
+\end{itemize}
+Emulators have no TEE, so the application cannot be tested on one.
 
 \textbf{Speed.}
 StrongBox is much slower than the TEE: every operation crosses to a separate chip.
 That matters for the image keys, which decrypt the image on every \textsc{Select} and encrypt it on every save, while the reader is waiting for a response.
-It does not matter for the \gls{rsa} key pair, which is made once and used rarely.
+It does not matter for the application key, which is made once and used rarely.
 Each kind of key therefore has its own switch in \texttt{VCard.java}:
 
 \begin{center}
@@ -171,7 +213,7 @@ Each kind of key therefore has its own switch in \texttt{VCard.java}:
 \begin{tabular}{|l|c|p{20em}|}
     \hline
     \rowcolor[rgb]{ .863,  .902,  .945} \textbf{Constant} & \textbf{Default} & \textbf{Effect} \\    \hline
-    \texttt{fStrongBoxRsaKeys}   & \keyw{true} & Try StrongBox for each card's \gls{rsa} key pair. \\    \hline
+    \texttt{fStrongBoxRsaKeys}   & \keyw{true} & Try StrongBox for the application key. \\    \hline
     \texttt{fStrongBoxImageKeys} & \keyw{true} & Try StrongBox for the image keys. Set it to \keyw{false} if transactions time out on phones with StrongBox: new image keys then go to the TEE. \\    \hline
 \end{tabular}
 \end{center}
@@ -225,7 +267,7 @@ They share only what is in \gls{nvm}: the image files and the \texttt{ActiveCard
     \begin{tabular}{|l|p{24em}|l|}
     \hline
     \rowcolor[rgb]{ .863,  .902,  .945} \multicolumn{1}{|c|}{\textbf{Method}}  & \multicolumn{1}{c|}{\textbf{Purpose}}                      & \multicolumn{1}{c|}{\textbf{Ref}} \\    \hline
-    \texttt{Initialize}         & Set the image root and open the Keystore.                  & \ref{sect:Initialize}         \\    \hline
+    \texttt{Initialize}         & Set the image root, open the Keystore, make the app key.   & \ref{sect:Initialize}         \\    \hline
     \texttt{FactoryImageLoad}   & Load a stored card.                                        & \ref{sect:FactoryImageLoad}   \\    \hline
     \texttt{ImageImportJson}    & Create and store a card from a JSON file.                  & \ref{sect:ImageImportJson}    \\    \hline
     \texttt{ImageExportJson}    & Write a card out as a JSON file.                           & \ref{sect:ImageExportJson}    \\    \hline
@@ -235,7 +277,7 @@ They share only what is in \gls{nvm}: the image files and the \texttt{ActiveCard
     \texttt{ActiveCardIdSet}    & Choose the card the service presents.                      & \ref{sect:ActiveCardIdSet}      \\    \hline
     \texttt{Delete}             & Delete the card, if its subclass allows it.                & \ref{sect:Delete}             \\    \hline
     \texttt{CardIdGet}          & The card's identifier.                                     & \ref{sect:CardIdGet}          \\    \hline
-    \texttt{CardPublicKeyGet}   & The card's certificate (PEM), holding its public key.      & \ref{sect:CardPublicKeyGet}   \\    \hline
+    \texttt{AppPublicKeyGet}    & The application key's certificate (PEM).                 & \ref{sect:AppPublicKeyGet}    \\    \hline
     \texttt{HostPublicKeyGet}   & The host's certificate, built into the app.                & \ref{sect:HostPublicKeyGet}   \\    \hline
     \texttt{NameGet}, \texttt{NameSet}   & The card's display name.                          & \ref{sect:NameGet}            \\    \hline
     \texttt{TitleGet}, \texttt{TitleSet} & The card's display title.                         & \ref{sect:TitleGet}           \\    \hline
@@ -251,8 +293,10 @@ Errors are reported by throwing \texttt{VirtualCardException}, whose message say
 
 One-off set up, called once by each user of the class before anything else: by the service in \texttt{onCreate} and by the GUI on start up.
 It records \texttt{szImageDirectory} as the image root, creating it if needed, and opens the Android Keystore.
+On the first run it also generates the application key and exports its certificate (section \ref{sect:VCardRsa}).
+That can take a few seconds, once; later runs only check the key and the file are there.
 
-Throws \texttt{VirtualCardException} if the Keystore cannot be opened.
+Throws \texttt{VirtualCardException} if the Keystore cannot be opened or the application key cannot be made.
 
 
 % ================================================================================================================= FactoryImageLoad
@@ -271,9 +315,6 @@ A \texttt{Cmd0} has nothing stored and cannot be saved or deleted.
 Reads the JSON card description in \texttt{szJsonFilename} (section \ref{sect:VCardImage}), builds the subclass named by its \gls{shell}, and lets the subclass parse the rest.
 If all goes well the card is saved as a new image.
 A stored card with the same \gls{uid} is replaced: its image files and its image keys are deleted first, so the new image starts at age 1 with fresh keys.
-The card's \gls{rsa} key pair is kept, and its certificate is exported again (section \ref{sect:VCardRsa}).
-A new \gls{uid} gets a new key pair and certificate.
-
 The returned card's \texttt{szFilename} holds the name of the JSON file it came from.
 Importing does not make the card active; call \RefFunc{ActiveCardIdSet} for that.
 
@@ -342,7 +383,8 @@ The decision is the subclass's, made by its \RefFunc{DeleteCheck} method.
 \end{tabular}
 \end{center}
 
-Deletion removes the image files, the certificate, the card's directory, its image keys and its \gls{rsa} key pair.
+Deletion removes the image files, the card's directory and its image keys.
+The application key is not affected.
 If the deleted card was the active card, the first remaining card becomes active; if none remain, the \texttt{ActiveCard} file is removed.
 After deletion the instance has no image and should be discarded.
 
@@ -354,13 +396,14 @@ Returns the card's identifier: its \gls{uid} as upper case hex.
 This is the name of its directory in the store and the value \RefFunc{ActiveCardIdSet} takes.
 
 
-% ================================================================================================================= CardPublicKeyGet
-\SubPrototype{public String}{CardPublicKeyGet}{}
+% ================================================================================================================= AppPublicKeyGet
+\SubPrototype{public static String}{AppPublicKeyGet}{}
 
-Returns the contents of the card's certificate file, \texttt{<UID>.cer}: the PEM text of the self-signed X.509 certificate that carries the card's \gls{rsa} public key (section \ref{sect:VCardRsa}).
+Returns the contents of \texttt{AppCert.Cer}: the PEM text of the self-signed X.509 certificate that carries the application key's public half (section \ref{sect:VCardRsa}).
 The text includes the \texttt{BEGIN CERTIFICATE} and \texttt{END CERTIFICATE} lines, so it can be saved or sent as it is.
+It is the same for every card, so no card needs to be loaded.
 
-Returns \keyw{null} if the card has no stored image (a \texttt{Cmd0}) or the certificate file cannot be read.
+Returns \keyw{null} if the certificate file cannot be read, for instance before \RefFunc{Initialize} has run.
 
 
 % ================================================================================================================= HostPublicKeyGet

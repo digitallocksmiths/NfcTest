@@ -12,6 +12,7 @@ public class CardEmulationService extends HostApduService {
 
 
     private VCard vcard;                                                                            // Card image loaded on create.
+    private boolean fPlatformRefused = false;                                                       // no TEE on this phone: no card is ever presented
 
 
     // =============================================================================================
@@ -36,6 +37,9 @@ public class CardEmulationService extends HostApduService {
         Log.d(TAG, "Service created");
         try {
             VCard.Initialize(GetImageDirectory());                                                  // set up the classes NVM (once only)
+        } catch (VCard.InsecurePlatformException e) {                                               // no TEE: stay up, but refuse every APDU
+            Log.d(TAG, "Service refused: " + e.getMessage());
+            fPlatformRefused = true;
         } catch (VCard.VirtualCardException e) {
             throw new RuntimeException(e);
         }
@@ -66,7 +70,10 @@ public class CardEmulationService extends HostApduService {
 
         Apdu apdu = new Apdu(commandApdu);                                                          // apdu checking has been left to the dispatcher
                                                                                                     // in case it caters for dodgy data itself.
-        if (apdu.apduCase != Apdu.ApduCase.Malformed &&
+        if (fPlatformRefused) {                                                                     // no TEE: refuse everything, SELECT included
+            baResponse = Apdu.BuildResponse(Apdu.SW.CONDITIONS_NOT_SATISFIED);
+        }
+        else if (apdu.apduCase != Apdu.ApduCase.Malformed &&
             apdu.Cla ==  0x00 &&                                                                    // Check if it's a SELECT AID command
             apdu.Ins ==  0xA4 &&
             apdu.P1  ==  0x04 &&

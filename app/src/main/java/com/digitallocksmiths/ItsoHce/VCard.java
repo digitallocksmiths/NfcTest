@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.security.Key;
 import java.security.KeyFactory;
+import java.security.PrivateKey;
 import java.security.PublicKey;
 import android.security.keystore.KeyInfo;
 import java.security.cert.CertificateFactory;
@@ -97,13 +98,14 @@ public abstract class VCard {
     static final String szImageCipher = "AES/GCM/NoPadding";            // image file encryption
     static final int    iGcmIvSize    = 12;                             // bytes of IV at the start of an image file
     static final int    iGcmTagSize   = 16;                             // bytes of GCM tag at its end
-    static final String szRsaSuffix     = "Rsa";                        // card identity key alias: <card id>.Rsa
-    static final String szCertExtension = ".cer";                       // its certificate: <card dir>/<card id>.cer
+    static final String szAppKeyAlias    = "VCard.AppRsa";              // the application key: one RSA key pair for all cards
+    static final String szAppCertFile    = "AppCert.Cer";               // its certificate, in the image root
+    static final String szAppCertSubject = "CN=VCard Application Key";
     static final int    iRsaKeySize     = 2048;
     static final int    iRsaCertYears   = 25;                           // validity of the self-signed certificate
 
     // Key storage: try StrongBox first? (see GenerateStrongest)
-    static final boolean fStrongBoxRsaKeys   = true;                    // card identity key: rarely used, so StrongBox's speed doesn't matter
+    static final boolean fStrongBoxRsaKeys   = true;                    // application key: rarely used, so StrongBox's speed doesn't matter
     static final boolean fStrongBoxImageKeys = true;                    // image keys: used on every SELECT and save. StrongBox is slow:
                                                                         //      set false if transactions time out (keys then go to the TEE)
 
@@ -155,7 +157,7 @@ public abstract class VCard {
             Log.d(TAG, "Key store load went tits up");
             throw new VirtualCardException("VCard: Key store load went tits up");
         }
-
+        AppKeyEnsure();                                                                             // the app key: made on the first run, kept for ever after
     }
 
     // ===============================================
@@ -188,6 +190,7 @@ public abstract class VCard {
                 });
                 key = (SecretKey) keyStore.getKey(szAlias, null);
                 Log.d(TAG, "KeyGet: created " + szAlias + " in " + KeySecurityLevel(key));
+                RequireSecureHardware(szAlias);                                                     // TEE at least
             }
             return key;
         }
@@ -242,14 +245,53 @@ public abstract class VCard {
         maker.Make(false);                                                                          // TEE if the phone has one, else software
     }
 
+    // ===============================================
+    // Minimum platform: a TEE.
+    //      A key the Keystore could only make in
+    //      software is deleted on the spot and the
+    //      platform refused: see the user guide,
+    //      "Key storage strength".
+    // ===============================================
+    private static void RequireSecureHardware(String szAlias) throws GeneralSecurityException, InsecurePlatformException {
+        Key key = keyStore.getKey(szAlias, null);
+        if (KeyIsHardwareBacked(key)) { return; }
+        KeyDelete(szAlias);
+        Log.d(TAG, "RequireSecureHardware: " + szAlias + " is software only: platform refused");
+        throw new InsecurePlatformException();
+    }
+
+    private static KeyInfo KeyInfoGet(Key key) throws GeneralSecurityException {                    // the Keystore's description of one of its keys
+        if (key instanceof SecretKey) {
+            return (KeyInfo) SecretKeyFactory.getInstance(key.getAlgorithm(), szKeyStore).getKeySpec((SecretKey) key, KeyInfo.class);
+        }
+        return KeyFactory.getInstance(key.getAlgorithm(), szKeyStore).getKeySpec(key, KeyInfo.class);
+    }
+
+    private static boolean KeyIsHardwareBacked(Key key) {                                           // TEE or StrongBox. Unknown counts as no.
+        try {
+            KeyInfo info = KeyInfoGet(key);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                int iLevel = info.getSecurityLevel();
+                return (iLevel == KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT) ||
+                       (iLevel == KeyProperties.SECURITY_LEVEL_STRONGBOX)           ||
+                       (iLevel == KeyProperties.SECURITY_LEVEL_UNKNOWN_SECURE);     // secure hardware of a kind Android can't name
+            }
+            return info.isInsideSecureHardware();
+        }
+        catch (GeneralSecurityException | ProviderException | NullPointerException e) {
+            return false;
+        }
+    }
+
+    public static class InsecurePlatformException extends VirtualCardException {                   // no TEE: this phone can't run the app
+        public InsecurePlatformException() {
+            super("This phone has no secure hardware (TEE) for keys, which this app requires.");
+        }
+    }
+
     private static String KeySecurityLevel(Key key) {                                               // where a Keystore key ended up, for the log
         try {
-            KeyInfo info;
-            if (key instanceof SecretKey) {
-                info = (KeyInfo) SecretKeyFactory.getInstance(key.getAlgorithm(), szKeyStore).getKeySpec((SecretKey) key, KeyInfo.class);
-            } else {
-                info = KeyFactory.getInstance(key.getAlgorithm(), szKeyStore).getKeySpec(key, KeyInfo.class);
-            }
+            KeyInfo info = KeyInfoGet(key);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 switch (info.getSecurityLevel()) {
                     case KeyProperties.SECURITY_LEVEL_STRONGBOX:           return "StrongBox";
@@ -267,23 +309,19 @@ public abstract class VCard {
 
 
     // ===============================================
-    // Card identity key:
-    //      every card has its own RSA 2048 key pair,
-    //      held in the AndroidKeyStore under the alias
-    //      <card id>.Rsa. It is made once, when the
-    //      card id first gets a directory, and lasts
-    //      until the card is deleted: saving or
-    //      re-importing the image leaves it alone.
+    // Application key:
+    //      one RSA 2048 key pair for the whole app,
+    //      shared by every card and subclass. Held in
+    //      the AndroidKeyStore under the alias
+    //      VCard.AppRsa. Made by Initialize the first
+    //      time the app runs and never changed or
+    //      deleted after that.
     //      The Keystore self-signs a certificate for
     //      the public key; it is exported to
-    //      <card dir>/<card id>.cer (PEM text).
+    //      <image root>/AppCert.Cer (PEM text).
     // ===============================================
-    private static String RsaAlias(String szCardId)    { return szCardId + "." + szRsaSuffix; }
-    private static String RsaCertFile(String szCardId) { return szCardId + szCertExtension; }
-
-    private static void RsaKeyEnsure(Nvm cardNvm) throws VirtualCardException {                     // create the key pair if absent, export its certificate if absent
-        String szCardId = KeyCardId(cardNvm);
-        String szAlias  = RsaAlias(szCardId);
+    private static void AppKeyEnsure() throws VirtualCardException {                                // create the key pair if absent, export its certificate if absent
+        String szAlias = szAppKeyAlias;
         try {
             if (!keyStore.containsAlias(szAlias)) {
                 Calendar start = Calendar.getInstance();
@@ -303,18 +341,19 @@ public abstract class VCard {
                             .setDigests(KeyProperties.DIGEST_SHA256)                                // signatures and OAEP
                             .setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1, KeyProperties.SIGNATURE_PADDING_RSA_PSS)
                             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_OAEP, KeyProperties.ENCRYPTION_PADDING_RSA_PKCS1)
-                            .setCertificateSubject(new X500Principal("CN=" + szCardId))             // a signing key gets a genuinely self-signed certificate
+                            .setCertificateSubject(new X500Principal(szAppCertSubject))             // a signing key gets a genuinely self-signed certificate
                             .setCertificateSerialNumber(BigInteger.valueOf(System.currentTimeMillis()))
                             .setCertificateNotBefore(start.getTime())
                             .setCertificateNotAfter(end.getTime())
                             .build());
                     keyGen.generateKeyPair();
                 });
-                Log.d(TAG, "RsaKeyEnsure: created " + szAlias + " in " + KeySecurityLevel(keyStore.getKey(szAlias, null)));
+                Log.d(TAG, "AppKeyEnsure: created " + szAlias + " in " + KeySecurityLevel(keyStore.getKey(szAlias, null)));
+                RequireSecureHardware(szAlias);                                                     // TEE at least, or no app key and no app
             }
 
-            File cert = new File(cardNvm.szImageDir, RsaCertFile(szCardId));
-            if (!cert.exists()) {                                                                   // a new card, or a re-import wiped its directory
+            File cert = new File(szImageRoot, szAppCertFile);
+            if (!cert.exists()) {                                                                   // first run, or the file was removed: export it again, same key
                 Certificate certificate = keyStore.getCertificate(szAlias);
                 String szBase64 = Base64.encodeToString(certificate.getEncoded(), Base64.NO_WRAP);
                 StringBuilder sbPem = new StringBuilder("-----BEGIN CERTIFICATE-----\n");             // PEM: Base64 DER in 64 character lines
@@ -325,12 +364,39 @@ public abstract class VCard {
                 try (FileOutputStream out = new FileOutputStream(cert)) {
                     out.write(sbPem.toString().getBytes(StandardCharsets.US_ASCII));
                 }
-                Log.d(TAG, "RsaKeyEnsure: exported " + cert.getName());
+                Log.d(TAG, "AppKeyEnsure: exported " + cert.getName());
             }
         }
         catch (GeneralSecurityException | ProviderException | IOException e) {
-            Log.d(TAG, "RsaKeyEnsure: " + szAlias + ": " + e.getMessage());
+            Log.d(TAG, "AppKeyEnsure: " + szAlias + ": " + e.getMessage());
             throw new VirtualCardException("VCard: RSA key creation failed: " + szAlias);
+        }
+    }
+
+    // ===============================================
+    // AppPublicKeyGet:
+    //      the application key's certificate file
+    //      (PEM text), which carries its public key.
+    //      null if it cannot be read.
+    // ===============================================
+    public static String AppPublicKeyGet() {
+        File cert = new File(szImageRoot, szAppCertFile);
+        try (Scanner scanner = new Scanner(cert, "US-ASCII")) {
+            return scanner.useDelimiter("\\A").hasNext() ? scanner.next() : null;
+        }
+        catch (IOException e) {
+            Log.d(TAG, "AppPublicKeyGet: " + e.getMessage());
+            return null;
+        }
+    }
+
+    protected static PrivateKey AppPrivateKey() {                                                   // for the subclasses: a Keystore handle, the key itself never leaves it
+        try {
+            return (PrivateKey) keyStore.getKey(szAppKeyAlias, null);
+        }
+        catch (GeneralSecurityException e) {
+            Log.d(TAG, "AppPrivateKey: " + e.getMessage());
+            return null;
         }
     }
 
@@ -366,25 +432,6 @@ public abstract class VCard {
     public String CardIdGet() {
         //byte[] baUid = UidGet();
         return HexString(baUID);
-    }
-
-    // ===============================================
-    // CardPublicKeyGet:
-    //      the card's certificate file (PEM text),
-    //      which carries its RSA public key.
-    //      null if the card has no stored image
-    //      (e.g. CMD0) or no certificate.
-    // ===============================================
-    public String CardPublicKeyGet() {
-        if (nvm == null) { return null; }
-        File cert = new File(nvm.szImageDir, RsaCertFile(KeyCardId(nvm)));
-        try (Scanner scanner = new Scanner(cert, "US-ASCII")) {
-            return scanner.useDelimiter("\\A").hasNext() ? scanner.next() : null;
-        }
-        catch (IOException e) {
-            Log.d(TAG, "CardPublicKeyGet: " + e.getMessage());
-            return null;
-        }
     }
 
     // ===============================================
@@ -509,10 +556,7 @@ public abstract class VCard {
     //
     // ===============================================
     public void ImageSave() throws VirtualCardException,  VirtualCardException, Exception {
-        if (nvm == null) {                                                                          // first save: the card's directory is named by its UID
-            nvm = new Nvm(szImageRoot + CardIdGet());
-            RsaKeyEnsure(nvm);                                                                      //      and a new card id gets its identity key
-        }
+        if (nvm == null) { nvm = new Nvm(szImageRoot + CardIdGet()); }                              // first save: the card's directory is named by its UID
         int iImageSize = 4 +                                                                        // iAge
                          SerializeOverhead + baShell.length +                                       // baShell
                          SerializeOverhead + baName.length +                                        // baName
@@ -564,7 +608,6 @@ public abstract class VCard {
             vc.nvm = new Nvm(szImageRoot + vc.CardIdGet());                                         // parsing went well so this UID's directory
             vc.nvm.WipeDirectory();                                                                 //      loses any older image of the same card
             KeysDelete(vc.CardIdGet());                                                             //      and its keys: the new image gets fresh ones
-            RsaKeyEnsure(vc.nvm);                                                                   // same card id keeps its RSA key; a new one gets one. (Re)export the certificate.
             vc.ImageSave();                                                                         // Now save the new one.
 
             vc.szFilename = file.getName();
@@ -713,8 +756,6 @@ public abstract class VCard {
         if (!new File(nvm.szImageDir).delete()) { Log.d(TAG, "ImageDelete: directory not removed"); }
         nvm = null;
         KeysDelete(szCardId);                                                                       // the image's keys go with it
-        KeyDelete(RsaAlias(szCardId));                                                              //      and so does the card's identity key
-
         if (szCardId.equals(ActiveCardIdGet())) {                                                   // the default card has gone: promote another, if any
             ArrayList<CardInfo> cards = CardList();
             if (cards.isEmpty()) {

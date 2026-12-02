@@ -88,6 +88,15 @@ public class MainActivity extends AppCompatActivity {
         try {
             VCard.Initialize(GetImageDirectory());                                                      // set up the classes NVM
             vcard = VCard.FactoryImageLoad(VCard.ActiveCardIdGet());                                    // Load the active CM image
+        } catch (VCard.InsecurePlatformException e) {                                               // no TEE: explain, then close
+            Log.d(TAG, "onCreate: " + e.getMessage());
+            new AlertDialog.Builder(this)
+                    .setTitle(R.string.platform_refused_title)
+                    .setMessage(e.getMessage())
+                    .setCancelable(false)
+                    .setPositiveButton(android.R.string.ok, (dialog, which) -> finish())
+                    .show();
+            return;
         } catch (VCard.VirtualCardException e) {
             Log.d(TAG, "onCreate: Trouble loading image: " + e.getMessage());
             throw new RuntimeException(e);
