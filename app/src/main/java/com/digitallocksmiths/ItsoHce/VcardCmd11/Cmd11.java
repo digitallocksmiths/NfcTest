@@ -26,6 +26,7 @@ import android.util.Log;
 
 import com.digitallocksmiths.ItsoHce.Apdu;
 import com.digitallocksmiths.ItsoHce.Itso.Directory;
+import com.digitallocksmiths.ItsoHce.Itso.Ipe;
 import com.digitallocksmiths.ItsoHce.VCard;
 
 import org.json.JSONArray;
@@ -54,8 +55,10 @@ public class Cmd11 extends VCard {
     private static final int    iCHALLENGE_SIZE =   8;                                              // The size of the Mutual Authenticate random challenge
     private static final int    iSECTOR_SIZE    = 256;                                              // The size of a storage block used for IPEs, VRGs, LOGs and Directory
     private static final int    iPASSWORD_SIZE  =   8;                                              // Size of Password Data
+    private static final int    iLOG_RECORD_SIZE  = 0x30;                                           // TT log: one record,
+    private static final int    iLOG_RECORD_COUNT = 5;                                              //      records 0..4 in the sector, newest at 0
     // ToDo: ITSO ref is 228. Who's right?
-    public  static final int    iIPE_MAXSIZE    = (255 - iPASSWORD_SIZE - 16);                      // pwd[8] :: Ipe[x] :: Seal[16]  =< 255 bytes.
+    public  static final int    iIPE_MAXSIZE    = (255 - iPASSWORD_SIZE - Ipe.iSEAL_SIZE);           // pwd[8] :: Ipe[x] :: Seal[16] =< 255 bytes.
     public  static final int    iCSS_SIZE       =  8;                                               // Commit Confirmation Signature Size.
 
     private static class Sector   { byte[] baBody   = new byte[iSECTOR_SIZE]; }                     // Sector is a storage unit. Java is messy with arrays of arrays (hence this)
@@ -819,15 +822,15 @@ public class Cmd11 extends VCard {
         }
 
         int iIpeSize         = (aIpe[iIpeNo-1].baBody[0] & 0xfC);                                   // Size of IPE body + InstanceID + seal.
-        byte[] baDeliverable = new byte[5 + iIpeSize + 16];                                         // Get the IPE
+        byte[] baDeliverable = new byte[Directory.iENTRY_SIZE + iIpeSize + Ipe.iSEAL_SIZE];    // Get the IPE
 
-        System.arraycopy(directory.getEntry(iIpeNo), 0, baDeliverable, 0, 5);                       // Dir entry +
+        System.arraycopy(directory.getEntry(iIpeNo), 0, baDeliverable, 0, Directory.iENTRY_SIZE);    // Dir entry +
         if (sfAuthenticated == sbool.True) {                                                        // Auth : Body + seal
-            System.arraycopy(aIpe[iIpeNo - 1].baBody, 0, baDeliverable, 5, iIpeSize+16);
+            System.arraycopy(aIpe[iIpeNo - 1].baBody, 0, baDeliverable, Directory.iENTRY_SIZE, iIpeSize + Ipe.iSEAL_SIZE);
         }
         else if  (sfAuthenticated == sbool.False) {
-            System.arraycopy(aIpe[iIpeNo - 1].baBody, 0, baDeliverable, 5, iIpeSize);               //      : Body +
-            Arrays.fill(baDeliverable, 5 + iIpeSize, 5 + iIpeSize + 16, (byte) 0xff);               //      :        redacted
+            System.arraycopy(aIpe[iIpeNo - 1].baBody, 0, baDeliverable, Directory.iENTRY_SIZE, iIpeSize);    //      : Body +
+            Arrays.fill(baDeliverable, Directory.iENTRY_SIZE + iIpeSize, Directory.iENTRY_SIZE + iIpeSize + Ipe.iSEAL_SIZE, (byte) 0xff);    //      :        redacted
         }
         else {
             Log.e(TAG, "DoReadIpe: Boolean is not TRUE or FALSE.");
@@ -871,15 +874,15 @@ public class Cmd11 extends VCard {
         }
 
         int iVrgSize         = (aVrg[iIpeNo-1].baBody[0] & 0xfC);                                   // Size of VRG body + InstanceID + seal.
-        byte[] baDeliverable = new byte[5 + iVrgSize + 16];                                         // Get the VRG
+        byte[] baDeliverable = new byte[Directory.iENTRY_SIZE + iVrgSize + Ipe.iSEAL_SIZE];    // Get the VRG
 
-        System.arraycopy(directory.getEntry(iIpeNo), 0, baDeliverable, 0, 5);                       // Dir entry +
+        System.arraycopy(directory.getEntry(iIpeNo), 0, baDeliverable, 0, Directory.iENTRY_SIZE);    // Dir entry +
         if (sfAuthenticated == sbool.True) {
-            System.arraycopy(aVrg[iIpeNo - 1].baBody, 0, baDeliverable, 5, iVrgSize+16);            // Auth : Body + seal
+            System.arraycopy(aVrg[iIpeNo - 1].baBody, 0, baDeliverable, Directory.iENTRY_SIZE, iVrgSize + Ipe.iSEAL_SIZE);    // Auth : Body + seal
         }
         else if (sfAuthenticated == sbool.False) {
-            System.arraycopy(aVrg[iIpeNo - 1].baBody, 0, baDeliverable, 5, iVrgSize);               //      : Body +
-            Arrays.fill(baDeliverable, 5 + iVrgSize, 5 + iVrgSize + 16, (byte) 0xff);               //      :        redacted
+            System.arraycopy(aVrg[iIpeNo - 1].baBody, 0, baDeliverable, Directory.iENTRY_SIZE, iVrgSize);    //      : Body +
+            Arrays.fill(baDeliverable, Directory.iENTRY_SIZE + iVrgSize, Directory.iENTRY_SIZE + iVrgSize + Ipe.iSEAL_SIZE, (byte) 0xff);    //      :        redacted
         }
         else {
             Log.e(TAG, "DoReadVrg: Boolean is not TRUE or FALSE.");
@@ -909,12 +912,12 @@ public class Cmd11 extends VCard {
             ApduException.Throw(Apdu.SW.WRONG_LENGTH);			                                    //
         }																                            //
 
-        if ((apdu.P1 < 1) || (apdu.P1 > 5)	||                                                      // record count, 1..5 == OK
+        if ((apdu.P1 < 1) || (apdu.P1 > iLOG_RECORD_COUNT) ||                                       // record count, 1..5 == OK
             (apdu.P2 != 0)) {							                                            //     P2 must be zero
                 ApduException.Throw(Apdu.SW.INCORRECT_P1P2);                                        //  Go home if we don't like it.
         }
 
-        short  sLen          = (short)(apdu.P1 * 0x30);                                             // how many * record size
+        short  sLen          = (short)(apdu.P1 * iLOG_RECORD_SIZE);                                 // how many * record size
         byte[] baDeliverable = new byte[sLen];                                                      // Space needed
 
         System.arraycopy(TTLog.baBody, 0, baDeliverable, 0, sLen);                                  // Records copied
@@ -1000,7 +1003,7 @@ public class Cmd11 extends VCard {
     private void UpdateCheckLength(Apdu apdu, int iLen) throws Apdu.ExitException {                 // check parameters and collect data
         if ((apdu.apduCase != Apdu.ApduCase.Three) ||                                               // we want case 3 write with no read
             (apdu.Lc <= iPASSWORD_SIZE) ||                                                          // should be big enough to hold length at least
-            (iLen != (iPASSWORD_SIZE +(apdu.baRxData[iPASSWORD_SIZE] & 0xFC) + 16)) ||              // length should be pwd::ipe::seal
+            (iLen != (iPASSWORD_SIZE +(apdu.baRxData[iPASSWORD_SIZE] & 0xFC) + Ipe.iSEAL_SIZE)) ||   // length should be pwd::ipe::seal
             ((apdu.baRxData[iPASSWORD_SIZE] & 0xFC) < 4) ||                                         // at least 4: the size includes the size byte itself
             ((apdu.baRxData[iPASSWORD_SIZE] & 0xFC) > iIPE_MAXSIZE) ) {                             // and <= limit to fit in an APDU
             ApduException.Throw(Apdu.SW.WRONG_LENGTH);											    //
@@ -1072,12 +1075,13 @@ public class Cmd11 extends VCard {
 
         int iIpeNo   = shell.getE() -1;                                                             // IPE # E is reserved for the log
         int iDataLen = apdu.Lc;                                                                     // Payload size
-        if ((iDataLen < iPASSWORD_SIZE + 1) || (iPASSWORD_SIZE + 0x30 < iDataLen)) {                // length should be pwd::logRecord[1..30]
+        if ((iDataLen < iPASSWORD_SIZE + 1) || (iPASSWORD_SIZE + iLOG_RECORD_SIZE < iDataLen)) {    // length should be pwd::logRecord[1..30]
             ApduException.Throw(Apdu.SW.WRONG_LENGTH);                                              //      Oops. it's not
         }                                                                                           //
         UpdateCheckPassword(apdu, iIpeNo);                                                          // Password Happy ?
-        System.arraycopy(TTLog.baBody, 0, TTLog.baBody, 0x30, TTLog.baBody.length - 0x30);          // Shuffle old records 0..4 to new 1..5
-        Arrays.fill(TTLog.baBody, 0, 0x30, (byte) 0);                                               // Clear record #0 so a short record is padded with zeros
+        System.arraycopy(TTLog.baBody, 0, TTLog.baBody, iLOG_RECORD_SIZE,                           // Shuffle the old records down one place,
+                         TTLog.baBody.length - iLOG_RECORD_SIZE);                                   //      the oldest falls off the end
+        Arrays.fill(TTLog.baBody, 0, iLOG_RECORD_SIZE, (byte) 0);                                   // Clear record #0 so a short record is padded with zeros
         UpdateStoreAndExit(apdu, TTLog.baBody, iDataLen);                                           // Squeeze in the new record at #0 &  hash exit Happy exception.
     }
 
@@ -1226,23 +1230,39 @@ public class Cmd11 extends VCard {
 
     // ========================================
     // ITSO data (abstract implementations)
-    //      stubs: this card type does not
-    //      expose its ITSO data yet.
+    //      the shell and directory are
+    //      returned as copies, so callers
+    //      cannot change the live card.
+    //      The log and IPEs too. VRGs: a stub, for now.
     // ========================================
 
     @Override
     protected byte[] ShellGet() {
-        return new byte[0];
+        return (baShell == null) ? new byte[0] : baShell.clone();
     }
 
     @Override
     protected byte[] DirectoryGet() {
-        return new byte[0];
+        return (directory == null) ? new byte[0] : directory.Get().clone();
     }
 
     @Override
-    protected List<byte[]> IpeGet() {
-        return new ArrayList<>();
+    protected List<byte[]> IpeGet() {                                                               // one element per IPE slot, 1..E-1 in order:
+        List<byte[]> ipes = new ArrayList<>();                                                      //      Entry :: Body (the whole stored sector),   
+        if (aIpe == null || directory == null) return ipes;                                         //      or an empty byte[] if the directory says vacant
+        for (int i = 1; i < shell.getE(); i++) {                                                    // the slots JsonExport walks
+            byte[] baBody = getIpe(i);
+            if (directory.E_Empty(i) || baBody == null) {
+                ipes.add(new byte[0]);
+                continue;
+            }
+            byte[] baEntry = directory.getEntry(i);                                                 // already a copy
+            byte[] baIpe   = new byte[baEntry.length + baBody.length];                              // a new array: callers cannot change the card
+            System.arraycopy(baEntry, 0, baIpe, 0,             baEntry.length);
+            System.arraycopy(baBody,  0, baIpe, baEntry.length, baBody.length);
+            ipes.add(baIpe);
+        }
+        return ipes;
     }
 
     @Override
@@ -1251,7 +1271,20 @@ public class Cmd11 extends VCard {
     }
 
     @Override
-    protected List<byte[]> LogGet() {
-        return new ArrayList<>();
+    protected List<byte[]> LogGet() {                                                               // the TT log's records, newest first
+        List<byte[]> records = new ArrayList<>();
+        if (TTLog == null || TTLog.baBody == null) return records;
+        for (int i = 0; i < iLOG_RECORD_COUNT; i++) {
+            int iStart = i * iLOG_RECORD_SIZE;
+            if (iStart + iLOG_RECORD_SIZE > TTLog.baBody.length) break;
+            byte[] baRecord = Arrays.copyOfRange(TTLog.baBody, iStart, iStart + iLOG_RECORD_SIZE); // a copy: callers cannot change the card
+            if (!IsAllZero(baRecord)) records.add(baRecord);                                        // an unused slot is all zeros
+        }
+        return records;
+    }
+
+    private static boolean IsAllZero(byte[] ba) {
+        for (byte b : ba) { if (b != 0) return false; }
+        return true;
     }
 }

@@ -54,7 +54,7 @@ This chapter lists every method of the \textbf{VCard} class (chapter \ref{chap:V
     \texttt{TitleGet}, \texttt{TitleSet} & The card's display title.                         & \ref{sect:TitleGet}           \\    \hline
     \texttt{ItsoShellGet}       & The card's ITSO shell, decoded; \texttt{null} if none.      & \ref{sect:ItsoShellGet}       \\    \hline
     \texttt{ItsoDirectoryGet}   & The card's ITSO directory, decoded; \texttt{null} if none.  & \ref{sect:ItsoDirectoryGet}   \\    \hline
-    \texttt{ItsoIpeGet}         & The card's ITSO IPEs; an empty list if none.                & \ref{sect:ItsoIpeGet}         \\    \hline
+    \texttt{ItsoIpeGet}         & The card's ITSO IPEs, by slot; \texttt{null} if vacant.     & \ref{sect:ItsoIpeGet}         \\    \hline
     \texttt{ItsoVrgGet}         & The card's ITSO value record groups; an empty list if none. & \ref{sect:ItsoVrgGet}         \\    \hline
     \texttt{ItsoLogGet}   & The card's ITSO log records; an empty list if none.         & \ref{sect:ItsoLogGet}         \\    \hline
     \end{tabular}%
@@ -307,8 +307,10 @@ A directory is read through its shell, so this is \texttt{null} if the card has 
 % ================================================================================================================= ItsoIpeGet
 \SubPrototype{public List<Ipe>}{ItsoIpeGet}{}
 
-The card's ITSO IPEs: an \texttt{Ipe} object for each IPE that \RefFunc{IpeGet} returns, skipping empty ones.
-An empty list, never \texttt{null}, if the card has none.
+The card's ITSO IPEs, one element for each IPE slot that \RefFunc{IpeGet} returns, in order: an \texttt{Ipe} object, or \texttt{null} for a vacant slot.
+Each \RefFunc{IpeGet} element is the IPE's 5-byte directory entry followed by its body; the two are split and passed separately to the \texttt{Ipe} constructor, which keeps them as \texttt{getEntry()} and \texttt{getBody()}.
+Keeping vacant slots means an element's position gives its slot number.
+An empty list, never \texttt{null}, if the card has no IPE slots.
 
 % ================================================================================================================= ItsoVrgGet
 \SubPrototype{public List<ValueRecordGroup>}{ItsoVrgGet}{}
@@ -535,7 +537,10 @@ Whether the card's image may be deleted: \texttt{OK}, \texttt{ASK} or \texttt{FO
 
 The card's ITSO data: the shell and the directory as one \texttt{byte[]} each, the IPEs and log records as a list with one \texttt{byte[]} per entry, and the value record groups as a list of groups, each a list with one \texttt{byte[]} per value record.
 A card type with no such data returns an empty array or an empty list, never \texttt{null}.
-All four subclasses are stubs for now and return empty results.
+For now only \textbf{Cmd11} returns real data: its shell, directory, IPEs and log, as copies so the live card cannot be changed through them.
+Its IPE list has one element per IPE slot, 1 to $E-1$ in order: the slot's 5-byte directory entry followed by its whole stored sector, or an empty \texttt{byte[]} for a slot the directory marks vacant.
+Its log is the five 48-byte records of the TT log, newest first, leaving out unused (all-zero) slots.
+Everything else returns empty results.
 
 % ================================================================================================================= ImageGetSize
 \SubPrototype{protected abstract int}{ImageGetSize}{}

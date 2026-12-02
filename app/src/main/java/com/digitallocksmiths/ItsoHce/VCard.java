@@ -1135,12 +1135,17 @@ public abstract class VCard {
         return (shell == null) ? null : new Directory(shell, baDirectory);
     }
 
-    public List<Ipe> ItsoIpeGet() {                                                                 // one Ipe per IPE; empty list if none
-        List<Ipe> ipes = new ArrayList<>();
-        List<byte[]> records = IpeGet();
+    public List<Ipe> ItsoIpeGet() {                                                                 // one element per IPE slot, in order:
+        List<Ipe> ipes = new ArrayList<>();                                                         //      an Ipe, or null for a vacant slot;
+        List<byte[]> records = IpeGet();                                                            //      empty list if the card has none
         if (records == null) return ipes;
-        for (byte[] baIpe : records) {
-            if (baIpe != null && baIpe.length > 0) ipes.add(new Ipe(baIpe));
+        for (byte[] baIpe : records) {                                                              // each is Entry[5] :: Body
+            if (baIpe == null || baIpe.length < Directory.iENTRY_SIZE) {
+                ipes.add(null);                                                                     // vacant: keep the slot's place
+                continue;
+            }
+            ipes.add(new Ipe(Arrays.copyOfRange(baIpe, 0, Directory.iENTRY_SIZE),
+                             Arrays.copyOfRange(baIpe, Directory.iENTRY_SIZE, baIpe.length)));
         }
         return ipes;
     }
