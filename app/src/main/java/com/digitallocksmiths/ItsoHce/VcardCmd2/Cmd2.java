@@ -140,6 +140,8 @@ public class Cmd2 extends VCard {
         return new ArrayList<>();
     }
 
+    // When implemented: one element per IPE slot, each a list of that IPE's stored VRGs.
+    // If an IPE can have more than one VRG, list them NEWEST FIRST: see VCard.VrgGet.
     @Override
     protected List<List<byte[]>> VrgGet() {
         return new ArrayList<>();

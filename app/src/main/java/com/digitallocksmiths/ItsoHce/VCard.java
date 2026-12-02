@@ -51,6 +51,7 @@ import org.json.JSONObject;
 import com.digitallocksmiths.ItsoHce.Itso.Directory;
 import com.digitallocksmiths.ItsoHce.Itso.Ipe;
 import com.digitallocksmiths.ItsoHce.Itso.Shell;
+import com.digitallocksmiths.ItsoHce.Itso.TTLog;
 import com.digitallocksmiths.ItsoHce.Itso.ValueRecord;
 import com.digitallocksmiths.ItsoHce.Itso.ValueRecordGroup;
 import com.digitallocksmiths.ItsoHce.VcardCmd0.Cmd0;
@@ -1115,7 +1116,10 @@ public abstract class VCard {
     protected abstract byte[]       ShellGet();                                                     // the ITSO shell; empty if the card has none
     protected abstract byte[]       DirectoryGet();                                                 // the ITSO directory; empty if none
     protected abstract List<byte[]> IpeGet();                                                       // the IPEs, one byte[] each; empty list if none
-    protected abstract List<List<byte[]>> VrgGet();                                                 // the value record groups, each a list of its value records; empty list if none
+    // VrgGet: one element per IPE slot, each a list of that IPE's stored VRGs (an empty list if none).
+    //      IMPORTANT: where an IPE has more than one VRG, the subclass MUST list them NEWEST FIRST.
+    //      ItsoVrgGet takes the group's header from the first, and adds the records in list order.
+    protected abstract List<List<byte[]>> VrgGet();
     protected abstract List<byte[]> LogGet();                                                       // the log records; empty list if none
 
     // ===============================================
@@ -1150,28 +1154,63 @@ public abstract class VCard {
         return ipes;
     }
 
-    public List<ValueRecordGroup> ItsoVrgGet() {                                                    // one ValueRecordGroup per group; empty list if none
-        List<ValueRecordGroup> vrgs = new ArrayList<>();
-        List<List<byte[]>> groups = VrgGet();
-        if (groups == null) return vrgs;
-        for (List<byte[]> group : groups) {
-            if (group == null || group.isEmpty()) continue;
-            ValueRecordGroup vrg = new ValueRecordGroup();
-            for (byte[] baVr : group) {
-                if (baVr != null && baVr.length > 0) vrg.AddVr(new ValueRecord(baVr));
-            }
-            vrgs.add(vrg);
+    public List<ValueRecordGroup> ItsoVrgGet() {                                                    // one element per IPE slot, in order:
+        List<ValueRecordGroup> vrgs = new ArrayList<>();                                            //      a ValueRecordGroup, or null if the slot has
+        List<List<byte[]>> slots = VrgGet();                                                        //      none (or its first VRG cannot be parsed);
+        if (slots == null) return vrgs;                                                             //      empty list if none
+        for (List<byte[]> stored : slots) {
+            vrgs.add(VrgMerge(stored));                                                             // keep the slot's place
         }
         return vrgs;
     }
 
-    // The ITSO Log is written in full: android.util.Log is this class's logger.
-    public List<com.digitallocksmiths.ItsoHce.Itso.Log> ItsoLogGet() {                              // one Log per record; empty list if none
-        List<com.digitallocksmiths.ItsoHce.Itso.Log> logs = new ArrayList<>();
+    // One IPE's stored VRGs into one ValueRecordGroup. VrgGet lists them NEWEST FIRST, so the
+    // newest gives the group its header; the value records and VGXs of all of them are added in
+    // that order, newest first. A bad extra VRG is skipped.
+    private static ValueRecordGroup VrgMerge(List<byte[]> stored) {
+        if (stored == null || stored.isEmpty()) return null;                                        // no VRG for this IPE
+        ValueRecordGroup vrg = null;
+        for (byte[] baVrg : stored) {
+            if (!VrgValid(baVrg)) {
+                if (vrg == null) return null;                                                       // the first is bad: no group
+                continue;                                                                           // an extra is bad: skip it
+            }
+            int    iRecords = VrgRecordsEnd(baVrg);
+            byte[] baVgx    = ValueRecordGroup.HasVgx(baVrg)                                        // the rest, up to the length
+                            ? Arrays.copyOfRange(baVrg, iRecords, ValueRecordGroup.Length(baVrg)) : null;
+            if (vrg == null) {
+                vrg = new ValueRecordGroup(Arrays.copyOfRange(baVrg, 0, ValueRecordGroup.iHEADER_SIZE), baVgx);
+            } else {
+                vrg.AddVgx(baVgx);                                                                  // an extra VRG: its header is dropped
+            }
+            for (int iOffset = ValueRecordGroup.iHEADER_SIZE; iOffset < iRecords; iOffset += ValueRecord.iSIZE) {
+                vrg.AddVr(new ValueRecord(Arrays.copyOfRange(baVrg, iOffset, iOffset + ValueRecord.iSIZE)));
+            }
+        }
+        return vrg;
+    }
+
+    // [header 2] [value records, 15 each, one per header bit] [VGX, if flagged, to the header's length] [seal]
+    private static int VrgRecordsEnd(byte[] baVrg) {
+        return ValueRecordGroup.iHEADER_SIZE + ValueRecordGroup.VrCount(baVrg) * ValueRecord.iSIZE;
+    }
+
+    private static boolean VrgValid(byte[] baVrg) {                                                 // does the header fit the VRG?
+        if (baVrg == null || baVrg.length < ValueRecordGroup.iHEADER_SIZE) return false;
+        int iLength = ValueRecordGroup.Length(baVrg);                                               // header + records + VGX, not the seal
+        if (ValueRecordGroup.VrCount(baVrg) == 0 || VrgRecordsEnd(baVrg) > iLength || iLength > baVrg.length) {
+            Log.w(TAG, "VrgValid: bad VRG header " + bytesToHex(Arrays.copyOfRange(baVrg, 0, ValueRecordGroup.iHEADER_SIZE)));
+            return false;
+        }
+        return true;
+    }
+
+    public List<TTLog> ItsoLogGet() {                                                               // one TTLog per record; empty list if none
+        List<TTLog> logs = new ArrayList<>();
         List<byte[]> records = LogGet();
         if (records == null) return logs;
         for (byte[] baLog : records) {
-            if (baLog != null && baLog.length > 0) logs.add(new com.digitallocksmiths.ItsoHce.Itso.Log(baLog));
+            if (baLog != null && baLog.length > 0) logs.add(new TTLog(baLog));
         }
         return logs;
     }

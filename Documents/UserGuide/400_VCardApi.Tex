@@ -55,7 +55,7 @@ This chapter lists every method of the \textbf{VCard} class (chapter \ref{chap:V
     \texttt{ItsoShellGet}       & The card's ITSO shell, decoded; \texttt{null} if none.      & \ref{sect:ItsoShellGet}       \\    \hline
     \texttt{ItsoDirectoryGet}   & The card's ITSO directory, decoded; \texttt{null} if none.  & \ref{sect:ItsoDirectoryGet}   \\    \hline
     \texttt{ItsoIpeGet}         & The card's ITSO IPEs, by slot; \texttt{null} if vacant.     & \ref{sect:ItsoIpeGet}         \\    \hline
-    \texttt{ItsoVrgGet}         & The card's ITSO value record groups; an empty list if none. & \ref{sect:ItsoVrgGet}         \\    \hline
+    \texttt{ItsoVrgGet}         & The card's ITSO VRGs, by slot, parsed; \texttt{null} if none. & \ref{sect:ItsoVrgGet}       \\    \hline
     \texttt{ItsoLogGet}   & The card's ITSO log records; an empty list if none.         & \ref{sect:ItsoLogGet}         \\    \hline
     \end{tabular}%
   \label{tab:VCardApi}%
@@ -315,16 +315,38 @@ An empty list, never \texttt{null}, if the card has no IPE slots.
 % ================================================================================================================= ItsoVrgGet
 \SubPrototype{public List<ValueRecordGroup>}{ItsoVrgGet}{}
 
-The card's ITSO value record groups: a \texttt{ValueRecordGroup} for each group that \RefFunc{VrgGet} returns, holding a \texttt{ValueRecord} for each of its value records.
-Empty groups and empty records are skipped.
-An empty list, never \texttt{null}, if the card has none.
+The card's ITSO value record groups, one element for each IPE slot that \RefFunc{VrgGet} returns, in order: a \texttt{ValueRecordGroup}, or \texttt{null} if the slot has no VRG or its first VRG's header does not make sense.
+An empty list, never \texttt{null}, if the card has no IPE slots.
+
+\textbf{VCard} parses each stored VRG, as Corrigendum~1 to version~2.1.4 has it (appendix \ref{chap:AppendixSpecIssues}):
+\begin{center}
+\small
+\begin{tabular}{|l|l|}
+    \hline
+    2-byte header            & big-endian; \texttt{0xFC00} length, \texttt{0x03E0} records present, \\
+                             & \texttt{0x0010} VGX present, \texttt{0x000F} version                  \\    \hline
+    value records            & 15 bytes each, one for each bit set in \texttt{0x03E0}                 \\    \hline
+    VGX                      & if flagged: the rest, up to the length                                 \\    \hline
+    seal                     & 16 bytes; not part of the length, and not returned                     \\    \hline
+\end{tabular}
+\end{center}
+The length counts the header, the records and the VGX; it is the first byte \texttt{\& 0xFC}, as for an IPE.
+A header with no records, or with records or a length that do not fit the VRG, is logged as a warning and the VRG is not used.
+
+Some card types hold more than one stored VRG for an IPE.
+They still make only one \texttt{ValueRecordGroup}.
+\RefFunc{VrgGet} must list such VRGs \textbf{newest first}, so the first is the newest.
+The first VRG's header and VGX go to its constructor, which also decodes the header's fields, and its value records are added in order with \texttt{AddVr}.
+Each further VRG adds its value records with \texttt{AddVr} and its VGX, if any, with \texttt{AddVgx}; its header is dropped.
+If the first VRG is bad the IPE has no group (\texttt{null}); a bad further VRG is skipped.
+So the group's header is the newest VRG's, and its value records and VGXs are in newest-first order.
 
 % ================================================================================================================= ItsoLogGet
-\SubPrototype{public List<Log>}{ItsoLogGet}{}
+\SubPrototype{public List<TTLog>}{ItsoLogGet}{}
 
-The card's ITSO log records: a \texttt{Log} object for each record that \RefFunc{LogGet} returns, skipping empty ones.
+The card's ITSO TT log records: a \texttt{TTLog} object for each record that \RefFunc{LogGet} returns, skipping empty ones.
 An empty list, never \texttt{null}, if the card has none.
-\texttt{Log} here is the ITSO class, \texttt{Itso.Log}, not Android's logger.
+The class is \texttt{TTLog}, not \texttt{Log}, to keep it apart from Android's logger, \texttt{android.util.Log}.
 
 
 % =================================================================================================================
@@ -532,13 +554,22 @@ Whether the card's image may be deleted: \texttt{OK}, \texttt{ASK} or \texttt{FO
 \SubPrototype{protected abstract byte[]}{ShellGet}{}
 \AlsoPrototype{protected abstract byte[]}{DirectoryGet}{}          \label{sect:DirectoryGet}
 \AlsoPrototype{protected abstract List<byte[]>}{IpeGet}{}          \label{sect:IpeGet}
-\AlsoPrototype{protected abstract List<List<byte[]>>}{VrgGet}{}          \label{sect:VrgGet}
+\AlsoPrototype{protected abstract List<List<byte[]>>}{VrgGet}{}         \label{sect:VrgGet}
 \AlsoPrototype{protected abstract List<byte[]>}{LogGet}{}          \label{sect:LogGet}
 
-The card's ITSO data: the shell and the directory as one \texttt{byte[]} each, the IPEs and log records as a list with one \texttt{byte[]} per entry, and the value record groups as a list of groups, each a list with one \texttt{byte[]} per value record.
+The card's ITSO data: the shell and the directory as one \texttt{byte[]} each, the IPEs and log records as a list with one \texttt{byte[]} per entry, and the VRGs as a list with one element per IPE slot, each a list of that IPE's stored VRGs (some card types hold more than one).
+
+\begin{center}
+\fbox{\begin{minipage}{0.9\linewidth}
+\textbf{Important.}
+A subclass whose IPEs can have more than one VRG \textbf{must} return them from \RefFunc{VrgGet} sorted \textbf{newest first}.
+\RefFunc{ItsoVrgGet} relies on it: the first VRG in each list gives the group its header, and the value records are added in list order.
+\end{minipage}}
+\end{center}
 A card type with no such data returns an empty array or an empty list, never \texttt{null}.
-For now only \textbf{Cmd11} returns real data: its shell, directory, IPEs and log, as copies so the live card cannot be changed through them.
+For now only \textbf{Cmd11} returns real data: its shell, directory, IPEs, VRGs and log, as copies so the live card cannot be changed through them.
 Its IPE list has one element per IPE slot, 1 to $E-1$ in order: the slot's 5-byte directory entry followed by its whole stored sector, or an empty \texttt{byte[]} for a slot the directory marks vacant.
+Its VRG list has the same slots; \textbf{Cmd11} holds at most one VRG per IPE, so each is a list of the slot's whole stored VRG sector, unparsed, or an empty list if the slot is vacant or its directory entry has no VRG; \RefFunc{ItsoVrgGet} does the parsing.
 Its log is the five 48-byte records of the TT log, newest first, leaving out unused (all-zero) slots.
 Everything else returns empty results.
 

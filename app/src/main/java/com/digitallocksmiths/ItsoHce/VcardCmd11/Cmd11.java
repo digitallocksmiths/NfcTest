@@ -1233,7 +1233,7 @@ public class Cmd11 extends VCard {
     //      the shell and directory are
     //      returned as copies, so callers
     //      cannot change the live card.
-    //      The log and IPEs too. VRGs: a stub, for now.
+    //      The log, IPEs and VRGs too.
     // ========================================
 
     @Override
@@ -1266,8 +1266,19 @@ public class Cmd11 extends VCard {
     }
 
     @Override
-    protected List<List<byte[]>> VrgGet() {
-        return new ArrayList<>();
+    // (A card type with several VRGs per IPE must list them newest first: see VCard.VrgGet.)
+    protected List<List<byte[]>> VrgGet() {                                                         // one element per IPE slot, 1..E-1 in order:
+        List<List<byte[]>> vrgs = new ArrayList<>();                                                //      CMD11 holds at most one VRG per IPE, so a list
+        if (aVrg == null || directory == null) return vrgs;                                         //      of its one stored sector, or an empty list if
+        for (int i = 1; i < shell.getE(); i++) {                                                    //      the slot is vacant or has no VRG
+            List<byte[]> stored = new ArrayList<>();
+            byte[] baVrg = getVrg(i);
+            if (!directory.E_Empty(i) && directory.HasVrg(i) && baVrg != null) {
+                stored.add(baVrg.clone());                                                          // a copy: callers cannot change the card
+            }
+            vrgs.add(stored);
+        }
+        return vrgs;
     }
 
     @Override
