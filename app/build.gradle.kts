@@ -72,7 +72,6 @@ android {
 }
 
 dependencies {
-    implementation(project(":filepicker"))
     implementation(libs.activity.ktx)
     implementation(libs.appcompat)
     implementation(libs.constraintlayout)

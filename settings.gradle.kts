@@ -24,4 +24,3 @@ dependencyResolutionManagement {
 
 rootProject.name = "NfcTest1"
 include(":app")
-include(":filepicker")
