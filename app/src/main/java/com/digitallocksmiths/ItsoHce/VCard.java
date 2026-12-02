@@ -458,12 +458,17 @@ public abstract class VCard {
     }
 
     protected static PublicKey HostPublicKey() {                                                    // the key itself, for the subclasses; null if absent or unreadable
+        java.security.cert.X509Certificate cert = HostCertificate();
+        return (cert == null) ? null : cert.getPublicKey();
+    }
+
+    private static java.security.cert.X509Certificate HostCertificate() {                           // the parsed host certificate; null if absent or unreadable
         try (InputStream in = VCard.class.getResourceAsStream(szHostCertResource)) {
             if (in == null) { return null; }
-            return CertificateFactory.getInstance("X.509").generateCertificate(in).getPublicKey();
+            return (java.security.cert.X509Certificate) CertificateFactory.getInstance("X.509").generateCertificate(in);
         }
         catch (IOException | GeneralSecurityException e) {
-            Log.d(TAG, "HostPublicKey: " + e.getMessage());
+            Log.d(TAG, "HostCertificate: " + e.getMessage());
             return null;
         }
     }
@@ -553,9 +558,11 @@ public abstract class VCard {
     // ImageSave:
     //      serialize the current image,
     //      encrypt it and save it.
-    //
+    //      For VCard and its subclasses only: a card
+    //      saves when its data is final (e.g. a
+    //      CMD11 COMMIT), never on wake-up or close.
     // ===============================================
-    public void ImageSave() throws VirtualCardException,  VirtualCardException, Exception {
+    protected void ImageSave() throws VirtualCardException {
         if (nvm == null) { nvm = new Nvm(szImageRoot + CardIdGet()); }                              // first save: the card's directory is named by its UID
         int iImageSize = 4 +                                                                        // iAge
                          SerializeOverhead + baShell.length +                                       // baShell
@@ -597,7 +604,17 @@ public abstract class VCard {
         catch (JSONException e) {
             throw new VirtualCardException("Error parsing Json: " + szJsonFilename);
         }
+        return ImageImportJsonObject(jsonCardImage, file.getName());
+    }
 
+    // ===============================================
+    // ImageImportJsonObject:
+    //      the common half of the importers: build,
+    //      parse and store a card from its JSON
+    //      description. A card with the same UID is
+    //      replaced.
+    // ===============================================
+    private static VCard ImageImportJsonObject(JSONObject jsonCardImage, String szSourceName) throws VirtualCardException {
         try {
             VCard vc = Construct(DecodeJsonByteArray(jsonCardImage, "baShell"));                    // Create the appropriate sub-class
             vc.NameSet(jsonCardImage.getString("szName"));
@@ -610,11 +627,172 @@ public abstract class VCard {
             KeysDelete(vc.CardIdGet());                                                             //      and its keys: the new image gets fresh ones
             vc.ImageSave();                                                                         // Now save the new one.
 
-            vc.szFilename = file.getName();
+            vc.szFilename = szSourceName;
             return vc;
         }
         catch (Exception e) {
-            throw new VirtualCardException("Error parsing Json: " + szJsonFilename);
+            throw new VirtualCardException("Error parsing Json: " + szSourceName);
+        }
+    }
+
+
+    // ===============================================
+    // ImageImportP7m:
+    //      as ImageImportJson, but the JSON arrives in
+    //      a CMS (.p7m) file: signed by the host key,
+    //      then encrypted to the application key.
+    //          EnvelopedData   RSA-OAEP (SHA-256) key
+    //                          transport to AppCert,
+    //                          AES content encryption
+    //            SignedData    one signer: HostCert;
+    //                          content encapsulated
+    //              JSON card image
+    //      DER, or PEM (-----BEGIN CMS/PKCS7-----).
+    //      Nothing is stored unless the file decrypts,
+    //      the host signature verifies, and the JSON
+    //      parses.
+    // ===============================================
+    public static VCard ImageImportP7m(String szP7mFilename) throws VirtualCardException {
+        File   file = new File(szP7mFilename);
+        byte[] baFile;
+        try {
+            baFile = java.nio.file.Files.readAllBytes(file.toPath());
+        }
+        catch (IOException e) {
+            throw new VirtualCardException("Error opening file: " + szP7mFilename);
+        }
+
+        byte[] baSigned = P7mDecrypt(PemToDer(baFile), file.getName());                             // EnvelopedData -> SignedData
+        byte[] baJson   = P7mVerify(baSigned, file.getName());                                      // SignedData    -> JSON, signed by the host
+        Scrub(baSigned);
+        try {
+            JSONObject jsonCardImage = new JSONObject(new String(baJson, StandardCharsets.UTF_8));
+            return ImageImportJsonObject(jsonCardImage, file.getName());
+        }
+        catch (JSONException e) {
+            throw new VirtualCardException("Error parsing Json: " + file.getName());
+        }
+        finally {
+            Scrub(baJson);                                                                          // the card's secrets in clear
+        }
+    }
+
+    private static final java.security.Provider bcProvider = new org.bouncycastle.jce.provider.BouncyCastleProvider();  // used by instance, never registered:
+                                                                                                    //      Android has its own cut-down "BC"
+
+    private static byte[] PemToDer(byte[] baFile) {                                                 // PEM armoured CMS -> DER; DER passes straight through
+        String szText = new String(baFile, StandardCharsets.US_ASCII);
+        int iBegin = szText.indexOf("-----BEGIN ");
+        if (iBegin < 0) { return baFile; }
+        int iBody = szText.indexOf('\n', iBegin);
+        int iEnd  = szText.indexOf("-----END ", iBody);
+        if ((iBody < 0) || (iEnd < 0)) { return baFile; }
+        return Base64.decode(szText.substring(iBody + 1, iEnd), Base64.DEFAULT);
+    }
+
+    private static byte[] P7mDecrypt(byte[] baCms, String szName) throws VirtualCardException {
+        org.bouncycastle.cms.CMSEnvelopedData enveloped;
+        try {
+            enveloped = new org.bouncycastle.cms.CMSEnvelopedData(baCms);
+        }
+        catch (org.bouncycastle.cms.CMSException | RuntimeException e) {
+            throw new VirtualCardException("Not a CMS encrypted file: " + szName);
+        }
+
+        org.bouncycastle.cms.RecipientInformation recipient;
+        try {
+            java.security.cert.X509Certificate appCert = (java.security.cert.X509Certificate) keyStore.getCertificate(szAppKeyAlias);
+            recipient = enveloped.getRecipientInfos().get(new org.bouncycastle.cms.jcajce.JceKeyTransRecipientId(appCert));
+        }
+        catch (KeyStoreException e) {
+            throw new VirtualCardException("Application key unavailable");
+        }
+        if (recipient == null) {                                                                    // made for another install, or another key
+            throw new VirtualCardException("Not encrypted for this application's key: " + szName);
+        }
+        if (!org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers.id_RSAES_OAEP.getId().equals(recipient.getKeyEncryptionAlgOID())) {
+            throw new VirtualCardException("Key transport is not RSA-OAEP: " + szName);
+        }
+
+        try {
+            return recipient.getContent(new KeystoreOaepRecipient(AppPrivateKey()).setContentProvider(bcProvider));
+        }
+        catch (org.bouncycastle.cms.CMSException | RuntimeException e) {
+            Log.d(TAG, "P7mDecrypt: " + e.getMessage());
+            throw new VirtualCardException("Decryption failed: " + szName);
+        }
+    }
+
+    // Bouncy Castle recipient whose RSA-OAEP key unwrap runs in the Android Keystore:
+    //      the application's private key can't leave it, so BC can't do that step itself.
+    //      BC then decrypts the content with the recovered AES key.
+    private static class KeystoreOaepRecipient extends org.bouncycastle.cms.jcajce.JceKeyTransEnvelopedRecipient {
+        private final PrivateKey appKey;
+
+        KeystoreOaepRecipient(PrivateKey appKey) { super(appKey); this.appKey = appKey; }
+
+        @Override
+        protected Key extractSecretKey(org.bouncycastle.asn1.x509.AlgorithmIdentifier keyEncryptionAlgorithm,
+                                       org.bouncycastle.asn1.x509.AlgorithmIdentifier encryptedKeyAlgorithm,
+                                       byte[] baEncryptedKey) throws org.bouncycastle.cms.CMSException {
+            byte[] baKey = null;
+            try {
+                org.bouncycastle.asn1.pkcs.RSAESOAEPparams oaep =
+                        org.bouncycastle.asn1.pkcs.RSAESOAEPparams.getInstance(keyEncryptionAlgorithm.getParameters());
+                String szMd   = DigestName(oaep.getHashAlgorithm());
+                String szMgf1 = DigestName(org.bouncycastle.asn1.x509.AlgorithmIdentifier.getInstance(oaep.getMaskGenAlgorithm().getParameters()));
+                Cipher cipher = Cipher.getInstance("RSA/ECB/OAEPPadding");                          // Android routes a Keystore key to the Keystore
+                cipher.init(Cipher.DECRYPT_MODE, appKey,
+                        new javax.crypto.spec.OAEPParameterSpec(szMd, "MGF1", new java.security.spec.MGF1ParameterSpec(szMgf1),
+                                                                 javax.crypto.spec.PSource.PSpecified.DEFAULT));
+                baKey = cipher.doFinal(baEncryptedKey);
+                return new javax.crypto.spec.SecretKeySpec(baKey, "AES");
+            }
+            catch (GeneralSecurityException | ProviderException | IllegalArgumentException e) {
+                throw new org.bouncycastle.cms.CMSException("RSA-OAEP unwrap failed: " + e.getMessage(), e);
+            }
+            finally {
+                Scrub(baKey);                                                                       // SecretKeySpec holds its own copy
+            }
+        }
+
+        private static String DigestName(org.bouncycastle.asn1.x509.AlgorithmIdentifier alg) throws java.security.NoSuchAlgorithmException {
+            org.bouncycastle.asn1.ASN1ObjectIdentifier oid = alg.getAlgorithm();
+            if (org.bouncycastle.asn1.nist.NISTObjectIdentifiers.id_sha256.equals(oid)) { return "SHA-256"; }
+            if (org.bouncycastle.asn1.oiw.OIWObjectIdentifiers.idSHA1.equals(oid))      { return "SHA-1";   }
+            throw new java.security.NoSuchAlgorithmException("OAEP digest not supported: " + oid);
+        }
+    }
+
+    private static byte[] P7mVerify(byte[] baSignedData, String szName) throws VirtualCardException {
+        try {
+            org.bouncycastle.cms.CMSSignedData signed = new org.bouncycastle.cms.CMSSignedData(baSignedData);
+            if ((signed.getSignedContent() == null) ||
+                !(signed.getSignedContent().getContent() instanceof byte[])) {                      // detached signature: no card inside
+                throw new VirtualCardException("Signed content missing: " + szName);
+            }
+
+            java.security.cert.X509Certificate hostCert = HostCertificate();
+            if (hostCert == null) { throw new VirtualCardException("Host certificate unavailable"); }
+
+            java.util.Collection<org.bouncycastle.cms.SignerInformation> signers = signed.getSignerInfos().getSigners();
+            if (signers.size() != 1) {
+                throw new VirtualCardException("Expected one signer, found " + signers.size() + ": " + szName);
+            }
+            org.bouncycastle.cms.SignerInformation signer = signers.iterator().next();
+            if (!signer.getSID().match(new org.bouncycastle.cert.jcajce.JcaX509CertificateHolder(hostCert))) {
+                throw new VirtualCardException("Not signed by the host: " + szName);
+            }
+            if (!signer.verify(new org.bouncycastle.cms.jcajce.JcaSimpleSignerInfoVerifierBuilder()
+                                       .setProvider(bcProvider).build(hostCert))) {
+                throw new VirtualCardException("Host signature invalid: " + szName);
+            }
+            return (byte[]) signed.getSignedContent().getContent();
+        }
+        catch (org.bouncycastle.cms.CMSException | org.bouncycastle.operator.OperatorCreationException |
+               GeneralSecurityException | RuntimeException e) {
+            Log.d(TAG, "P7mVerify: " + e.getMessage());
+            throw new VirtualCardException("Host signature invalid: " + szName);
         }
     }
 
@@ -912,7 +1090,7 @@ public abstract class VCard {
     //      to its card and shadow.
     //      File = IV(12) : ciphertext : tag(16)
     // ===============================================
-    private static void FileWriteEncryptedBuffer(Nvm cardNvm, short AorB, ByteBuffer buffer)  throws VirtualCardException, Exception {
+    private static void FileWriteEncryptedBuffer(Nvm cardNvm, short AorB, ByteBuffer buffer) throws VirtualCardException {
         String      szFilename;
         SecretKey   key;
 
@@ -948,16 +1126,16 @@ public abstract class VCard {
         cardNvm.Write(szFilename, baFile);                                                          // Write the encrypted file
     }
 
-    public    static final byte SerializeOverhead = (byte)5;
+    protected static final byte SerializeOverhead = (byte)5;                                     // sentinel (1) + length (4) per serialised array
     protected static final byte ByteSentinel      = (byte)0xA5;
 
-    public static  void SerializeByteArray(ByteBuffer b, byte[] baBlob) {
+    protected static void SerializeByteArray(ByteBuffer b, byte[] baBlob) {
         b.put(ByteSentinel);
         b.putInt(baBlob.length);
         b.put(baBlob);
     }
 
-    public static  byte[] DeserializeByteArray(ByteBuffer b) throws VirtualCardException {
+    protected static byte[] DeserializeByteArray(ByteBuffer b) throws VirtualCardException {
         if (b.get() != ByteSentinel) {
             throw new VirtualCardException("Corrupt Image File");
         }

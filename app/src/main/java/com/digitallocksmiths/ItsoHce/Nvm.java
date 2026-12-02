@@ -38,7 +38,7 @@ public class Nvm {
         // this.Key = Key;
     }
 
-    public void Write(String szFilename, byte[] baFileContents) throws Exception {                   // Save to file
+    public void Write(String szFilename, byte[] baFileContents) throws VCard.VirtualCardException {  // Save to file
         Log.d(TAG, "Write: " + szFilename);
 
         byte[] data = (baFileContents != null) ? baFileContents : new byte[0];

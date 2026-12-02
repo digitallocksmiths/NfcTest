@@ -57,6 +57,7 @@ public class MainActivity extends AppCompatActivity {
         });
 
         findViewById(R.id.buttonImport).setOnClickListener(this::ImportButton);
+        findViewById(R.id.buttonImportP7m).setOnClickListener(this::ImportP7mButton);
         findViewById(R.id.buttonExport).setOnClickListener(this::ExportButton);
         findViewById(R.id.buttonCards).setOnClickListener(this::CardsButton);
         findViewById(R.id.buttonDelete).setOnClickListener(this::DeleteButton);
@@ -202,13 +203,13 @@ public class MainActivity extends AppCompatActivity {
     private String GetImageDirectory()      { return GetAppPrivateDirectory() + File.separator + "Image"; }     // card images: private storage
 
 
-    private void ImportImage(String szJsonFilename) {
+    private void ImportImage(String szFilename, boolean fP7m) {                                     // fP7m: signed and encrypted .p7m, else plain JSON
         if (vcard != null) {                                                                        // every path below replaces the image,
             vcard.Dispose();                                                                        //      so scrub the old one first
             vcard = null;
         }
         try {
-            vcard = VCard.ImageImportJson(szJsonFilename);
+            vcard = fP7m ? VCard.ImageImportP7m(szFilename) : VCard.ImageImportJson(szFilename);
             VCard.ActiveCardIdSet(vcard.CardIdGet());                                               // an imported card becomes the default
             Print("Image import: " + vcard.szFilename + " (card " + vcard.CardIdGet() + ")\n");
             ShowTitle();
@@ -270,10 +271,37 @@ public class MainActivity extends AppCompatActivity {
                 if (files != null && files.length > 0) {
                     Log.d(TAG, "Selected fileName is " + files[0]);
                     //Print("Selected: " + files[0] + "\n");
-                    ImportImage(files[0]);
+                    ImportImage(files[0], false);
                 }
             }
 
+        });
+        dialog.show();
+    }
+
+    // =================================
+    // Import P7M Button
+    //      as Import JSON, for a .p7m file:
+    //      signed by the host, encrypted to
+    //      this app's key.
+    // =================================
+
+    public void ImportP7mButton(View v) {
+        DialogProperties properties = new DialogProperties();
+        properties.selection_type = DialogConfigs.FILE_SELECT;
+        properties.selection_mode = DialogConfigs.SINGLE_MODE;
+        properties.root = new File(GetAppPublicDirectory());
+        properties.error_dir = new File(GetAppPublicDirectory());
+        properties.offset = new File(GetAppPublicDirectory());
+        properties.extensions = new String[]{".p7m"};                                               // only .p7m files are listed
+
+        FilePickerDialog dialog = new FilePickerDialog(MainActivity.this, properties);
+        dialog.setTitle("Select a .p7m image file");
+        dialog.setDialogSelectionListener(files -> {
+            if (files != null && files.length > 0) {
+                Log.d(TAG, "Selected p7m file is " + files[0]);
+                ImportImage(files[0], true);
+            }
         });
         dialog.show();
     }
