@@ -1,0 +1,227 @@
+
+% Appendix: OpenSSL procedures for the host side of .p7m card import.
+%   1. The host key pair and certificate, and building the certificate into the application.
+%   2. Making a .p7m card file (moved from ImageImportP7m in 400_VCardApi.Tex).
+%   3. Debugging a .p7m file (moved from the same place).
+
+A \texttt{.p7m} card file (\RefFunc{ImageImportP7m}) is signed by the host and encrypted to one phone's application key.
+This appendix gives the OpenSSL commands for the host's side of that: making the host's key and building its certificate into the application, making a card file, and finding out why one is refused.
+The commands use OpenSSL 3.
+
+\begin{center}
+\small
+\begin{tabular}{|l|p{26em}|}
+    \hline
+    \rowcolor[rgb]{ .863,  .902,  .945} \textbf{File} & \textbf{What it is} \\    \hline
+    \texttt{host.key}     & The host's private key. It signs every card file. Keep it secret: it never goes to a phone or into the project. \\    \hline
+    \texttt{HostCert.Cer} & The host's certificate: its public key. Built into the application, which trusts files it has signed. \\    \hline
+    \texttt{AppCert.Cer}  & One phone's application key certificate, from that phone's \textit{Export Cert} button. Files are encrypted to it. \\    \hline
+    \texttt{card.json}    & The card description, as for \RefFunc{ImageImportJson}. \\    \hline
+    \texttt{card.p7m}     & The signed and encrypted card file for one phone. \\    \hline
+\end{tabular}
+\end{center}
+
+
+% =================================================================================================================
+\section{The host key and certificate}                    \label{sect:AppxHostKey}
+
+The host needs an \gls{rsa} key pair for signing, and a certificate for its public key.
+The certificate is self-signed: the application trusts it because it is built in, not because a certificate authority vouches for it.
+
+\begin{center}
+\scriptsize
+\begin{minipage}{0.95\linewidth}
+\begin{verbatim}
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out host.key
+
+openssl req -x509 -new -key host.key -sha256 -days 3650 \
+        -subj "/CN=Example Host Signing Key/O=Example Ltd" -out HostCert.Cer
+\end{verbatim}
+\end{minipage}
+\end{center}
+
+Choose a subject that names the host; it appears in the certificate and in OpenSSL's output.
+\texttt{-days} sets the certificate's validity.
+The application checks a signature against the certificate's validity period if the file records when it was signed (OpenSSL records it by default), so a file signed after the certificate expires is refused.
+
+\texttt{host.key} is the one secret on the host side: anyone who holds it can make card files every phone will accept.
+Keep it off shared drives and out of version control.
+To protect it with a pass phrase, add \texttt{-aes-256-cbc} to the \texttt{genpkey} command; OpenSSL then asks for the pass phrase whenever the key is used.
+
+\textbf{Building the certificate into the application.}
+The certificate is compiled into the application as the Java resource \texttt{/HostCert.Cer} (\RefFunc{HostPublicKeyGet}).
+There are two ways to supply it:
+\begin{itemize}
+    \item Copy \texttt{HostCert.Cer} over \texttt{app/HostCert/HostCert.Cer} in the project, then build as usual.
+          Every build then uses it.
+    \item Leave the project alone, and name the file when building:
+\begin{center}
+\scriptsize
+\begin{minipage}{0.9\linewidth}
+\begin{verbatim}
+gradlew assembleRelease -PhostCert=C:/Keys/HostCert.Cer
+\end{verbatim}
+\end{minipage}
+\end{center}
+          The path may be absolute, or relative to \texttt{app/}.
+\end{itemize}
+Either way the build checks that the file is an X.509 certificate, PEM or DER, and fails if it is not.
+Only the certificate goes into the application, never \texttt{host.key}.
+The project's own \texttt{app/HostCert/HostCert.Cer} is a placeholder, made for this purpose and with its private key thrown away: no file signed by anyone will verify against it.
+
+\textbf{Checking the build.}
+The certificate inside the APK should have the same fingerprint as the host's:
+\begin{center}
+\scriptsize
+\begin{minipage}{0.9\linewidth}
+\begin{verbatim}
+openssl x509 -in HostCert.Cer -noout -fingerprint -sha256
+unzip -p app/build/outputs/apk/debug/app-debug.apk HostCert.Cer \
+        | openssl x509 -noout -fingerprint -sha256
+\end{verbatim}
+\end{minipage}
+\end{center}
+
+
+% =================================================================================================================
+\section{Making a .p7m card file}                          \label{sect:AppxMakeP7m}
+
+A file is made for one phone.
+On that phone, press \textit{Export Cert}: it saves the phone's \texttt{AppCert.Cer} to the application's public folder, and its log line gives the MGF1 setting the file must use, \texttt{sha256} or \texttt{sha1} (\RefFunc{AppKeyMgf1Get}).
+Then, with OpenSSL, sign first, with the host key from section \ref{sect:AppxHostKey}, then encrypt:
+
+\begin{center}
+\scriptsize
+\begin{minipage}{0.95\linewidth}
+\begin{verbatim}
+openssl cms -sign -binary -nodetach -in card.json \
+        -signer HostCert.Cer -inkey host.key -outform DER -out signed.der
+
+openssl cms -encrypt -binary -in signed.der -outform DER -aes-256-cbc \
+        -recip AppCert.Cer -keyopt rsa_padding_mode:oaep \
+        -keyopt rsa_oaep_md:sha256 -keyopt rsa_mgf1_md:sha256 -out card.p7m
+\end{verbatim}
+\end{minipage}
+\end{center}
+
+For a phone running Android 14 or earlier, use \texttt{rsa\_mgf1\_md:sha1} instead.
+
+\textbf{A PEM (text) file instead.}
+The import accepts PEM as well as DER.
+A PEM file is plain ASCII, so it survives e-mail and copy and paste.
+Only the encryption step changes: \texttt{-outform PEM}.
+The signing step is the same, because the signed data is an intermediate file that is encrypted as it stands:
+
+\begin{center}
+\scriptsize
+\begin{minipage}{0.95\linewidth}
+\begin{verbatim}
+openssl cms -sign -binary -nodetach -in card.json \
+        -signer HostCert.Cer -inkey host.key -outform DER -out signed.der
+
+openssl cms -encrypt -binary -in signed.der -outform PEM -aes-256-cbc \
+        -recip AppCert.Cer -keyopt rsa_padding_mode:oaep \
+        -keyopt rsa_oaep_md:sha256 -keyopt rsa_mgf1_md:sha256 -out card.p7m
+\end{verbatim}
+\end{minipage}
+\end{center}
+
+The result is Base64 text between \texttt{-----BEGIN CMS-----} and \texttt{-----END CMS-----} lines.
+The same Android 14 note applies.
+
+
+% =================================================================================================================
+\section{Debugging a .p7m file}                            \label{sect:AppxDebugP7m}
+
+The file names below follow section \ref{sect:AppxMakeP7m}: \texttt{signed.der} is the signed file before encryption, and \texttt{card.p7m} the file sent to the phone.
+When an import fails, the GUI's log names the step that failed, and Logcat (tag \texttt{VCard}) gives the detail.
+The checks below find the usual causes on the host.
+The host cannot simply decrypt the file: only the application key's private half can, and that never leaves the phone's Keystore.
+Step 4 shows how to make a test file the host \emph{can} decrypt.
+For a PEM file, use \texttt{-inform PEM} in place of \texttt{-inform DER}.
+
+\begin{enumerate}
+    \item \textbf{Is it addressed to this phone?}
+          The file names its recipient by issuer and serial number.
+          They must match the \texttt{AppCert.Cer} the phone has \emph{now}: export it again with \textit{Export Cert} if the application has been reinstalled or its data cleared.
+\begin{center}
+\scriptsize
+\begin{minipage}{0.9\linewidth}
+\begin{verbatim}
+openssl cms -cmsout -print -inform DER -in card.p7m | grep -A2 issuerAndSerial
+openssl x509 -in AppCert.Cer -noout -subject -text | grep -A1 "Serial Number"
+\end{verbatim}
+\end{minipage}
+\end{center}
+          The issuer is always \texttt{CN=VCard Application Key}, on every phone; the serial number is what identifies the key.
+          It is the time the key was made, in milliseconds, so it is small, and OpenSSL prints a small serial in \emph{decimal} (e.g.\ \texttt{1764682800123}).
+          The second command prints it in decimal too, with the hex in brackets.
+          Do not compare with \texttt{openssl x509 -serial}: that prints hex only (\texttt{019ADF4A9BFB}), which looks like a different number but is the same one.
+
+    \item \textbf{Are the OAEP settings right for this phone?}
+\begin{center}
+\scriptsize
+\begin{minipage}{0.9\linewidth}
+\begin{verbatim}
+openssl asn1parse -inform DER -in card.p7m | grep OBJECT
+\end{verbatim}
+\end{minipage}
+\end{center}
+          Look for \texttt{rsaesOaep} followed by \texttt{sha256}, the OAEP digest, which must be SHA-256.
+          If \texttt{mgf1} and a second \texttt{sha256} follow, MGF1 uses SHA-256, as Android 15 and later need.
+          If there is no \texttt{mgf1} line, MGF1 uses SHA-1: SHA-1 is the default, so the file does not record it.
+          That is what Android 14 and earlier need.
+          The content encryption, \texttt{aes-256-cbc}, appears further down.
+
+    \item \textbf{Is it signed by the host the application trusts?}
+          Check the signed file from the first OpenSSL step, before it was encrypted, against the certificate \emph{built into the application}, \texttt{app/HostCert/HostCert.Cer} in the project (or the file given with \texttt{-PhostCert}):
+\begin{center}
+\scriptsize
+\begin{minipage}{0.9\linewidth}
+\begin{verbatim}
+openssl cms -verify -binary -inform DER -in signed.der \
+        -CAfile app/HostCert/HostCert.Cer -out check.json
+\end{verbatim}
+\end{minipage}
+\end{center}
+          \texttt{CMS Verification successful} means the application will accept the signature, and \texttt{check.json} holds the JSON as signed.
+          \texttt{Verification failure} means the file was signed with a different key from the one the application was built with.
+          Comparing the fingerprints of the built-in certificate and the host's own \texttt{HostCert.Cer} shows the same thing:
+\begin{center}
+\scriptsize
+\begin{minipage}{0.9\linewidth}
+\begin{verbatim}
+openssl x509 -in app/HostCert/HostCert.Cer -noout -fingerprint -sha256
+openssl x509 -in HostCert.Cer -noout -fingerprint -sha256
+\end{verbatim}
+\end{minipage}
+\end{center}
+
+    \item \textbf{Decrypt it on the host.}
+          A file can have more than one recipient, and the application uses only the one that is its own key.
+          For debugging, add a test recipient with a key pair the host holds, then decrypt and verify the file exactly as the phone would:
+\begin{center}
+\scriptsize
+\begin{minipage}{0.9\linewidth}
+\begin{verbatim}
+openssl req -x509 -newkey rsa:2048 -nodes -keyout test.key -out test.crt \
+        -days 30 -subj "/CN=debug test"
+
+openssl cms -encrypt -binary -in signed.der -outform DER -aes-256-cbc \
+        -recip AppCert.Cer -recip test.crt -keyopt rsa_padding_mode:oaep \
+        -keyopt rsa_oaep_md:sha256 -keyopt rsa_mgf1_md:sha256 -out debug.p7m
+
+openssl cms -decrypt -binary -inform DER -in debug.p7m \
+        -recip test.crt -inkey test.key -out decrypted.der
+openssl cms -verify -binary -inform DER -in decrypted.der \
+        -CAfile app/HostCert/HostCert.Cer -out decrypted.json
+\end{verbatim}
+\end{minipage}
+\end{center}
+          The phone imports \texttt{debug.p7m} just as it would \texttt{card.p7m}.
+          Never send a file with a test recipient outside development: anyone holding \texttt{test.key} can read the card's secrets.
+
+    \item \textbf{Is the JSON itself a valid card?}
+          If the import fails only after decrypting and verifying (\texttt{Error parsing Json}), import the plain \texttt{card.json} with \textit{Import JSON}.
+          It should fail the same way, and the problem is in the card description, not the \texttt{.p7m}.
+\end{enumerate}
