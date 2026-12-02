@@ -2,6 +2,8 @@ package com.digitallocksmiths.ItsoHce;
 
 import android.content.ComponentName;
 import android.content.res.XmlResourceParser;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.nfc.NfcAdapter;
 import android.nfc.cardemulation.CardEmulation;
 import android.os.Build;
@@ -9,6 +11,7 @@ import android.os.Bundle;
 import android.text.method.ScrollingMovementMethod;
 import android.util.Log;
 import android.view.View;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.activity.EdgeToEdge;
@@ -20,9 +23,6 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.digitallocksmiths.ItsoHce.VcardCmd0.Cmd0;
-import com.github.angads25.filepicker.model.DialogConfigs;
-import com.github.angads25.filepicker.model.DialogProperties;
-import com.github.angads25.filepicker.view.FilePickerDialog;
 
 import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserException;
@@ -102,13 +102,25 @@ public class MainActivity extends AppCompatActivity {
             throw new RuntimeException(e);
         }
 
-        ShowTitle();
+        ShowCard();
     }
 
-    private void ShowTitle() {                                                                      // bold title line above the log shows the card's name
-        TextView tvTitle = findViewById(R.id.txtTitle);
-        if (vcard == null) { tvTitle.setText(R.string.title_no_card); }
-        else { tvTitle.setText(getString(R.string.title_card, vcard.NameGet(), vcard.TitleGet())); }
+    private void ShowCard() {                                                                       // the card's name in the banner; its picture, title overlaid
+        TextView  tvName  = findViewById(R.id.txtTitle);
+        TextView  tvTitle = findViewById(R.id.cardTitle);
+        ImageView ivCard  = findViewById(R.id.cardImage);
+
+        if (vcard == null) {
+            tvName.setText(R.string.title_no_card);
+            tvTitle.setText("");
+        } else {
+            tvName.setText(vcard.NameGet());
+            tvTitle.setText(vcard.TitleGet());
+        }
+
+        byte[] baImage = VCard.GraphicGet((vcard == null) ? null : vcard.CardIdGet());              // the card's picture, or the placeholder
+        Bitmap bitmap  = (baImage == null) ? null : BitmapFactory.decodeByteArray(baImage, 0, baImage.length);
+        ivCard.setImageBitmap(bitmap);                                                              // null: nothing shown, nothing broken
     }
 
     private List<String> GetDeclaredAids() {
@@ -211,7 +223,8 @@ public class MainActivity extends AppCompatActivity {
             vcard = VCard.ImageImportP7m(szP7mFilename);
             VCard.ActiveCardIdSet(vcard.CardIdGet());                                               // an imported card becomes the default
             Print("Image import: " + vcard.szFilename + " (card " + vcard.CardIdGet() + ")\n");
-            ShowTitle();
+            ImportGraphic(new File(szP7mFilename).getParentFile(), vcard.CardIdGet());
+            ShowCard();
             return;
         }
         catch (VCard.VirtualCardException e) {
@@ -227,7 +240,24 @@ public class MainActivity extends AppCompatActivity {
         catch (VCard.VirtualCardException e) {
             // this will not happen but it keeps the compiler happy!
         }
-        ShowTitle();
+        ShowCard();
+    }
+
+    // After a card import: if the folder it came from holds <CardId>.webp.p7m (any letter case),
+    // deliver it with VCard.GraphicSet. No file is not an error; a bad one is reported, but the
+    // card stays imported.
+    private void ImportGraphic(File dir, String szCardId) {
+        if (dir == null) return;
+        String szWanted = (szCardId + ".webp.p7m").toLowerCase(java.util.Locale.ROOT);
+        File[] found = dir.listFiles((d, name) -> name.toLowerCase(java.util.Locale.ROOT).equals(szWanted));
+        if (found == null || found.length == 0) return;
+        try {
+            VCard.GraphicSet(found[0].getAbsolutePath());
+            Print("Graphic import: " + found[0].getName() + "\n");
+        }
+        catch (Exception e) {
+            Print("Graphic import failed: " + e.getMessage() + "\n");
+        }
     }
 
     private void ExportImage(String szJsonFilename) {
@@ -254,23 +284,26 @@ public class MainActivity extends AppCompatActivity {
     // =================================
 
     public void ImportP7mButton(View v) {
-        DialogProperties properties = new DialogProperties();
-        properties.selection_type = DialogConfigs.FILE_SELECT;
-        properties.selection_mode = DialogConfigs.SINGLE_MODE;
-        properties.root = new File(GetAppPublicDirectory());
-        properties.error_dir = new File(GetAppPublicDirectory());
-        properties.offset = new File(GetAppPublicDirectory());
-        properties.extensions = new String[]{".p7m"};                                               // only .p7m files are listed
+        // The file picker library matches only the last extension (".p7m"), which would also
+        // list card graphics (".webp.p7m"); so list the public directory ourselves.
+        File dir = new File(GetAppPublicDirectory());
+        File[] found = dir.listFiles((d, name) -> name.toLowerCase(java.util.Locale.ROOT).endsWith(".json.p7m"));
+        if (found == null || found.length == 0) {
+            Print("No .json.p7m card files in " + dir + "\n");
+            return;
+        }
+        java.util.Arrays.sort(found);
+        String[] names = new String[found.length];
+        for (int i = 0; i < found.length; i++) names[i] = found[i].getName();
 
-        FilePickerDialog dialog = new FilePickerDialog(MainActivity.this, properties);
-        dialog.setTitle("Select a .p7m image file");
-        dialog.setDialogSelectionListener(files -> {
-            if (files != null && files.length > 0) {
-                Log.d(TAG, "Selected p7m file is " + files[0]);
-                ImportImage(files[0]);
-            }
-        });
-        dialog.show();
+        new AlertDialog.Builder(this)
+                .setTitle("Select a .json.p7m card file")
+                .setItems(names, (dialog, which) -> {
+                    Log.d(TAG, "Selected p7m file is " + found[which]);
+                    ImportImage(found[which].getAbsolutePath());
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     // =================================
@@ -319,7 +352,7 @@ public class MainActivity extends AppCompatActivity {
         catch (VCard.VirtualCardException e) {
             Print("VirtualCardException: " + e.getMessage() + "\n");
         }
-        ShowTitle();
+        ShowCard();
     }
 
     // =================================
@@ -340,7 +373,7 @@ public class MainActivity extends AppCompatActivity {
         }
         catch (VCard.VirtualCardException e) {
             Print("VirtualCardException: " + e.getMessage() + "\n");
-            ShowTitle();
+            ShowCard();
             return;
         }
 
@@ -377,7 +410,7 @@ public class MainActivity extends AppCompatActivity {
                 catch (VCard.VirtualCardException e) {
                     Print("VirtualCardException: " + e.getMessage() + "\n");
                 }
-                ShowTitle();
+                ShowCard();
             }
         });
     }

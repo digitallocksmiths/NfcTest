@@ -48,6 +48,8 @@ This chapter lists every method of the \textbf{VCard} class (chapter \ref{chap:V
     \texttt{AppPublicKeyGet}    & The application key's certificate (PEM).                 & \ref{sect:AppPublicKeyGet}    \\    \hline
     \texttt{AppKeyMgf1Get}      & The MGF1 digest a \texttt{.p7m} for this phone must use.  & \ref{sect:AppKeyMgf1Get}      \\    \hline
     \texttt{HostPublicKeyGet}   & The host's certificate, built into the app.                & \ref{sect:HostPublicKeyGet}   \\    \hline
+    \texttt{GraphicSet}         & Store a host-signed picture for a card.                    & \ref{sect:GraphicSet}         \\    \hline
+    \texttt{GraphicGet}         & A card's picture, or the placeholder.                      & \ref{sect:GraphicGet}         \\    \hline
     \texttt{NameGet}, \texttt{NameSet}   & The card's display name.                          & \ref{sect:NameGet}            \\    \hline
     \texttt{TitleGet}, \texttt{TitleSet} & The card's display title.                         & \ref{sect:TitleGet}           \\    \hline
     \end{tabular}%
@@ -182,7 +184,7 @@ The decision is the subclass's, made by its \RefFunc{DeleteCheck} method.
 \end{tabular}
 \end{center}
 
-Deletion removes the image files, the card's directory and its image keys.
+Deletion removes the image files, the card's picture, the card's directory and its image keys.
 The application key is not affected.
 If the deleted card was the active card, the first remaining card becomes active; if none remain, the \texttt{ActiveCard} file is removed.
 After deletion the instance has no image and should be discarded.
@@ -232,6 +234,38 @@ The certificate is replaceable at build time:
           \texttt{gradlew assembleRelease -PhostCert=<path>}
     \item The build checks that the file is an X.509 certificate, PEM or DER. A file that does not parse fails the build.
 \end{itemize}
+
+
+% ================================================================================================================= GraphicSet
+\SubPrototype{public static String}{GraphicSet}{\keyw{String} szSignedImageFilename}
+
+Stores a picture for a card (section \ref{sect:VCardGraphic}), and returns the card's identifier.
+The file is a CMS SignedData file made by the host (Appendix \ref{sect:AppxGraphic}):
+\begin{itemize}
+    \item Its name must be \texttt{<UID>.webp.p7m}, where \texttt{<UID>} is the identifier of a card the phone holds (\RefFunc{CardIdGet}). Upper or lower case hex both work.
+    \item It must have exactly one signer, the host certificate built into the application, as for \RefFunc{ImageImportP7m}. It is not encrypted.
+    \item The signed content must be a WebP image that decodes, no larger than 1 MB.
+\end{itemize}
+The image replaces any earlier picture for that card.
+It is written under a temporary name and then renamed, so the GUI never reads half a picture.
+
+The card's identifier comes from the file name, which the signature does not cover.
+A genuine picture renamed for another card would therefore be accepted for it.
+The picture is still the host's work, so the most this allows is showing the wrong card art.
+
+Throws \texttt{VirtualCardException}, saying why, if the name is wrong, there is no such card, the signature does not verify, or the content is not a usable WebP image.
+Nothing is changed in that case.
+
+% ================================================================================================================= GraphicGet
+\SubPrototype{public static byte[]}{GraphicGet}{\keyw{String} szCardId}
+
+Returns the picture for card \texttt{szCardId} as the bytes of an image file.
+The GUI turns them into a bitmap with Android's \texttt{BitmapFactory}.
+If the card has no picture, or \texttt{szCardId} is \keyw{null}, it returns the placeholder instead: the Java resource \texttt{/CardGraphicPlaceholder.png}, from \texttt{app/src/main/resources} in the project.
+The placeholder may be PNG or WebP; \texttt{BitmapFactory} decodes both.
+
+Returns \keyw{null} only if the placeholder is missing as well.
+It needs no card to be loaded, so the GUI can show pictures for every card in \RefFunc{CardList}.
 
 
 % ================================================================================================================= NameGet
@@ -511,11 +545,13 @@ They are listed here so the class can be maintained.
     \texttt{RequireSecureHardware}      & Refuse a key that is software only.                          & \ref{sect:RequireSecureHardware}  \\    \hline
     \texttt{KeyInfoGet}, \texttt{KeyIsHardwareBacked}, \texttt{KeySecurityLevel} & Where a key is stored. & \ref{sect:KeyInfoGet}  \\    \hline
     \texttt{HostCertificate}            & The parsed host certificate.                                 & \ref{sect:HostCertificate}        \\    \hline
-    \multicolumn{3}{|l|}{\textit{.p7m import}} \\    \hline
+    \multicolumn{3}{|l|}{\textit{.p7m files and card graphics}} \\    \hline
+    \texttt{FileReadAll}, \texttt{StreamReadAll} & Read a whole file or stream.                        & \ref{sect:FileReadAll}            \\    \hline
     \texttt{PemToDer}                   & Remove PEM armour.                                           & \ref{sect:PemToDer}               \\    \hline
     \texttt{P7mDecrypt}                 & Decrypt the EnvelopedData layer.                             & \ref{sect:P7mDecrypt}             \\    \hline
     \texttt{OaepCheck}, \texttt{OpenSslDigestName} & Check the file's OAEP digests.                   & \ref{sect:OaepCheck}              \\    \hline
     \texttt{P7mVerify}                  & Verify the SignedData layer.                                 & \ref{sect:P7mVerify}              \\    \hline
+    \texttt{IsWebP}                     & Does a byte array look like a WebP image?                    & \ref{sect:IsWebP}                 \\    \hline
     \end{tabular}%
   \label{tab:VCardPrivate}%
 \end{table}%
@@ -549,7 +585,7 @@ Reads just a card's name and title, for \RefFunc{CardList}. The card's secrets a
 % ================================================================================================================= ImageImportJsonObject
 \SubPrototype{private static VCard}{ImageImportJsonObject}{\keyw{JSONObject} json, \keyw{String} szSourceName}
 
-The second half of \RefFunc{ImageImportP7m}, once the file has been decrypted and verified: builds the subclass, reads the base class members, lets the subclass parse the rest, then replaces any stored card with the same \gls{uid} (its files and image keys are deleted) and saves the new one.
+The second half of \RefFunc{ImageImportP7m}, once the file has been decrypted and verified: builds the subclass, reads the base class members, lets the subclass parse the rest, then replaces any stored card with the same \gls{uid} (its image files and image keys are deleted; its picture is kept) and saves the new one.
 
 % ================================================================================================================= ImageDelete
 \SubPrototype{private void}{ImageDelete}{\keyw{DeleteUi} ui}
@@ -641,7 +677,21 @@ Deletes the key and throws \texttt{InsecurePlatformException} if it is not in se
 Parses the built-in host certificate. Returns \keyw{null} if it is missing or invalid.
 
 
-\subsection*{.p7m import}
+\subsection*{.p7m files and card graphics}
+
+% ================================================================================================================= FileReadAll
+\SubPrototype{private static byte[]}{FileReadAll}{\keyw{File} file}
+\AlsoPrototype{private static byte[]}{StreamReadAll}{\keyw{InputStream} in}
+
+Read a whole file, or the rest of a stream, into a byte array.
+They use plain streams, which every supported Android version has; \texttt{java.nio.file} needs Android 8.
+\texttt{FileReadAll} throws \texttt{VirtualCardException} if the file cannot be read.
+
+% ================================================================================================================= IsWebP
+\SubPrototype{private static boolean}{IsWebP}{\keyw{byte[]} ba}
+
+Whether the bytes start as a WebP file does: \texttt{RIFF}, a four byte size, then \texttt{WEBP}.
+\RefFunc{GraphicSet} also checks the image decodes.
 
 % ================================================================================================================= PemToDer
 \SubPrototype{private static byte[]}{PemToDer}{\keyw{byte[]} baFile}

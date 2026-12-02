@@ -2,10 +2,11 @@
 % Appendix: OpenSSL procedures for the host side of .p7m card import.
 %   1. The host key pair and certificate, and building the certificate into the application.
 %   2. Making a .p7m card file (moved from ImageImportP7m in 400_VCardApi.Tex).
-%   3. Debugging a .p7m file (moved from the same place).
+%   3. Making a card graphic file (signed WebP, for GraphicSet).
+%   4. Debugging a .p7m file (moved from the same place).
 
 A \texttt{.p7m} card file (\RefFunc{ImageImportP7m}) is signed by the host and encrypted to one phone's application key.
-This appendix gives the OpenSSL commands for the host's side of that: making the host's key and building its certificate into the application, making a card file, and finding out why one is refused.
+This appendix gives the OpenSSL commands for the host's side of that: making the host's key and building its certificate into the application, making a card file, making a card's picture, and finding out why a file is refused.
 The commands use OpenSSL 3.
 
 \begin{center}
@@ -17,7 +18,7 @@ The commands use OpenSSL 3.
     \texttt{HostCert.Cer} & The host's certificate: its public key. Built into the application, which trusts files it has signed. \\    \hline
     \texttt{AppCert.Cer}  & One phone's application key certificate, from that phone's \textit{Export Cert} button. Files are encrypted to it. \\    \hline
     \texttt{card.json}    & The card description (section \ref{sect:VCardImage}). \\    \hline
-    \texttt{card.p7m}     & The signed and encrypted card file for one phone. \\    \hline
+    \texttt{card.json.p7m}     & The signed and encrypted card file for one phone. \\    \hline
 \end{tabular}
 \end{center}
 
@@ -100,12 +101,14 @@ openssl cms -sign -binary -nodetach -in card.json \
 
 openssl cms -encrypt -binary -in signed.der -outform DER -aes-256-cbc \
         -recip AppCert.Cer -keyopt rsa_padding_mode:oaep \
-        -keyopt rsa_oaep_md:sha256 -keyopt rsa_mgf1_md:sha256 -out card.p7m
+        -keyopt rsa_oaep_md:sha256 -keyopt rsa_mgf1_md:sha256 -out card.json.p7m
 \end{verbatim}
 \end{minipage}
 \end{center}
 
 For a phone running Android 14 or earlier, use \texttt{rsa\_mgf1\_md:sha1} instead.
+
+The file name must end in \texttt{.json.p7m}: the \textit{Import P7M} picker lists only those, keeping card files apart from card graphics (\texttt{.webp.p7m}, section \ref{sect:AppxGraphic}).
 
 \textbf{A PEM (text) file instead.}
 The import accepts PEM as well as DER.
@@ -122,7 +125,7 @@ openssl cms -sign -binary -nodetach -in card.json \
 
 openssl cms -encrypt -binary -in signed.der -outform PEM -aes-256-cbc \
         -recip AppCert.Cer -keyopt rsa_padding_mode:oaep \
-        -keyopt rsa_oaep_md:sha256 -keyopt rsa_mgf1_md:sha256 -out card.p7m
+        -keyopt rsa_oaep_md:sha256 -keyopt rsa_mgf1_md:sha256 -out card.json.p7m
 \end{verbatim}
 \end{minipage}
 \end{center}
@@ -132,9 +135,59 @@ The same Android 14 note applies.
 
 
 % =================================================================================================================
+\section{Making a card graphic file}                       \label{sect:AppxGraphic}
+
+A card's picture (section \ref{sect:VCardGraphic}) is a WebP image, signed by the host so the application will accept it.
+It is not encrypted: card art is not secret, so the same file works on any phone that holds the card.
+
+\textbf{The image.}
+Make the picture in any image editor.
+A card face the shape of a bank card, 85.6 by 54\,mm, suits the GUI: for example 856 by 540 pixels.
+Save it as WebP if the editor can; otherwise convert it with \texttt{cwebp}, from Google's free WebP tools:
+\begin{center}
+\scriptsize
+\begin{minipage}{0.95\linewidth}
+\begin{verbatim}
+cwebp -lossless card.png -o card.webp          # flat colours, logos and text
+cwebp -q 90 card.png -o card.webp              # photographs
+\end{verbatim}
+\end{minipage}
+\end{center}
+The application refuses images over 1\,MB; a card face is normally tens of KB.
+
+\textbf{Signing it.}
+Sign with the host key from section \ref{sect:AppxHostKey}.
+Name the output after the card it is for, \texttt{<UID>.webp.p7m}, where \texttt{<UID>} is the card's identifier as hex (\RefFunc{CardIdGet}):
+\begin{center}
+\scriptsize
+\begin{minipage}{0.95\linewidth}
+\begin{verbatim}
+openssl cms -sign -binary -nodetach -in card.webp \
+        -signer HostCert.Cer -inkey host.key -outform DER -out 0102030405060708.webp.p7m
+\end{verbatim}
+\end{minipage}
+\end{center}
+\texttt{-outform PEM} works as well.
+Only the signing step is needed: there is no encryption step.
+
+\textbf{Checking it.}
+The application will accept the file if this verifies it against the certificate built into the application, and \texttt{check.webp} is the image:
+\begin{center}
+\scriptsize
+\begin{minipage}{0.95\linewidth}
+\begin{verbatim}
+openssl cms -verify -binary -inform DER -in 0102030405060708.webp.p7m \
+        -CAfile app/HostCert/HostCert.Cer -out check.webp
+\end{verbatim}
+\end{minipage}
+\end{center}
+On the phone, \RefFunc{GraphicSet} also checks that a card with that identifier is stored, and that the image is WebP and decodes.
+
+
+% =================================================================================================================
 \section{Debugging a .p7m file}                            \label{sect:AppxDebugP7m}
 
-The file names below follow section \ref{sect:AppxMakeP7m}: \texttt{signed.der} is the signed file before encryption, and \texttt{card.p7m} the file sent to the phone.
+The file names below follow section \ref{sect:AppxMakeP7m}: \texttt{signed.der} is the signed file before encryption, and \texttt{card.json.p7m} the file sent to the phone.
 When an import fails, the GUI's log names the step that failed, and Logcat (tag \texttt{VCard}) gives the detail.
 The checks below find the usual causes on the host.
 The host cannot simply decrypt the file: only the application key's private half can, and that never leaves the phone's Keystore.
@@ -149,7 +202,7 @@ For a PEM file, use \texttt{-inform PEM} in place of \texttt{-inform DER}.
 \scriptsize
 \begin{minipage}{0.9\linewidth}
 \begin{verbatim}
-openssl cms -cmsout -print -inform DER -in card.p7m | grep -A2 issuerAndSerial
+openssl cms -cmsout -print -inform DER -in card.json.p7m | grep -A2 issuerAndSerial
 openssl x509 -in AppCert.Cer -noout -subject -text | grep -A1 "Serial Number"
 \end{verbatim}
 \end{minipage}
@@ -164,7 +217,7 @@ openssl x509 -in AppCert.Cer -noout -subject -text | grep -A1 "Serial Number"
 \scriptsize
 \begin{minipage}{0.9\linewidth}
 \begin{verbatim}
-openssl asn1parse -inform DER -in card.p7m | grep OBJECT
+openssl asn1parse -inform DER -in card.json.p7m | grep OBJECT
 \end{verbatim}
 \end{minipage}
 \end{center}
@@ -210,16 +263,16 @@ openssl req -x509 -newkey rsa:2048 -nodes -keyout test.key -out test.crt \
 
 openssl cms -encrypt -binary -in signed.der -outform DER -aes-256-cbc \
         -recip AppCert.Cer -recip test.crt -keyopt rsa_padding_mode:oaep \
-        -keyopt rsa_oaep_md:sha256 -keyopt rsa_mgf1_md:sha256 -out debug.p7m
+        -keyopt rsa_oaep_md:sha256 -keyopt rsa_mgf1_md:sha256 -out debug.json.p7m
 
-openssl cms -decrypt -binary -inform DER -in debug.p7m \
+openssl cms -decrypt -binary -inform DER -in debug.json.p7m \
         -recip test.crt -inkey test.key -out decrypted.der
 openssl cms -verify -binary -inform DER -in decrypted.der \
         -CAfile app/HostCert/HostCert.Cer -out decrypted.json
 \end{verbatim}
 \end{minipage}
 \end{center}
-          The phone imports \texttt{debug.p7m} just as it would \texttt{card.p7m}.
+          The phone imports \texttt{debug.json.p7m} just as it would \texttt{card.json.p7m}.
           Never send a file with a test recipient outside development: anyone holding \texttt{test.key} can read the card's secrets.
 
     \item \textbf{Is the JSON itself a valid card?}

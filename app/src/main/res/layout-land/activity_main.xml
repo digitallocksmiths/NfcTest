@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Landscape: log text box on the left, buttons in a 2 x 3 grid to its right.
-     The button area is a fixed width; more buttons add rows below (append their ids to
-     buttonFlow's constraint_referenced_ids). Button size, padding and label sizing are in
-     the GridButton style (values/styles.xml).
-     Keep the button ids in step with layout/activity_main.xml: MainActivity looks them all up,
-     and a button missing here crashes the app in landscape. -->
+<!-- Landscape: on the left, the card name banner and the log text box below it, full height.
+     On the right, a column 3 buttons wide: the card's picture with its title overlaid, then
+     the buttons in a 3 x 2 grid at the bottom. The picture takes the height the buttons leave,
+     keeping its bank card shape (856:540); a landscape screen is too short for 3 rows of buttons
+     and a picture.
+     Column: 3 x 100dp + 2 x 8dp gaps = 316dp. Button size, padding and label sizing are in the
+     GridButton style (values/styles.xml); the title overlay is the CardTitleOverlay style.
+     Keep the ids in step with layout/activity_main.xml: MainActivity looks them all up,
+     and a view missing here crashes the app in landscape. -->
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -45,26 +48,47 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/txtTitle" />
 
-    <!-- 2 columns x 100dp + 8dp gap -->
-    <androidx.constraintlayout.helper.widget.Flow
-        android:id="@+id/buttonFlow"
-        android:layout_width="208dp"
+    <!-- The card's picture (VCard.GraphicGet). Both sizes 0dp with a ratio: the largest
+         856:540 shape that fits above the buttons and within the column. -->
+    <ImageView
+        android:id="@+id/cardImage"
+        android:layout_width="0dp"
         android:layout_height="0dp"
         android:layout_marginTop="16dp"
+        android:layout_marginBottom="8dp"
+        android:contentDescription="@string/card_image_desc"
+        android:scaleType="fitCenter"
+        app:layout_constraintDimensionRatio="856:540"
+        app:layout_constraintBottom_toTopOf="@+id/buttonFlow"
+        app:layout_constraintEnd_toEndOf="@+id/buttonFlow"
+        app:layout_constraintStart_toStartOf="@+id/buttonFlow"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- The card's title, overlaid along the bottom of its picture -->
+    <TextView
+        android:id="@+id/cardTitle"
+        style="@style/CardTitleOverlay"
+        app:layout_constraintBottom_toBottomOf="@+id/cardImage"
+        app:layout_constraintEnd_toEndOf="@+id/cardImage"
+        app:layout_constraintStart_toStartOf="@+id/cardImage" />
+
+    <!-- 3 columns x 100dp + 8dp gaps; 2 rows x 50dp + 8dp gap -->
+    <androidx.constraintlayout.helper.widget.Flow
+        android:id="@+id/buttonFlow"
+        android:layout_width="316dp"
+        android:layout_height="108dp"
         android:layout_marginEnd="16dp"
         android:layout_marginBottom="16dp"
         app:constraint_referenced_ids="buttonImportP7m,buttonExport,buttonExportCert,buttonCards,buttonDelete,buttonClose"
-        app:flow_horizontalBias="0"
         app:flow_horizontalGap="8dp"
         app:flow_horizontalStyle="packed"
-        app:flow_maxElementsWrap="2"
+        app:flow_maxElementsWrap="3"
         app:flow_verticalBias="0"
         app:flow_verticalGap="8dp"
         app:flow_verticalStyle="packed"
         app:flow_wrapMode="aligned"
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
+        app:layout_constraintEnd_toEndOf="parent" />
 
     <Button
         android:id="@+id/buttonImportP7m"

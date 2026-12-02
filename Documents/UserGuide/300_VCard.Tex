@@ -76,11 +76,27 @@ Each card has its own directory, named by its \gls{uid} as a hex string, which i
     \rowcolor[rgb]{ .863,  .902,  .945} \textbf{File} & \textbf{Content} \\    \hline
     \texttt{<root>/<UID>/VCardImageA}                & Image shadow A. \\    \hline
     \texttt{<root>/<UID>/VCardImageB}                & Image shadow B. \\    \hline
+    \texttt{<root>/<UID>/CardGraphic.webp}           & The card's picture, if it has one (section \ref{sect:VCardGraphic}). \\    \hline
     \texttt{<root>/ActiveCard}                       & The identifier of the card the service presents to a reader. \\    \hline
     \texttt{<root>/AppCert.Cer}                      & The application key's self-signed X.509 certificate, PEM encoded (section \ref{sect:VCardRsa}). \\    \hline
     \texttt{<root>/AppKeyMgf1.Txt}                   & The MGF1 digest the application key accepts for RSA-OAEP: \texttt{sha256} or \texttt{sha1}. \\    \hline
 \end{tabular}
 \end{center}
+
+\subsection{Card graphic}                                \label{sect:VCardGraphic}
+
+A card can have a picture for the GUI to show, like the card art in a wallet application.
+It is a WebP image made by the host, which signs it so the application knows it is genuine (Appendix \ref{sect:AppxGraphic}).
+The signed file is named after the card it is for, \texttt{<UID>.webp.p7m}, and \RefFunc{GraphicSet} stores the image as \texttt{CardGraphic.webp} in that card's directory.
+The picture is not secret, so it is not encrypted, and it is kept apart from the card's image: saving the card on every \textsc{Commit} would otherwise rewrite the picture too.
+
+\RefFunc{GraphicGet} returns the picture for the GUI.
+A card without one gets a placeholder, a plain grey card marked ``No card image''.
+The placeholder is this file in the project:
+\begin{center}\small\texttt{app/src/main/resources/CardGraphicPlaceholder.png}\end{center}
+Replace it, as PNG or WebP, to change it.
+
+Re-importing a card keeps its picture; deleting the card deletes it.
 
 \subsection{Shadows and tearing}
 
@@ -244,8 +260,12 @@ Because the card is reloaded on every \textsc{Select}, the service always sees t
 The GUI application uses \textbf{VCard} to manage the store of cards; it never sends \glspl{apdu} to them.
 
 \begin{itemize}
-    \item \textbf{Start up.} \RefFunc{Initialize}, then load the active card to show its name and title.
-    \item \textbf{Import P7M.} Calls \RefFunc{ImageImportP7m} for a signed and encrypted \texttt{.p7m} file; its picker lists only \texttt{.p7m} files.
+    \item \textbf{Start up.} \RefFunc{Initialize}, then load the active card and show it:
+          its name in the banner at the top of the screen, and its picture from \RefFunc{GraphicGet}, with its title overlaid along the bottom.
+          In portrait the picture sits under the banner, above the log; in landscape it sits above the buttons.
+          The display is refreshed whenever the active card changes: import, choosing a card, or deleting one.
+    \item \textbf{Import P7M.} Calls \RefFunc{ImageImportP7m} for a signed and encrypted \texttt{.p7m} file; its picker lists only the \texttt{.json.p7m} files in the application's public folder, so card graphic files (\texttt{.webp.p7m}) are not offered.
+          After a successful import, if the same folder holds the card's graphic, \texttt{<card id>.webp.p7m}, it is delivered with \RefFunc{GraphicSet}; a bad graphic is reported in the log, but the card stays imported.
           The new card is stored, and \RefFunc{ActiveCardIdSet} makes it the active card.
           There is no button for importing plain JSON.
     \item \textbf{Export JSON.} The service may have changed the image since the GUI loaded it, so the GUI reloads the active card before calling \RefFunc{ImageExportJson}.

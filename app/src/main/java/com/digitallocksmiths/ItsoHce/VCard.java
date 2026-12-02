@@ -4,6 +4,7 @@ import static java.lang.System.arraycopy;
 
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
+import android.graphics.BitmapFactory;
 import android.os.Build;
 import android.util.Base64;
 import android.util.Log;
@@ -39,6 +40,7 @@ import java.security.ProviderException;
 import java.security.cert.CertificateException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Scanner;
 
 import org.jetbrains.annotations.Contract;
@@ -626,7 +628,8 @@ public abstract class VCard {
             vc.JsonParse(jsonCardImage);                                                            // let it parse itself
 
             vc.nvm = new Nvm(szImageRoot + vc.CardIdGet());                                         // parsing went well so this UID's directory
-            vc.nvm.WipeDirectory();                                                                 //      loses any older image of the same card
+            new File(vc.nvm.szImageDir, szFileNameA).delete();                                      //      loses any older image of the same card
+            new File(vc.nvm.szImageDir, szFileNameB).delete();                                      //      (but keeps its graphic)
             KeysDelete(vc.CardIdGet());                                                             //      and its keys: the new image gets fresh ones
             vc.ImageSave();                                                                         // Now save the new one.
 
@@ -656,17 +659,8 @@ public abstract class VCard {
     //      parses.
     // ===============================================
     public static VCard ImageImportP7m(String szP7mFilename) throws VirtualCardException {
-        File   file = new File(szP7mFilename);
-        byte[] baFile;
-        try (InputStream in = new java.io.FileInputStream(file)) {                                   // a plain stream: java.nio.file needs Android 8, minSdk is 7
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] baChunk = new byte[4096];
-            for (int n; (n = in.read(baChunk)) > 0; ) { out.write(baChunk, 0, n); }
-            baFile = out.toByteArray();
-        }
-        catch (IOException e) {
-            throw new VirtualCardException("Error opening file: " + szP7mFilename);
-        }
+        File   file   = new File(szP7mFilename);
+        byte[] baFile = FileReadAll(file);
 
         byte[] baSigned = P7mDecrypt(PemToDer(baFile), file.getName());                             // EnvelopedData -> SignedData
         byte[] baJson   = P7mVerify(baSigned, file.getName());                                      // SignedData    -> JSON, signed by the host
@@ -685,6 +679,22 @@ public abstract class VCard {
 
     private static final java.security.Provider bcProvider = new org.bouncycastle.jce.provider.BouncyCastleProvider();  // used by instance, never registered:
                                                                                                     //      Android has its own cut-down "BC"
+
+    private static byte[] FileReadAll(File file) throws VirtualCardException {                      // a whole file; a plain stream, as java.nio.file needs Android 8
+        try (InputStream in = new java.io.FileInputStream(file)) {
+            return StreamReadAll(in);
+        }
+        catch (IOException e) {
+            throw new VirtualCardException("Error opening file: " + file.getName());
+        }
+    }
+
+    private static byte[] StreamReadAll(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] baChunk = new byte[4096];
+        for (int n; (n = in.read(baChunk)) > 0; ) { out.write(baChunk, 0, n); }
+        return out.toByteArray();
+    }
 
     private static byte[] PemToDer(byte[] baFile) {                                                 // PEM armoured CMS -> DER; DER passes straight through
         String szText = new String(baFile, StandardCharsets.US_ASCII);
@@ -865,6 +875,106 @@ public abstract class VCard {
             throw new VirtualCardException("Error writing file: " + szJsonFilename);
         }
     };
+
+
+    // =============================================================================================
+    // Card graphic
+    //      A picture of the card for the GUI: a WebP image, signed by the host.
+    //          <card id>.webp.p7m          the host's file: SignedData, one signer
+    //                                      (HostCert), the WebP encapsulated. Not
+    //                                      encrypted: card art is not secret.
+    //          <root>/<card id>/CardGraphic.webp   where it is kept
+    //      The file name says which card it is for. It is not covered by the
+    //      signature, so a genuine graphic could be renamed onto another card.
+    //      A card without a graphic shows the placeholder, the Java resource
+    //      /CardGraphicPlaceholder.png (app/src/main/resources): replace that
+    //      file to change it. PNG or WebP: BitmapFactory decodes both.
+    //
+    static final String szGraphicFile        = "CardGraphic.webp";
+    static final String szGraphicSuffix      = ".webp.p7m";
+    static final String szGraphicPlaceholder = "/CardGraphicPlaceholder.png";
+    static final int    iGraphicMaxSize      = 1024 * 1024;                  // a card face is tens of KB; refuse anything silly
+
+    // ===============================================
+    // GraphicSet:
+    //      verify a host-signed graphic and store it
+    //      for the card its file name names.
+    //      Returns that card's id.
+    // ===============================================
+    public static String GraphicSet(String szSignedImageFilename) throws VirtualCardException {
+        File   file   = new File(szSignedImageFilename);
+        String szName = file.getName();
+        if (!szName.toLowerCase(Locale.ROOT).endsWith(szGraphicSuffix)) {
+            throw new VirtualCardException("Not a card graphic file (<card id>" + szGraphicSuffix + "): " + szName);
+        }
+        String szCardId = szName.substring(0, szName.length() - szGraphicSuffix.length()).toUpperCase(Locale.ROOT);
+        File   dir      = new File(szImageRoot + szCardId);
+        if (!szCardId.matches("[0-9A-F]+") || !dir.isDirectory()) {                                 // only for a card we hold
+            throw new VirtualCardException("No stored card " + szCardId + ": " + szName);
+        }
+
+        byte[] baImage = P7mVerify(PemToDer(FileReadAll(file)), szName);                            // signed by the host, or refused
+        if (baImage.length > iGraphicMaxSize) {
+            throw new VirtualCardException("Card graphic larger than " + (iGraphicMaxSize / 1024) + " KB: " + szName);
+        }
+        if (!IsWebP(baImage)) {
+            throw new VirtualCardException("Card graphic is not a WebP image: " + szName);
+        }
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inJustDecodeBounds = true;                                                          // check it decodes, without decoding it
+        BitmapFactory.decodeByteArray(baImage, 0, baImage.length, options);
+        if ((options.outWidth <= 0) || (options.outHeight <= 0)) {
+            throw new VirtualCardException("Card graphic cannot be decoded: " + szName);
+        }
+
+        File tmp = new File(dir, szGraphicFile + ".tmp");                                           // write then rename: never half a picture
+        try (FileOutputStream out = new FileOutputStream(tmp)) {
+            out.write(baImage);
+        }
+        catch (IOException e) {
+            throw new VirtualCardException("Error writing card graphic: " + szCardId);
+        }
+        if (!tmp.renameTo(new File(dir, szGraphicFile))) {
+            throw new VirtualCardException("Error storing card graphic: " + szCardId);
+        }
+        Log.d(TAG, "GraphicSet: " + szCardId + " " + options.outWidth + " x " + options.outHeight);
+        return szCardId;
+    }
+
+    // ===============================================
+    // GraphicGet:
+    //      the card's picture, as image file bytes
+    //      for BitmapFactory.decodeByteArray: its
+    //      graphic if it has one, else the
+    //      placeholder. null only if the placeholder
+    //      resource is missing too.
+    // ===============================================
+    public static byte[] GraphicGet(String szCardId) {
+        if (szCardId != null) {
+            File file = new File(szImageRoot + szCardId, szGraphicFile);
+            if (file.isFile()) {
+                try (InputStream in = new java.io.FileInputStream(file)) {
+                    return StreamReadAll(in);
+                }
+                catch (IOException e) {
+                    Log.d(TAG, "GraphicGet: " + szCardId + ": " + e.getMessage());                  // fall back to the placeholder
+                }
+            }
+        }
+        try (InputStream in = VCard.class.getResourceAsStream(szGraphicPlaceholder)) {
+            return (in == null) ? null : StreamReadAll(in);
+        }
+        catch (IOException e) {
+            Log.d(TAG, "GraphicGet: placeholder: " + e.getMessage());
+            return null;
+        }
+    }
+
+    private static boolean IsWebP(byte[] ba) {                                                      // "RIFF" <size> "WEBP"
+        return (ba.length >= 12) &&
+               (ba[0] == 'R') && (ba[1] == 'I') && (ba[2]  == 'F') && (ba[3]  == 'F') &&
+               (ba[8] == 'W') && (ba[9] == 'E') && (ba[10] == 'B') && (ba[11] == 'P');
+    }
 
 
     // =============================================================================================
