@@ -101,6 +101,7 @@ public abstract class VCard {
     static final String szAppKeyAlias    = "VCard.AppRsa";              // the application key: one RSA key pair for all cards
     static final String szAppCertFile    = "AppCert.Cer";               // its certificate, in the image root
     static final String szAppCertSubject = "CN=VCard Application Key";
+    static final String szAppMgf1File    = "AppKeyMgf1.Txt";            // OpenSSL name of the MGF1 digest the app key accepts: sha256 or sha1
     static final int    iRsaKeySize     = 2048;
     static final int    iRsaCertYears   = 25;                           // validity of the self-signed certificate
 
@@ -332,7 +333,7 @@ public abstract class VCard {
                     KeyGenParameterSpec.Builder spec = new KeyGenParameterSpec.Builder(szAlias,
                                                            KeyProperties.PURPOSE_SIGN    | KeyProperties.PURPOSE_VERIFY |
                                                            KeyProperties.PURPOSE_DECRYPT | KeyProperties.PURPOSE_ENCRYPT); // fixed at creation: can't be added later
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {                    // Android 14+: OAEP's MGF1 may use SHA-256 too
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {                   // Android 15+ (API 35): OAEP's MGF1 may use SHA-256 too
                         spec.setMgf1Digests(KeyProperties.DIGEST_SHA256);                                   //      (older Keystores allow only SHA-1 for MGF1)
                     }
                     if (fStrongBox && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) { spec.setIsStrongBoxBacked(true); }
@@ -350,6 +351,9 @@ public abstract class VCard {
                 });
                 Log.d(TAG, "AppKeyEnsure: created " + szAlias + " in " + KeySecurityLevel(keyStore.getKey(szAlias, null)));
                 RequireSecureHardware(szAlias);                                                     // TEE at least, or no app key and no app
+                try (FileWriter writer = new FileWriter(new File(szImageRoot, szAppMgf1File))) {    // record the MGF1 digest the key accepts: fixed now,
+                    writer.write(Mgf1ForNewKey());                                                  //      even if Android is updated later
+                }
             }
 
             File cert = new File(szImageRoot, szAppCertFile);
@@ -388,6 +392,29 @@ public abstract class VCard {
             Log.d(TAG, "AppPublicKeyGet: " + e.getMessage());
             return null;
         }
+    }
+
+    // ===============================================
+    // AppKeyMgf1Get:
+    //      the MGF1 digest, as OpenSSL names it
+    //      (sha256 or sha1), that a .p7m for this
+    //      phone must use with RSA-OAEP. Fixed when
+    //      the app key was made: SHA-256 needs
+    //      Android 15 at that moment.
+    // ===============================================
+    public static String AppKeyMgf1Get() {
+        try (BufferedReader reader = new BufferedReader(new FileReader(new File(szImageRoot, szAppMgf1File)))) {
+            String sz = reader.readLine();
+            if ((sz != null) && !sz.trim().isEmpty()) { return sz.trim(); }
+        }
+        catch (IOException e) {
+            Log.d(TAG, "AppKeyMgf1Get: " + e.getMessage());
+        }
+        return Mgf1ForNewKey();                                                                     // no record: what a key made now would accept
+    }
+
+    private static String Mgf1ForNewKey() {                                                         // mirrors the setMgf1Digests test in AppKeyEnsure
+        return (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) ? "sha256" : "sha1";
     }
 
     protected static PrivateKey AppPrivateKey() {                                                   // for the subclasses: a Keystore handle, the key itself never leaves it
@@ -655,8 +682,11 @@ public abstract class VCard {
     public static VCard ImageImportP7m(String szP7mFilename) throws VirtualCardException {
         File   file = new File(szP7mFilename);
         byte[] baFile;
-        try {
-            baFile = java.nio.file.Files.readAllBytes(file.toPath());
+        try (InputStream in = new java.io.FileInputStream(file)) {                                   // a plain stream: java.nio.file needs Android 8, minSdk is 7
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] baChunk = new byte[4096];
+            for (int n; (n = in.read(baChunk)) > 0; ) { out.write(baChunk, 0, n); }
+            baFile = out.toByteArray();
         }
         catch (IOException e) {
             throw new VirtualCardException("Error opening file: " + szP7mFilename);
@@ -713,6 +743,7 @@ public abstract class VCard {
         if (!org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers.id_RSAES_OAEP.getId().equals(recipient.getKeyEncryptionAlgOID())) {
             throw new VirtualCardException("Key transport is not RSA-OAEP: " + szName);
         }
+        OaepCheck(recipient, szName);                                                               // a clear message beats "Decryption failed"
 
         try {
             return recipient.getContent(new KeystoreOaepRecipient(AppPrivateKey()).setContentProvider(bcProvider));
@@ -721,6 +752,38 @@ public abstract class VCard {
             Log.d(TAG, "P7mDecrypt: " + e.getMessage());
             throw new VirtualCardException("Decryption failed: " + szName);
         }
+    }
+
+    // The file's OAEP digests against what the app key accepts: SHA-256 for OAEP itself,
+    // and the MGF1 digest recorded when the key was made (AppKeyMgf1Get).
+    private static void OaepCheck(org.bouncycastle.cms.RecipientInformation recipient, String szName) throws VirtualCardException {
+        String szMd, szMgf1;
+        try {
+            byte[] baParams = recipient.getKeyEncryptionAlgParams();
+            org.bouncycastle.asn1.pkcs.RSAESOAEPparams oaep = (baParams == null)                    // absent: the defaults, SHA-1 throughout
+                    ? new org.bouncycastle.asn1.pkcs.RSAESOAEPparams()
+                    : org.bouncycastle.asn1.pkcs.RSAESOAEPparams.getInstance(org.bouncycastle.asn1.ASN1Primitive.fromByteArray(baParams));
+            szMd   = OpenSslDigestName(oaep.getHashAlgorithm());
+            szMgf1 = OpenSslDigestName(org.bouncycastle.asn1.x509.AlgorithmIdentifier.getInstance(oaep.getMaskGenAlgorithm().getParameters()));
+        }
+        catch (IOException | RuntimeException e) {
+            throw new VirtualCardException("RSA-OAEP parameters unreadable: " + szName);
+        }
+        if (!"sha256".equals(szMd)) {
+            throw new VirtualCardException("RSA-OAEP digest is " + szMd + ", must be sha256 (-keyopt rsa_oaep_md:sha256): " + szName);
+        }
+        String szNeeded = AppKeyMgf1Get();
+        if (!szNeeded.equals(szMgf1)) {
+            throw new VirtualCardException("RSA-OAEP MGF1 digest is " + szMgf1 + ", but this phone's key needs " + szNeeded
+                                         + ": make the file with -keyopt rsa_mgf1_md:" + szNeeded + ": " + szName);
+        }
+    }
+
+    private static String OpenSslDigestName(org.bouncycastle.asn1.x509.AlgorithmIdentifier alg) {  // OpenSSL's name for a digest, for messages
+        org.bouncycastle.asn1.ASN1ObjectIdentifier oid = alg.getAlgorithm();
+        if (org.bouncycastle.asn1.nist.NISTObjectIdentifiers.id_sha256.equals(oid)) { return "sha256"; }
+        if (org.bouncycastle.asn1.oiw.OIWObjectIdentifiers.idSHA1.equals(oid))      { return "sha1";   }
+        return oid.getId();
     }
 
     // Bouncy Castle recipient whose RSA-OAEP key unwrap runs in the Android Keystore:

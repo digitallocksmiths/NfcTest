@@ -441,6 +441,7 @@ public class MainActivity extends AppCompatActivity {
         try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {                  // replaces any earlier export
             out.write(szPem.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
             Print("Export cert: " + file.getPath() + "\n");
+            Print("Make .p7m files for this phone with -keyopt rsa_mgf1_md:" + VCard.AppKeyMgf1Get() + "\n");
         }
         catch (IOException e) {
             Print("Export cert failed: " + e.getMessage() + "\n");

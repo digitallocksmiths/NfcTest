@@ -74,6 +74,7 @@ Each card has its own directory, named by its \gls{uid} as a hex string, which i
     \texttt{<root>/<UID>/VCardImageB}                & Image shadow B. \\    \hline
     \texttt{<root>/ActiveCard}                       & The identifier of the card the service presents to a reader. \\    \hline
     \texttt{<root>/AppCert.Cer}                      & The application key's self-signed X.509 certificate, PEM encoded (section \ref{sect:VCardRsa}). \\    \hline
+    \texttt{<root>/AppKeyMgf1.Txt}                   & The MGF1 digest the application key accepts for RSA-OAEP: \texttt{sha256} or \texttt{sha1}. \\    \hline
 \end{tabular}
 \end{center}
 
@@ -116,9 +117,10 @@ Importing, saving or deleting cards does not touch it.
 It only goes when the application is uninstalled or its data is cleared, which empties its Keystore.
 
 The key pair is made for signing (SHA-256 with PKCS\#1 v1.5 or PSS padding) and for decryption (OAEP with SHA-256, or PKCS\#1 v1.5 padding).
-For OAEP, the mask generation function MGF1 also uses SHA-256 on Android 14 and later.
+For OAEP, the mask generation function MGF1 also uses SHA-256 on Android 15 and later.
 Earlier versions of the Keystore only support SHA-1 for MGF1, so on those devices the key is created without the SHA-256 option and the sender must use SHA-1 for MGF1.
-These permissions are fixed when the key is generated.
+These permissions are fixed when the key is generated: a phone updated to Android 15 later keeps a key that needs SHA-1.
+So the choice is recorded when the key is made, in \texttt{AppKeyMgf1.Txt} (\texttt{sha256} or \texttt{sha1}), and \RefFunc{AppKeyMgf1Get} reports it.
 When it is generated, the Keystore issues a self-signed X.509 certificate for the public key, with subject \texttt{CN=VCard Application Key} and a validity of 25 years.
 The certificate is exported in PEM format (Base64 text between \texttt{BEGIN CERTIFICATE} and \texttt{END CERTIFICATE} lines) to \texttt{AppCert.Cer} in the image root.
 If the file is missing, \RefFunc{Initialize} exports it again from the Keystore; the key pair is not regenerated.
@@ -245,6 +247,7 @@ The GUI application uses \textbf{VCard} to manage the store of cards; it never s
     \item \textbf{Export Cert.} Writes the application key's certificate, from \RefFunc{AppPublicKeyGet}, to \texttt{AppCert.Cer} in the application's public folder, next to the JSON images.
           A host needs this file to make \texttt{.p7m} files for this phone (\RefFunc{ImageImportP7m}).
           An earlier export is replaced.
+          The log also shows the MGF1 setting the host must use for this phone, e.g.\ \texttt{-keyopt rsa\_mgf1\_md:sha1}.
     \item \textbf{Choose a card.} \RefFunc{CardList} fills the card picker; \RefFunc{ActiveCardIdSet} records the choice. The service picks it up on the next \textsc{Select}.
     \item \textbf{Delete.} \RefFunc{Delete}, with the GUI supplying the dialogs. The card is reloaded first so the decision is made on its current image.
 \end{itemize}

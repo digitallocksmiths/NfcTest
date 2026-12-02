@@ -47,6 +47,7 @@ This chapter lists every method of the \textbf{VCard} class (chapter \ref{chap:V
     \texttt{Delete}             & Delete the card, if its subclass allows it.                & \ref{sect:Delete}             \\    \hline
     \texttt{CardIdGet}          & The card's identifier.                                     & \ref{sect:CardIdGet}          \\    \hline
     \texttt{AppPublicKeyGet}    & The application key's certificate (PEM).                 & \ref{sect:AppPublicKeyGet}    \\    \hline
+    \texttt{AppKeyMgf1Get}      & The MGF1 digest a \texttt{.p7m} for this phone must use.  & \ref{sect:AppKeyMgf1Get}      \\    \hline
     \texttt{HostPublicKeyGet}   & The host's certificate, built into the app.                & \ref{sect:HostPublicKeyGet}   \\    \hline
     \texttt{NameGet}, \texttt{NameSet}   & The card's display name.                          & \ref{sect:NameGet}            \\    \hline
     \texttt{TitleGet}, \texttt{TitleSet} & The card's display title.                         & \ref{sect:TitleGet}           \\    \hline
@@ -102,7 +103,7 @@ The host signs the JSON with its private key, then encrypts the result to this a
     \hline
     \rowcolor[rgb]{ .863,  .902,  .945} \textbf{Layer} & \textbf{Requirements} \\    \hline
     EnvelopedData (outer) & One recipient must be the application key (\texttt{AppCert.Cer}), identified by issuer and serial number.
-                            Key transport must be RSA-OAEP with SHA-256 (MGF1 SHA-256 on Android 14 and later, SHA-1 earlier; section \ref{sect:VCardRsa}).
+                            Key transport must be RSA-OAEP with SHA-256 (MGF1 SHA-256 on Android 15 and later, SHA-1 earlier; section \ref{sect:VCardRsa}).
                             Content encryption: AES-CBC, e.g.\ \texttt{aes-256-cbc}. \\    \hline
     SignedData (inner)    & Exactly one signer, which must be the host certificate built into the application (\texttt{HostCert.Cer}, section \ref{sect:HostPublicKeyGet}).
                             The JSON must be encapsulated in the file, not detached. \\    \hline
@@ -116,6 +117,8 @@ The file may be DER, or PEM with \texttt{-----BEGIN CMS-----} or \texttt{-----BE
 The file must decrypt with the application key, the host signature must verify, and the JSON must parse.
 Only then is the card stored, replacing any card with the same \gls{uid}.
 If any step fails, \texttt{VirtualCardException} is thrown, saying which step, and nothing is stored.
+Before decrypting, the OAEP settings in the file are compared with what the application key accepts (\RefFunc{AppKeyMgf1Get}).
+A mismatch gives a message naming the setting to use, such as \emph{make the file with -keyopt rsa\_mgf1\_md:sha1}, rather than a bare decryption failure.
 The decrypted JSON holds the card's secrets in clear, so its buffer is overwritten as soon as it has been parsed.
 
 \textbf{How the keys are used.}
@@ -144,7 +147,123 @@ openssl cms -encrypt -binary -in signed.der -outform DER -aes-256-cbc \
 \end{minipage}
 \end{center}
 
-For a phone running Android 13 or earlier, use \texttt{rsa\_mgf1\_md:sha1} instead.
+For a phone running Android 14 or earlier, use \texttt{rsa\_mgf1\_md:sha1} instead.
+
+\textbf{A PEM (text) file instead.}
+The import accepts PEM as well as DER.
+A PEM file is plain ASCII, so it survives e-mail and copy and paste.
+Only the encryption step changes: \texttt{-outform PEM}.
+The signing step is the same, because the signed data is an intermediate file that is encrypted as it stands:
+
+\begin{center}
+\scriptsize
+\begin{minipage}{0.95\linewidth}
+\begin{verbatim}
+openssl cms -sign -binary -nodetach -in card.json \
+        -signer HostCert.Cer -inkey host.key -outform DER -out signed.der
+
+openssl cms -encrypt -binary -in signed.der -outform PEM -aes-256-cbc \
+        -recip AppCert.Cer -keyopt rsa_padding_mode:oaep \
+        -keyopt rsa_oaep_md:sha256 -keyopt rsa_mgf1_md:sha256 -out card.p7m
+\end{verbatim}
+\end{minipage}
+\end{center}
+
+The result is Base64 text between \texttt{-----BEGIN CMS-----} and \texttt{-----END CMS-----} lines.
+The same Android 14 note applies.
+
+\textbf{Debugging a file with OpenSSL.}
+When an import fails, the GUI's log names the step that failed, and Logcat (tag \texttt{VCard}) gives the detail.
+The checks below find the usual causes on the host.
+The host cannot simply decrypt the file: only the application key's private half can, and that never leaves the phone's Keystore.
+Step 4 shows how to make a test file the host \emph{can} decrypt.
+For a PEM file, use \texttt{-inform PEM} in place of \texttt{-inform DER}.
+
+\begin{enumerate}
+    \item \textbf{Is it addressed to this phone?}
+          The file names its recipient by issuer and serial number.
+          They must match the \texttt{AppCert.Cer} the phone has \emph{now}: export it again with \textit{Export Cert} if the application has been reinstalled or its data cleared.
+\begin{center}
+\scriptsize
+\begin{minipage}{0.9\linewidth}
+\begin{verbatim}
+openssl cms -cmsout -print -inform DER -in card.p7m | grep -A2 issuerAndSerial
+openssl x509 -in AppCert.Cer -noout -subject -text | grep -A1 "Serial Number"
+\end{verbatim}
+\end{minipage}
+\end{center}
+          The issuer is always \texttt{CN=VCard Application Key}, on every phone; the serial number is what identifies the key.
+          It is the time the key was made, in milliseconds, so it is small, and OpenSSL prints a small serial in \emph{decimal} (e.g.\ \texttt{1764682800123}).
+          The second command prints it in decimal too, with the hex in brackets.
+          Do not compare with \texttt{openssl x509 -serial}: that prints hex only (\texttt{019ADF4A9BFB}), which looks like a different number but is the same one.
+
+    \item \textbf{Are the OAEP settings right for this phone?}
+\begin{center}
+\scriptsize
+\begin{minipage}{0.9\linewidth}
+\begin{verbatim}
+openssl asn1parse -inform DER -in card.p7m | grep OBJECT
+\end{verbatim}
+\end{minipage}
+\end{center}
+          Look for \texttt{rsaesOaep} followed by \texttt{sha256}, the OAEP digest, which must be SHA-256.
+          If \texttt{mgf1} and a second \texttt{sha256} follow, MGF1 uses SHA-256, as Android 15 and later need.
+          If there is no \texttt{mgf1} line, MGF1 uses SHA-1: SHA-1 is the default, so the file does not record it.
+          That is what Android 14 and earlier need.
+          The content encryption, \texttt{aes-256-cbc}, appears further down.
+
+    \item \textbf{Is it signed by the host the application trusts?}
+          Check the signed file from the first OpenSSL step, before it was encrypted, against the certificate \emph{built into the application}, \texttt{app/HostCert/HostCert.Cer} in the project (or the file given with \texttt{-PhostCert}):
+\begin{center}
+\scriptsize
+\begin{minipage}{0.9\linewidth}
+\begin{verbatim}
+openssl cms -verify -binary -inform DER -in signed.der \
+        -CAfile app/HostCert/HostCert.Cer -out check.json
+\end{verbatim}
+\end{minipage}
+\end{center}
+          \texttt{CMS Verification successful} means the application will accept the signature, and \texttt{check.json} holds the JSON as signed.
+          \texttt{Verification failure} means the file was signed with a different key from the one the application was built with.
+          Comparing fingerprints shows the same thing:
+\begin{center}
+\scriptsize
+\begin{minipage}{0.9\linewidth}
+\begin{verbatim}
+openssl x509 -in app/HostCert/HostCert.Cer -noout -fingerprint -sha256
+openssl x509 -in host.crt -noout -fingerprint -sha256
+\end{verbatim}
+\end{minipage}
+\end{center}
+
+    \item \textbf{Decrypt it on the host.}
+          A file can have more than one recipient, and the application uses only the one that is its own key.
+          For debugging, add a test recipient with a key pair the host holds, then decrypt and verify the file exactly as the phone would:
+\begin{center}
+\scriptsize
+\begin{minipage}{0.9\linewidth}
+\begin{verbatim}
+openssl req -x509 -newkey rsa:2048 -nodes -keyout test.key -out test.crt \
+        -days 30 -subj "/CN=debug test"
+
+openssl cms -encrypt -binary -in signed.der -outform DER -aes-256-cbc \
+        -recip AppCert.Cer -recip test.crt -keyopt rsa_padding_mode:oaep \
+        -keyopt rsa_oaep_md:sha256 -keyopt rsa_mgf1_md:sha256 -out debug.p7m
+
+openssl cms -decrypt -binary -inform DER -in debug.p7m \
+        -recip test.crt -inkey test.key -out decrypted.der
+openssl cms -verify -binary -inform DER -in decrypted.der \
+        -CAfile app/HostCert/HostCert.Cer -out decrypted.json
+\end{verbatim}
+\end{minipage}
+\end{center}
+          The phone imports \texttt{debug.p7m} just as it would \texttt{card.p7m}.
+          Never send a file with a test recipient outside development: anyone holding \texttt{test.key} can read the card's secrets.
+
+    \item \textbf{Is the JSON itself a valid card?}
+          If the import fails only after decrypting and verifying (\texttt{Error parsing Json}), import the plain \texttt{card.json} with \textit{Import JSON}.
+          It should fail the same way, and the problem is in the card description, not the \texttt{.p7m}.
+\end{enumerate}
 
 
 % ================================================================================================================= ImageExportJson
@@ -219,6 +338,17 @@ The text includes the \texttt{BEGIN CERTIFICATE} and \texttt{END CERTIFICATE} li
 It is the same for every card, so no card needs to be loaded.
 
 Returns \keyw{null} if the certificate file cannot be read, for instance before \RefFunc{Initialize} has run.
+
+
+% ================================================================================================================= AppKeyMgf1Get
+\SubPrototype{public static String}{AppKeyMgf1Get}{}
+
+Returns the MGF1 digest that RSA-OAEP must use in a \texttt{.p7m} file for this phone, as OpenSSL names it: \texttt{sha256} or \texttt{sha1}.
+It is the value for \texttt{-keyopt rsa\_mgf1\_md:} when making the file (\RefFunc{ImageImportP7m}).
+
+The answer depends on the Android version when the application key was made, not the one running now, because the key's permissions are fixed at creation (section \ref{sect:VCardRsa}).
+\RefFunc{Initialize} records it in \texttt{AppKeyMgf1.Txt} when it makes the key.
+If that file cannot be read, the method answers for a key made now: \texttt{sha256} on Android 15 and later, \texttt{sha1} before.
 
 
 % ================================================================================================================= HostPublicKeyGet
@@ -511,6 +641,7 @@ They are listed here so the class can be maintained.
     \texttt{KeyGet}                     & Fetch, or create, an image key.                              & \ref{sect:KeyGet}                 \\    \hline
     \texttt{KeyDelete}, \texttt{KeysDelete} & Delete keys.                                             & \ref{sect:KeyDelete}              \\    \hline
     \texttt{AppKeyEnsure}               & Make the application key and its certificate.                & \ref{sect:AppKeyEnsure}           \\    \hline
+    \texttt{Mgf1ForNewKey}              & The MGF1 digest a key made now accepts.                      & \ref{sect:Mgf1ForNewKey}          \\    \hline
     \texttt{GenerateStrongest}          & Generate a key in the strongest storage.                     & \ref{sect:GenerateStrongest}      \\    \hline
     \texttt{RequireSecureHardware}      & Refuse a key that is software only.                          & \ref{sect:RequireSecureHardware}  \\    \hline
     \texttt{KeyInfoGet}, \texttt{KeyIsHardwareBacked}, \texttt{KeySecurityLevel} & Where a key is stored. & \ref{sect:KeyInfoGet}  \\    \hline
@@ -518,6 +649,7 @@ They are listed here so the class can be maintained.
     \multicolumn{3}{|l|}{\textit{.p7m import}} \\    \hline
     \texttt{PemToDer}                   & Remove PEM armour.                                           & \ref{sect:PemToDer}               \\    \hline
     \texttt{P7mDecrypt}                 & Decrypt the EnvelopedData layer.                             & \ref{sect:P7mDecrypt}             \\    \hline
+    \texttt{OaepCheck}, \texttt{OpenSslDigestName} & Check the file's OAEP digests.                   & \ref{sect:OaepCheck}              \\    \hline
     \texttt{P7mVerify}                  & Verify the SignedData layer.                                 & \ref{sect:P7mVerify}              \\    \hline
     \end{tabular}%
   \label{tab:VCardPrivate}%
@@ -610,7 +742,14 @@ Delete one Keystore entry, or both of a card's image keys.
 
 Called by \RefFunc{Initialize}.
 Generates the application key if it does not exist, and exports its certificate to \texttt{AppCert.Cer} if that file is missing (section \ref{sect:VCardRsa}).
+When it makes the key, it also records the MGF1 digest the key accepts in \texttt{AppKeyMgf1.Txt}.
 An existing key is never changed.
+
+% ================================================================================================================= Mgf1ForNewKey
+\SubPrototype{private static String}{Mgf1ForNewKey}{}
+
+The MGF1 digest a key made now would accept: \texttt{sha256} on Android 15 and later, \texttt{sha1} before.
+It repeats the Android version test that \RefFunc{AppKeyEnsure} uses for the key's parameters; if one changes, the other must too.
 
 % ================================================================================================================= GenerateStrongest
 \SubPrototype{private static void}{GenerateStrongest}{\keyw{String} szAlias, \keyw{boolean} fTryStrongBox, \keyw{KeyMaker} maker}
@@ -649,6 +788,15 @@ Strips PEM armour and decodes the Base64 between the \texttt{BEGIN} and \texttt{
 
 Opens the EnvelopedData layer: finds the recipient that matches the application key, checks it is RSA-OAEP, and returns the decrypted content (the SignedData).
 The RSA-OAEP step is done by the private class \texttt{KeystoreOaepRecipient}, which unwraps the AES content key inside the Keystore; Bouncy Castle decrypts the rest.
+\RefFunc{OaepCheck} runs first.
+
+% ================================================================================================================= OaepCheck
+\SubPrototype{private static void}{OaepCheck}{\keyw{RecipientInformation} recipient, \keyw{String} szName}
+\AlsoPrototype{private static String}{OpenSslDigestName}{\keyw{AlgorithmIdentifier} alg}
+
+\texttt{OaepCheck} reads the OAEP parameters from the file's recipient entry; absent parameters mean the defaults, SHA-1 throughout.
+It throws \texttt{VirtualCardException} if the OAEP digest is not SHA-256, or the MGF1 digest is not the one \RefFunc{AppKeyMgf1Get} reports, naming the \texttt{-keyopt} setting to use.
+\texttt{OpenSslDigestName} gives a digest's OpenSSL name, \texttt{sha256} or \texttt{sha1}, for those messages.
 
 % ================================================================================================================= P7mVerify
 \SubPrototype{private static byte[]}{P7mVerify}{\keyw{byte[]} baSignedData, \keyw{String} szName}
