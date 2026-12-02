@@ -52,6 +52,11 @@ This chapter lists every method of the \textbf{VCard} class (chapter \ref{chap:V
     \texttt{GraphicGet}         & A card's picture, or the placeholder.                      & \ref{sect:GraphicGet}         \\    \hline
     \texttt{NameGet}, \texttt{NameSet}   & The card's display name.                          & \ref{sect:NameGet}            \\    \hline
     \texttt{TitleGet}, \texttt{TitleSet} & The card's display title.                         & \ref{sect:TitleGet}           \\    \hline
+    \texttt{ItsoShellGet}       & The card's ITSO shell, decoded; \texttt{null} if none.      & \ref{sect:ItsoShellGet}       \\    \hline
+    \texttt{ItsoDirectoryGet}   & The card's ITSO directory, decoded; \texttt{null} if none.  & \ref{sect:ItsoDirectoryGet}   \\    \hline
+    \texttt{ItsoIpeGet}         & The card's ITSO IPEs; an empty list if none.                & \ref{sect:ItsoIpeGet}         \\    \hline
+    \texttt{ItsoVrgGet}         & The card's ITSO value record groups; an empty list if none. & \ref{sect:ItsoVrgGet}         \\    \hline
+    \texttt{ItsoLogGet}   & The card's ITSO log records; an empty list if none.         & \ref{sect:ItsoLogGet}         \\    \hline
     \end{tabular}%
   \label{tab:VCardApi}%
 \end{table}%
@@ -287,6 +292,38 @@ Setting it changes the instance only; it reaches the stored image the next time 
 
 As \RefFunc{NameGet}, for the card's display title.
 
+% ================================================================================================================= ItsoShellGet
+\SubPrototype{public Shell}{ItsoShellGet}{}
+
+The card's ITSO shell as a \texttt{Shell} object, decoded from the bytes the subclass's \RefFunc{ShellGet} returns.
+\texttt{null} if the card has no shell (an empty array).
+
+% ================================================================================================================= ItsoDirectoryGet
+\SubPrototype{public Directory}{ItsoDirectoryGet}{}
+
+The card's ITSO directory as a \texttt{Directory} object, decoded from \RefFunc{DirectoryGet}'s bytes.
+A directory is read through its shell, so this is \texttt{null} if the card has no directory or no shell.
+
+% ================================================================================================================= ItsoIpeGet
+\SubPrototype{public List<Ipe>}{ItsoIpeGet}{}
+
+The card's ITSO IPEs: an \texttt{Ipe} object for each IPE that \RefFunc{IpeGet} returns, skipping empty ones.
+An empty list, never \texttt{null}, if the card has none.
+
+% ================================================================================================================= ItsoVrgGet
+\SubPrototype{public List<ValueRecordGroup>}{ItsoVrgGet}{}
+
+The card's ITSO value record groups: a \texttt{ValueRecordGroup} for each group that \RefFunc{VrgGet} returns, holding a \texttt{ValueRecord} for each of its value records.
+Empty groups and empty records are skipped.
+An empty list, never \texttt{null}, if the card has none.
+
+% ================================================================================================================= ItsoLogGet
+\SubPrototype{public List<Log>}{ItsoLogGet}{}
+
+The card's ITSO log records: a \texttt{Log} object for each record that \RefFunc{LogGet} returns, skipping empty ones.
+An empty list, never \texttt{null}, if the card has none.
+\texttt{Log} here is the ITSO class, \texttt{Itso.Log}, not Android's logger.
+
 
 % =================================================================================================================
 \section{Protected API}                                   \label{sect:VCardProtected}
@@ -342,6 +379,11 @@ That is how \textbf{CardEmulationService} calls \RefFunc{Reset}, \RefFunc{Select
     \texttt{ImageDeserialize}   & Read it back.                                                                 & \ref{sect:ImageDeserialize}  \\    \hline
     \texttt{JsonParse}          & Read the subclass's JSON members.                                             & \ref{sect:JsonParse}         \\    \hline
     \texttt{JsonExport}         & Write them.                                                                   & \ref{sect:JsonExport}        \\    \hline
+    \texttt{ShellGet}       & The card's ITSO shell.                                 & \ref{sect:ShellGet}      \\    \hline
+    \texttt{DirectoryGet}   & Its directory.                                                        & \ref{sect:DirectoryGet}  \\    \hline
+    \texttt{IpeGet}         & Its IPEs.                                           & \ref{sect:IpeGet}        \\    \hline
+    \texttt{VrgGet}         & Its value record groups.                                              & \ref{sect:VrgGet}        \\    \hline
+    \texttt{LogGet}         & Its log records.                                                      & \ref{sect:LogGet}        \\    \hline
     \end{tabular}%
   \label{tab:VCardAbstract}%
 \end{table}%
@@ -483,6 +525,17 @@ It does not save the image.
 \SubPrototype{protected abstract DeletePolicy}{DeleteCheck}{}
 
 Whether the card's image may be deleted: \texttt{OK}, \texttt{ASK} or \texttt{FORBID} (\RefFunc{Delete}).
+
+% ================================================================================================================= ITSO data
+\SubPrototype{protected abstract byte[]}{ShellGet}{}
+\AlsoPrototype{protected abstract byte[]}{DirectoryGet}{}          \label{sect:DirectoryGet}
+\AlsoPrototype{protected abstract List<byte[]>}{IpeGet}{}          \label{sect:IpeGet}
+\AlsoPrototype{protected abstract List<List<byte[]>>}{VrgGet}{}          \label{sect:VrgGet}
+\AlsoPrototype{protected abstract List<byte[]>}{LogGet}{}          \label{sect:LogGet}
+
+The card's ITSO data: the shell and the directory as one \texttt{byte[]} each, the IPEs and log records as a list with one \texttt{byte[]} per entry, and the value record groups as a list of groups, each a list with one \texttt{byte[]} per value record.
+A card type with no such data returns an empty array or an empty list, never \texttt{null}.
+All four subclasses are stubs for now and return empty results.
 
 % ================================================================================================================= ImageGetSize
 \SubPrototype{protected abstract int}{ImageGetSize}{}

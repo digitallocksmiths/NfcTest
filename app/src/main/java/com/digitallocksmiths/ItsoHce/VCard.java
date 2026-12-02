@@ -40,6 +40,7 @@ import java.security.ProviderException;
 import java.security.cert.CertificateException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.Scanner;
 
@@ -47,7 +48,11 @@ import org.jetbrains.annotations.Contract;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import com.digitallocksmiths.ItsoHce.Itso.Directory;
+import com.digitallocksmiths.ItsoHce.Itso.Ipe;
 import com.digitallocksmiths.ItsoHce.Itso.Shell;
+import com.digitallocksmiths.ItsoHce.Itso.ValueRecord;
+import com.digitallocksmiths.ItsoHce.Itso.ValueRecordGroup;
 import com.digitallocksmiths.ItsoHce.VcardCmd0.Cmd0;
 import com.digitallocksmiths.ItsoHce.VcardCmd2.Cmd2;
 import com.digitallocksmiths.ItsoHce.VcardCmd11.Cmd11;
@@ -1106,6 +1111,65 @@ public abstract class VCard {
     protected abstract DeletePolicy DeleteCheck();                                                      // May this card's image be deleted?
     protected abstract byte[]   Select(byte[] baAid) throws VCardIntegrityException;                    // build the FCI's A5 TLV.
     protected abstract void     Dispatch(Apdu apdu) throws Apdu.ExitException, VCardIntegrityException;  // Process the incoming APDU return via exception
+
+    protected abstract byte[]       ShellGet();                                                     // the ITSO shell; empty if the card has none
+    protected abstract byte[]       DirectoryGet();                                                 // the ITSO directory; empty if none
+    protected abstract List<byte[]> IpeGet();                                                       // the IPEs, one byte[] each; empty list if none
+    protected abstract List<List<byte[]>> VrgGet();                                                 // the value record groups, each a list of its value records; empty list if none
+    protected abstract List<byte[]> LogGet();                                                       // the log records; empty list if none
+
+    // ===============================================
+    // ITSO data, decoded:
+    //      the subclass's raw bytes as ITSO objects,
+    //      or null if the card has none.
+    // ===============================================
+    public Shell ItsoShellGet() {
+        byte[] baShell = ShellGet();
+        return (baShell == null || baShell.length == 0) ? null : new Shell(baShell);
+    }
+
+    public Directory ItsoDirectoryGet() {                                                           // a directory is read through its shell,
+        byte[] baDirectory = DirectoryGet();                                                        //      so no shell means no directory
+        if (baDirectory == null || baDirectory.length == 0) return null;
+        Shell shell = ItsoShellGet();
+        return (shell == null) ? null : new Directory(shell, baDirectory);
+    }
+
+    public List<Ipe> ItsoIpeGet() {                                                                 // one Ipe per IPE; empty list if none
+        List<Ipe> ipes = new ArrayList<>();
+        List<byte[]> records = IpeGet();
+        if (records == null) return ipes;
+        for (byte[] baIpe : records) {
+            if (baIpe != null && baIpe.length > 0) ipes.add(new Ipe(baIpe));
+        }
+        return ipes;
+    }
+
+    public List<ValueRecordGroup> ItsoVrgGet() {                                                    // one ValueRecordGroup per group; empty list if none
+        List<ValueRecordGroup> vrgs = new ArrayList<>();
+        List<List<byte[]>> groups = VrgGet();
+        if (groups == null) return vrgs;
+        for (List<byte[]> group : groups) {
+            if (group == null || group.isEmpty()) continue;
+            ValueRecordGroup vrg = new ValueRecordGroup();
+            for (byte[] baVr : group) {
+                if (baVr != null && baVr.length > 0) vrg.AddVr(new ValueRecord(baVr));
+            }
+            vrgs.add(vrg);
+        }
+        return vrgs;
+    }
+
+    // The ITSO Log is written in full: android.util.Log is this class's logger.
+    public List<com.digitallocksmiths.ItsoHce.Itso.Log> ItsoLogGet() {                              // one Log per record; empty list if none
+        List<com.digitallocksmiths.ItsoHce.Itso.Log> logs = new ArrayList<>();
+        List<byte[]> records = LogGet();
+        if (records == null) return logs;
+        for (byte[] baLog : records) {
+            if (baLog != null && baLog.length > 0) logs.add(new com.digitallocksmiths.ItsoHce.Itso.Log(baLog));
+        }
+        return logs;
+    }
 
 
  // =============================================================================================

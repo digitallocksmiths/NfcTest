@@ -37,6 +37,7 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Arrays;
 
 import javax.crypto.Cipher;
@@ -1223,7 +1224,34 @@ public class Cmd11 extends VCard {
 
     // ToDo: do we want to provide password accessors here to mask the array/sector displacement from the caller?
 
+    // ========================================
+    // ITSO data (abstract implementations)
+    //      stubs: this card type does not
+    //      expose its ITSO data yet.
+    // ========================================
 
+    @Override
+    protected byte[] ShellGet() {
+        return new byte[0];
+    }
 
+    @Override
+    protected byte[] DirectoryGet() {
+        return new byte[0];
+    }
 
+    @Override
+    protected List<byte[]> IpeGet() {
+        return new ArrayList<>();
+    }
+
+    @Override
+    protected List<List<byte[]>> VrgGet() {
+        return new ArrayList<>();
+    }
+
+    @Override
+    protected List<byte[]> LogGet() {
+        return new ArrayList<>();
+    }
 }

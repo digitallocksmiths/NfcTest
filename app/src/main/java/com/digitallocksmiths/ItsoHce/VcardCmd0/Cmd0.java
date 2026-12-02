@@ -1,5 +1,7 @@
 package com.digitallocksmiths.ItsoHce.VcardCmd0;
 
+import java.util.ArrayList;
+import java.util.List;
 import android.util.Log;
 
 import com.digitallocksmiths.ItsoHce.Apdu;
@@ -124,5 +126,36 @@ public class Cmd0 extends VCard {
         Log.d(TAG, "Dispatch");
         // ToDo: Process APDUs here.
         ApduException.Throw(Apdu.SW.INS_NOT_SUPPORTED);
+    }
+
+    // ========================================
+    // ITSO data (abstract implementations)
+    //      stubs: this card type does not
+    //      expose its ITSO data yet.
+    // ========================================
+
+    @Override
+    protected byte[] ShellGet() {
+        return new byte[0];
+    }
+
+    @Override
+    protected byte[] DirectoryGet() {
+        return new byte[0];
+    }
+
+    @Override
+    protected List<byte[]> IpeGet() {
+        return new ArrayList<>();
+    }
+
+    @Override
+    protected List<List<byte[]>> VrgGet() {
+        return new ArrayList<>();
+    }
+
+    @Override
+    protected List<byte[]> LogGet() {
+        return new ArrayList<>();
     }
 }
