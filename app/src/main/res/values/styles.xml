@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The main screen's button grid (activity_main.xml): 4 x 2 buttons of 76dp.
+         Material 3 buttons have 24dp of padding each side, leaving only 28dp for the
+         label in a 76dp button; 4dp each side leaves 68dp. Labels stay on one line
+         and shrink to fit (14sp down to 9sp). -->
+    <style name="GridButton" parent="Widget.Material3.Button">
+        <item name="android:layout_width">76dp</item>
+        <item name="android:layout_height">50dp</item>
+        <item name="android:paddingStart">4dp</item>
+        <item name="android:paddingEnd">4dp</item>
+        <item name="android:maxLines">1</item>
+        <item name="autoSizeTextType">uniform</item>
+        <item name="autoSizeMinTextSize">9sp</item>
+        <item name="autoSizeMaxTextSize">14sp</item>
+    </style>
+</resources>

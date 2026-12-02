@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Portrait: log text box on top, buttons in a 3 x 2 grid below it.
-     The button area is a fixed height: the 3 x 2 grid is now full. A seventh button
-     needs a third row (raise buttonFlow's height by 58dp). -->
+<!-- Portrait: log text box on top, buttons in a 4 x 2 grid below it.
+     The button area is a fixed height. The grid has one free slot; a ninth button
+     needs a third row (raise buttonFlow's height by 58dp). Button size, padding and
+     label sizing are in the GridButton style (values/styles.xml).
+     Width: 4 x 76dp + 3 x 8dp gaps + 2 x 16dp margins = 360dp, the narrowest common phone. -->
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -50,10 +52,10 @@
         android:layout_marginStart="16dp"
         android:layout_marginEnd="16dp"
         android:layout_marginBottom="16dp"
-        app:constraint_referenced_ids="buttonImport,buttonImportP7m,buttonExport,buttonCards,buttonDelete,buttonClose"
+        app:constraint_referenced_ids="buttonImport,buttonImportP7m,buttonExport,buttonExportCert,buttonCards,buttonDelete,buttonClose"
         app:flow_horizontalGap="8dp"
         app:flow_horizontalStyle="packed"
-        app:flow_maxElementsWrap="3"
+        app:flow_maxElementsWrap="4"
         app:flow_verticalBias="0"
         app:flow_verticalGap="8dp"
         app:flow_verticalStyle="packed"
@@ -64,46 +66,37 @@
 
     <Button
         android:id="@+id/buttonImport"
-        android:layout_width="100dp"
-        android:layout_height="50dp"
-        android:maxLines="1"
-        android:text="Import JSON"
-        app:autoSizeTextType="uniform"
-        app:autoSizeMinTextSize="9sp"
-        app:autoSizeMaxTextSize="14sp" />
+        style="@style/GridButton"
+        android:text="Import JSON" />
 
     <Button
         android:id="@+id/buttonImportP7m"
-        android:layout_width="100dp"
-        android:layout_height="50dp"
-        android:maxLines="1"
-        android:text="Import P7M"
-        app:autoSizeTextType="uniform"
-        app:autoSizeMinTextSize="9sp"
-        app:autoSizeMaxTextSize="14sp" />
+        style="@style/GridButton"
+        android:text="Import P7M" />
 
     <Button
         android:id="@+id/buttonExport"
-        android:layout_width="100dp"
-        android:layout_height="50dp"
-        android:text="Export" />
+        style="@style/GridButton"
+        android:text="Export JSON" />
+
+    <Button
+        android:id="@+id/buttonExportCert"
+        style="@style/GridButton"
+        android:text="Export Cert" />
 
     <Button
         android:id="@+id/buttonCards"
-        android:layout_width="100dp"
-        android:layout_height="50dp"
+        style="@style/GridButton"
         android:text="Cards" />
 
     <Button
         android:id="@+id/buttonDelete"
-        android:layout_width="100dp"
-        android:layout_height="50dp"
+        style="@style/GridButton"
         android:text="Delete" />
 
     <Button
         android:id="@+id/buttonClose"
-        android:layout_width="100dp"
-        android:layout_height="50dp"
+        style="@style/GridButton"
         android:text="Close" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

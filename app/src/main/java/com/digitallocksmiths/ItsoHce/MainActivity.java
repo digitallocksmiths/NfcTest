@@ -59,6 +59,7 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.buttonImport).setOnClickListener(this::ImportButton);
         findViewById(R.id.buttonImportP7m).setOnClickListener(this::ImportP7mButton);
         findViewById(R.id.buttonExport).setOnClickListener(this::ExportButton);
+        findViewById(R.id.buttonExportCert).setOnClickListener(this::ExportCertButton);
         findViewById(R.id.buttonCards).setOnClickListener(this::CardsButton);
         findViewById(R.id.buttonDelete).setOnClickListener(this::DeleteButton);
         findViewById(R.id.buttonClose).setOnClickListener(this::CloseButton);
@@ -419,6 +420,31 @@ public class MainActivity extends AppCompatActivity {
         Print("Export\n");
         String szFilename = GetAppPublicDirectory() +  File.separator + szCardSnapshot;
         ExportImage(szFilename);
+    }
+
+    // =================================
+    // Export Cert Button
+    //      write the application key's
+    //      certificate (PEM) next to the
+    //      JSON images, for the host.
+    // =================================
+
+    private static final String szAppCertExport = "AppCert.Cer";
+
+    public void ExportCertButton(View v) {
+        String szPem = VCard.AppPublicKeyGet();
+        if (szPem == null) {
+            Print("Export cert: application key certificate unavailable\n");
+            return;
+        }
+        File file = new File(GetAppPublicDirectory(), szAppCertExport);
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {                  // replaces any earlier export
+            out.write(szPem.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            Print("Export cert: " + file.getPath() + "\n");
+        }
+        catch (IOException e) {
+            Print("Export cert failed: " + e.getMessage() + "\n");
+        }
     }
 
 

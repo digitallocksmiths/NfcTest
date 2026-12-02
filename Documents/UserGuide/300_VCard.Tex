@@ -241,7 +241,10 @@ The GUI application uses \textbf{VCard} to manage the store of cards; it never s
     \item \textbf{Start up.} \RefFunc{Initialize}, then load the active card to show its name and title.
     \item \textbf{Import.} Two buttons: \textit{Import JSON} calls \RefFunc{ImageImportJson} for a plain JSON file, and \textit{Import P7M} calls \RefFunc{ImageImportP7m} for a signed and encrypted \texttt{.p7m} file (its picker lists only \texttt{.p7m} files).
           Either way the new card is stored, and \RefFunc{ActiveCardIdSet} makes it the active card.
-    \item \textbf{Export.} The service may have changed the image since the GUI loaded it, so the GUI reloads the active card before calling \RefFunc{ImageExportJson}.
+    \item \textbf{Export JSON.} The service may have changed the image since the GUI loaded it, so the GUI reloads the active card before calling \RefFunc{ImageExportJson}.
+    \item \textbf{Export Cert.} Writes the application key's certificate, from \RefFunc{AppPublicKeyGet}, to \texttt{AppCert.Cer} in the application's public folder, next to the JSON images.
+          A host needs this file to make \texttt{.p7m} files for this phone (\RefFunc{ImageImportP7m}).
+          An earlier export is replaced.
     \item \textbf{Choose a card.} \RefFunc{CardList} fills the card picker; \RefFunc{ActiveCardIdSet} records the choice. The service picks it up on the next \textsc{Select}.
     \item \textbf{Delete.} \RefFunc{Delete}, with the GUI supplying the dialogs. The card is reloaded first so the decision is made on its current image.
 \end{itemize}

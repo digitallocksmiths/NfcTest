@@ -124,7 +124,8 @@ Parsing the CMS structures, decrypting the content with the recovered AES key, a
 
 \textbf{One file per phone.}
 Each installation generates its own application key, so a file encrypted for one phone cannot be imported on another.
-The host needs the target phone's \texttt{AppCert.Cer} (from \RefFunc{AppPublicKeyGet}) to make a file for it.
+The host needs the target phone's \texttt{AppCert.Cer} to make a file for it.
+The GUI's \textit{Export Cert} button saves it to the application's public folder (section \ref{sect:VCardGui}); in code it comes from \RefFunc{AppPublicKeyGet}.
 
 \textbf{Making a file on the host.}
 With OpenSSL, sign first, then encrypt:
