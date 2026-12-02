@@ -1,0 +1,108 @@
+// !TestName: Poll
+//
+//  Test Description here
+//  more...
+//
+//  End of comments marks the end of this description.
+//
+
+
+@Print("Us the stop button to kill this script");
+
+
+
+function Reset() to (_UID, _SHELL, _DIR) {
+    @ReaderA.Reset.cold;  // Card
+    var Aid    = @Itso.Aid;
+    var Select = 00A40400 Aid.Length Aid;
+    var Fci    = @ReaderA.Apdu(Select);
+    if (Fci[¬1..] != 9000) {    @Print("ITSO Select Failed.Present a card"); return 00; }
+
+    _UID = 00;
+
+    //@Print("Parsing the FCI");             @Debug(Fci);    
+    var Body_6F      = @Tlv(6F, Fci);        // @Debug(Body_6F);
+    var Body_A5      = @Tlv(A5, Body_6F);    // @Debug(Body_A5);
+    var Shell        = @Tlv(C0, Body_A5);    // @Debug(Shell);
+    var Capabilities = @Tlv(C1, Body_A5);    // @Debug(Capabilities);
+    var Directory    = @Tlv(C2, Body_A5);    // @Debug(Directory);
+    var OidList      = @Tlv(C3, Body_A5);    // @Debug(OidList);
+    var OldCSS       = @Tlv(C4, Body_A5);    // @Debug(OldCSS);
+    var Challenge    = @Tlv(C5, Body_A5);    // @Debug(Challenge);
+    var PseudoUid    = @Tlv(C6, Body_A5);    // @Debug(PseudoUid);
+    var StaticUid    = @Tlv(C7, Body_A5);    // @Debug(StaticUid);
+    var Kas1Kas2     = @Tlv(C8, Body_A5);    // @Debug(Kas1Kas2);
+
+    if (PseudoUid.Length != 0) {                                            // Did we get a PseudoUID?
+    
+        //@Print("Isam Begin (Pseudo UID)");
+        var Begin_Body = @Itso.DateX Shell PseudoUid Challenge;
+        var Begin      = 90 48 00 Kas1Kas2[0] Begin_Body.Length Begin_Body  00;
+        var Isam_Chal  = @ReaderB.Apdu(Begin);
+        @Assert(Isam_Chal[¬1..] == 9000, "Begin OK?");
+    
+        //@Print("Media Authenticate (pseudo)");
+        var Auth       = 90 10 00 00 (Isam_Chal.Length-2)  Isam_Chal[..¬2]  00;
+        var Media_Resp = @ReaderA.Apdu(Auth);
+        @Assert(Media_Resp[¬1..] == 9000, "Authenticate OK?");
+    
+        //@Print("Isam External Authenticate (pseudo)");
+        var ExtAuth      = 00 82 00 Kas1Kas2[1] (Media_Resp.Length - 2) Media_Resp[..¬2];
+        var ExtAuth_Resp = @ReaderB.Apdu(ExtAuth);
+        @Assert(ExtAuth_Resp[¬1..] == 9000, "External Authenticate OK?");
+    
+        @Print("Media Reselect");
+        var Reselect_Resp = @ReaderA.Apdu(90 22 00 00 00);
+        @Assert(Reselect_Resp[¬1..] == 9000, "Reselect OK?");
+    
+        //@Print("Parsing the reselect FCI");   @Debug(Reselect_Resp ); 
+        Body_6F      = @Tlv(6F, Reselect_Resp); //@Debug(Body_6F);
+        Body_A5      = @Tlv(A5, Body_6F);       //@Debug(Body_A5);
+        Shell        = @Tlv(C0, Body_A5);       //@Debug(Shell);
+        Directory    = @Tlv(C2, Body_A5);       //@Debug(Directory);
+        OidList      = @Tlv(C3, Body_A5);       //@Debug(OidList);
+        Challenge    = @Tlv(C5, Body_A5);       //@Debug(Challenge);
+        StaticUid    = @Tlv(C7, Body_A5);       //@Debug(StaticUid);
+        Kas1Kas2     = @Tlv(C8, Body_A5);       //@Debug(Kas1Kas2);
+    
+        //@Print("Isam End (pseudo session)");
+        var End_Resp = @ReaderB.Apdu(90 58 00 00 00);
+        @Assert(End_Resp[¬1..] == 9000, "End OK?");
+    
+    }
+
+    _UID   = StaticUid;
+    _SHELL = Shell;
+    _DIR   = Directory;
+
+    return 01;
+
+}
+
+var Resp;
+var Uid;
+var Shell;
+var Directory;
+
+
+
+@Print("Isam Password");
+Resp = @ReaderB.Apdu(90 18 00 00  10  @Itso.PwdI2F);
+@Assert(Resp[¬1..] == 9000, "Isam password OK?");
+
+for(;;) {
+    @Print("Present a card");
+    if (@ReaderA.Poll(30_d) == 00) { @Stop; };
+
+    @Print("Wibble");
+    if (Reset() to (Uid, Shell, Directory) == 00) { @Print("Card recognition failed"); }
+    else {
+        @Print( "    UID   = " :: Uid);
+        @Print( "    Shell = " :: Shell);
+        @Print( "Directory = " :: Directory);
+    }
+
+    @Print("Remove the card");
+    if (@ReaderA.Flush(30_d) == 01) { @Stop; };
+
+}
