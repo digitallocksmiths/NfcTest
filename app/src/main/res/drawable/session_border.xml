@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn over the card picture (cardTop's foreground) while a reader session is active.
+     Only the outline: the inside is transparent, so the card art shows through. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@android:color/transparent" />
+    <stroke
+        android:width="6dp"
+        android:color="#FFE00000" />
+    <corners android:radius="6dp" />
+</shape>

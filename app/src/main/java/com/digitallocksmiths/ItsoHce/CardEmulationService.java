@@ -16,6 +16,32 @@ public class CardEmulationService extends HostApduService {
 
 
     // =============================================================================================
+    // Session listener
+    //      lets the GUI see reader sessions start and end. The service and the GUI share
+    //      one process, so a static reference is enough. Callbacks come on the main thread,
+    //      where Android calls the service; there is at most one listener.
+    //
+    public interface SessionListener {
+        void SessionStart(String szCardId);                                                         // a SELECT loaded this card
+        void SessionEnd(int iReason);                                                               // HostApduService.DEACTIVATION_LINK_LOSS or _DESELECTED
+    }
+
+    private static volatile SessionListener sessionListener;
+
+    public static void SessionListenerSet(SessionListener listener) {                               // null to stop listening
+        sessionListener = listener;
+    }
+
+    // Session state, for a GUI that was not listening when a session started or ended
+    // (it was in the background, or being rebuilt after a rotation): it asks on resume.
+    private static volatile String szSessionCardId;                                                 // the card a reader has now; null: no session
+    private static volatile int    iSessionsEnded;                                                  // sessions ended since the process started
+
+    public static String SessionCardIdGet() { return szSessionCardId; }
+    public static int    SessionsEndedGet() { return iSessionsEnded;  }
+
+
+    // =============================================================================================
     // File helpers
     //
     private String GetAppPrivateDirectory() {
@@ -52,6 +78,10 @@ public class CardEmulationService extends HostApduService {
             vcard.Dispose();                                                                        //      scrub the secrets
             vcard = null;                                                                           //      drop the image so the next SELECT reloads it
         }
+        szSessionCardId = null;
+        iSessionsEnded++;                                                                           // only the main thread writes it
+        SessionListener listener = sessionListener;
+        if (listener != null) listener.SessionEnd(reason);
     }
 
     @Override
@@ -93,9 +123,13 @@ public class CardEmulationService extends HostApduService {
                 vcard.Reset();                                                                      //      and clear the 'RAM' variables
                 byte[] baFci    = vcard.Select(apdu.baRxData);                                      // Do the selection and get the FCI in response.
                 baResponse =  Apdu.BuildResponse(baFci, Apdu.SW.NO_ERROR);                          // return it with the happy message.
+                szSessionCardId = vcard.CardIdGet();
+                SessionListener listener = sessionListener;
+                if (listener != null) listener.SessionStart(szSessionCardId);
             }
             catch (VCard.VirtualCardException e) {
                 Log.d(TAG, "SELECT failed: " + e.getMessage());
+                szSessionCardId = null;                                                             // no card for the reader now
                 if (vcard != null) {                                                                // don't run on a half-loaded image
                     vcard.Dispose();
                     vcard = null;

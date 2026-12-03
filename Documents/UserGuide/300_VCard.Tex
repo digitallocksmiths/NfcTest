@@ -255,32 +255,10 @@ Because the card is reloaded on every \textsc{Select}, the service always sees t
 
 
 % =================================================================================================================
-\section{Use by the GUI}                                 \label{sect:VCardGui}
+\section{Use by the GUI}                                 \label{sect:VCardGuiUse}
 
-The GUI application uses \textbf{VCard} to manage the store of cards; it never sends \glspl{apdu} to them.
-
-\begin{itemize}
-    \item \textbf{Start up.} \RefFunc{Initialize}, then load the active card and show it:
-          its name in the banner at the top of the screen, and its picture from \RefFunc{GraphicGet}, with its title overlaid along the bottom.
-          In portrait the picture sits under the banner, above the log; in landscape it sits above the buttons.
-          The display is refreshed whenever the active card changes: import, choosing a card, or deleting one.
-    \item \textbf{Import P7M.} Calls \RefFunc{ImageImportP7m} for a signed and encrypted \texttt{.p7m} file; its picker lists only the \texttt{.json.p7m} files in the application's public folder, so card graphic files (\texttt{.webp.p7m}) are not offered.
-          After a successful import, if the same folder holds the card's graphic, \texttt{<card id>.webp.p7m}, it is delivered with \RefFunc{GraphicSet}; a bad graphic is reported in the log, but the card stays imported.
-          The new card is stored, and \RefFunc{ActiveCardIdSet} makes it the active card.
-          There is no button for importing plain JSON.
-    \item \textbf{Export JSON.} The service may have changed the image since the GUI loaded it, so the GUI reloads the active card before calling \RefFunc{ImageExportJson}.
-    \item \textbf{Export Cert.} Writes the application key's certificate, from \RefFunc{AppPublicKeyGet}, to \texttt{AppCert.Cer} in the application's public folder, next to the JSON images.
-          A host needs this file to make \texttt{.p7m} files for this phone (\RefFunc{ImageImportP7m}).
-          An earlier export is replaced.
-          The log also shows the MGF1 setting the host must use for this phone, e.g.\ \texttt{-keyopt rsa\_mgf1\_md:sha1}.
-    \item \textbf{Choose a card.} With more than one card stored, the picture is drawn a little smaller as the top of a stack, with the next two cards in \RefFunc{CardList} order peeking out behind it.
-          Swiping the top card to either side selects the card it uncovers, the next one; swiping again goes on round the stack, always the same way.
-          \RefFunc{ActiveCardIdSet} records the choice, and the service picks it up on the next \textsc{Select}.
-    \item \textbf{Delete.} \RefFunc{Delete}, with the GUI supplying the dialogs. The card is reloaded first so the decision is made on its current image.
-\end{itemize}
-
-The GUI and the service run in the same process but hold separate \textbf{VCard} instances.
-They share only what is in \gls{nvm}: the image files and the \texttt{ActiveCard} file.
-\RefFunc{ActiveCardIdSet} writes the file under a temporary name and then renames it, so the service never reads a half written identifier.
+The GUI application uses \textbf{VCard} to manage the store of cards and to show the active card and its ITSO data; it never sends \glspl{apdu} to them.
+It holds its own \textbf{VCard} instance, separate from the service's, and the two share only what is in \gls{nvm}.
+Chapter \ref{chap:Gui} describes the GUI and each of its calls into \textbf{VCard}.
 
 

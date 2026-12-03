@@ -35,4 +35,11 @@
         <item name="android:maxLines">1</item>
         <item name="android:ellipsize">end</item>
     </style>
+
+    <!-- The card's ISRN, overlaid along the top of its picture: as the title, but centred,
+         in a fixed-width font so the digit groups line up. -->
+    <style name="CardIsrnOverlay" parent="CardTitleOverlay">
+        <item name="android:gravity">center_horizontal</item>
+        <item name="android:fontFamily">monospace</item>
+    </style>
 </resources>
