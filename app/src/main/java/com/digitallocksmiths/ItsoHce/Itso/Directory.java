@@ -54,4 +54,17 @@ public class Directory {
         return true;
     }
 
+    // =============================================================================================
+
+    // See ITSO TS 1000-2 "IPE Directory Entry"
+    // The 5 bytes are one 40-bit string, most significant bit first:
+    //   EF(1) OID(13) TYP(5) PTYP(5) VGP(1) IINL(1) EXP(14)
+    public static boolean  getEF(byte[] baE)   { return         Helpers.Bits(baE,  0,  1) == 1; }
+    public static short    getOID(byte[] baE)  { return (short) Helpers.Bits(baE,  1, 13); }
+    public static byte     getTYP(byte[] baE)  { return (byte)  Helpers.Bits(baE, 14,  5); }
+    public static byte     getPTYP(byte[] baE) { return (byte)  Helpers.Bits(baE, 19,  5); }
+    public static boolean  getVGP(byte[] baE)  { return         Helpers.Bits(baE, 24,  1) == 1; }
+    public static boolean  getIINL(byte[] baE) { return         Helpers.Bits(baE, 25,  1) == 1; }
+    public static short    getEXP(byte[] baE)  { return (short) Helpers.Bits(baE, 26, 14); }
+
 }

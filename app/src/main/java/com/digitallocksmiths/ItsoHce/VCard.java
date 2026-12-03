@@ -276,6 +276,7 @@ public abstract class VCard {
         return KeyFactory.getInstance(key.getAlgorithm(), szKeyStore).getKeySpec(key, KeyInfo.class);
     }
 
+    @SuppressWarnings("deprecation")                                                                // isInsideSecureHardware(): the only test before Android 12
     private static boolean KeyIsHardwareBacked(Key key) {                                           // TEE or StrongBox. Unknown counts as no.
         try {
             KeyInfo info = KeyInfoGet(key);
@@ -298,6 +299,7 @@ public abstract class VCard {
         }
     }
 
+    @SuppressWarnings("deprecation")                                                                // isInsideSecureHardware(): the only test before Android 12
     private static String KeySecurityLevel(Key key) {                                               // where a Keystore key ended up, for the log
         try {
             KeyInfo info = KeyInfoGet(key);
