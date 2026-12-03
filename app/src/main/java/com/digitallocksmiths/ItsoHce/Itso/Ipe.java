@@ -18,13 +18,13 @@ public class Ipe {
     public byte[] getBody()         { return baBody; }
 
     // See ITSO TS 1000-2 "IPE Directory Entry"
-    public boolean  getEF()   { return Directory.getEF(baEntry);   }
-    public short    getOID()  { return Directory.getOID(baEntry);  }
-    public byte     getTYP()  { return Directory.getTYP(baEntry);  }
-    public byte     getPTYP() { return Directory.getPTYP(baEntry); }
-    public boolean  getVGP()  { return Directory.getVGP(baEntry);  }
-    public boolean  getIINL() { return Directory.getIINL(baEntry); }
-    public short    getEXP()  { return Directory.getEXP(baEntry);  }
+    public boolean  getEF()   { return Directory.getEipe_EF(baEntry);   }
+    public short    getOID()  { return Directory.getEipe_OID(baEntry);  }
+    public byte     getTYP()  { return Directory.getEipe_TYP(baEntry);  }
+    public byte     getPTYP() { return Directory.getEipe_PTYP(baEntry); }
+    public boolean  getVGP()  { return Directory.getEipe_VGP(baEntry);  }
+    public boolean  getIINL() { return Directory.getEipe_IINL(baEntry); }
+    public short    getEXP()  { return Directory.getEipe_EXP(baEntry);  }
 
 
 }

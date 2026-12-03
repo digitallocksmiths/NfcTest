@@ -154,6 +154,11 @@ The card page (section \ref{sect:GuiCardPage}) lists the \glspl{ipe} with one ro
 
 A card with no \glspl{ipe} gets the message \emph{No IPEs on this card} instead.
 
+If the card has a TT log, one more row follows: \texttt{<n> LOG: DTS = yyyy-mm-dd, hh:mm:ss}.
+The log is directory entry $E$, the \glspl{ipe} being 1 to $E-1$, so \texttt{<n>} is the next row number.
+The DTS comes from the log's directory entry, the first \texttt{TTLog} that \RefFunc{ItsoLogGet} returns.
+It counts minutes since 00:00 on 1 January 1997, so the seconds are always \texttt{00}.
+
 
 % =================================================================================================================
 \section{Reader sessions}                                \label{sect:GuiSessions}

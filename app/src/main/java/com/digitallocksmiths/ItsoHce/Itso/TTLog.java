@@ -11,4 +11,15 @@ public class TTLog {
     }
 
     public byte[] getRaw()          { return baLog; }
+
+    // only applicable on 5 byte TTLog records (i.e. the first one. it is the Directory entry)
+    public boolean  getLPF()   { return Directory.getElog_LPF(baLog);   }
+    public byte     getPTR()   { return Directory.getElog_PTR(baLog);  }
+    public byte     getEEI()   { return Directory.getElog_EEI(baLog);  }
+    public int      getDTS()   { return Directory.getElog_DTS(baLog); }
+    public byte     getRO()    { return Directory.getElog_RO(baLog);  }
+    public byte     getPTLBM() { return Directory.getElog_PTLBM(baLog); }
+
+
+
 }

@@ -34,6 +34,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.digitallocksmiths.ItsoHce.Itso.Directory;
+import com.digitallocksmiths.ItsoHce.Itso.Helpers;
 import com.digitallocksmiths.ItsoHce.Itso.Ipe;
 import com.digitallocksmiths.ItsoHce.Itso.Shell;
 import com.digitallocksmiths.ItsoHce.Itso.TTLog;
@@ -46,12 +47,9 @@ import org.xmlpull.v1.XmlPullParserException;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Calendar;
-import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.TimeZone;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -192,6 +190,7 @@ public class MainActivity extends AppCompatActivity {
     private void IpeTablePrint() {
         if (itsoIpes.isEmpty()) {
             Print("No IPEs on this card\n");
+            LogDtsPrint();
             return;
         }
         StringBuilder sb = new StringBuilder();
@@ -203,20 +202,19 @@ public class MainActivity extends AppCompatActivity {
                 continue;
             }
             sb.append(String.format(Locale.ROOT, "%2d %5d %4d %4d  %s\n",
-                    i + 1, ipe.getOID(), ipe.getTYP(), ipe.getPTYP(), ItsoDateText(ipe.getEXP())));
+                    i + 1, ipe.getOID(), ipe.getTYP(), ipe.getPTYP(), Helpers.Date2Text(ipe.getEXP())));
         }
         Print("IPEs:\n");
         PrintMono(sb.toString());
+        LogDtsPrint();
     }
 
-    // An ITSO DATE (days since 1 January 1997) as yyyy-mm-dd.
-    private static String ItsoDateText(int iDays) {
-        Calendar c = new GregorianCalendar(TimeZone.getTimeZone("UTC"));
-        c.clear();
-        c.set(1997, Calendar.JANUARY, 1);
-        c.add(Calendar.DAY_OF_MONTH, iDays);
-        return String.format(Locale.ROOT, "%04d-%02d-%02d",
-                c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH));
+    // The TT log's date-time stamp, as the row after the IPEs: the log is directory entry E,
+    //      the IPEs are 1..E-1. Only the first TTLog, the log's directory entry, has the DTS.
+    private void LogDtsPrint() {
+        if (itsoLogs.isEmpty()) return;
+        PrintMono(String.format(Locale.ROOT, "%2d  LOG: %s\n",
+                itsoIpes.size() + 1, Helpers.DateTime2Text(itsoLogs.get(0).getDTS())));
     }
 
     // The ISRN as its 18 hex digits, grouped IIN(6) OID(4) ISSN(7) CHD(1),

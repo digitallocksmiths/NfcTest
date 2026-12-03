@@ -94,7 +94,7 @@ public class Cmd11 extends VCard {
     // not needed? private Sector   Shell;                                                          //     0: Shell
     private Sector[]     aIpe;                                                                      // 1-E-1: Ipes      (0..E-2)
     private Sector[]     aVrg;                                                                      // 1-E-1: Vrgs      (1..E-2)
-    private Sector       TTLog;                                                                     //     E: Log       (E-1)
+    private Sector TTLogSector;                                                                     //     E: Log       (E-1)
     private Directory    directory;                                                                 //   E+1: Directory (E)
     private Password[]   aPassword;                                                                 // 1-E+1: Password  (0-E)
 
@@ -132,7 +132,7 @@ public class Cmd11 extends VCard {
             aIpe[i] = new Sector();
             aVrg[i] = new Sector();
         }
-        TTLog = new Sector();                                                                       // TT Log is also sector sized.
+        TTLogSector = new Sector();                                                                       // TT Log is also sector sized.
         aPassword       = new Password[iE+1];                                                       // Passwords are 1 per sector + 1 for TTLog & 1 for Directory
         for (int i = 0; i < aPassword.length; i++) {
             aPassword[i] = new Password();
@@ -199,7 +199,7 @@ public class Cmd11 extends VCard {
             for (Sector sector : aVrg) {
                 sector.baBody  = DeserializeByteArray(buffer);
             }
-            TTLog.baBody       = DeserializeByteArray(buffer);
+            TTLogSector.baBody       = DeserializeByteArray(buffer);
             directory          = new Directory(shell, DeserializeByteArray(buffer));
             for (Password password : aPassword) {
                password.baBody = DeserializeByteArray(buffer);
@@ -237,7 +237,7 @@ public class Cmd11 extends VCard {
         SerializeByteArray(buffer, baAuthKasParams);
         for (Sector sector : aIpe)            { SerializeByteArray( buffer, sector.baBody);   }
         for (Sector sector : aVrg)            { SerializeByteArray( buffer, sector.baBody);   }
-        SerializeByteArray( buffer, TTLog.baBody);
+        SerializeByteArray( buffer, TTLogSector.baBody);
         SerializeByteArray( buffer, directory.Get());
         for (Password password : aPassword)   { SerializeByteArray(buffer,  password.baBody); }
     }
@@ -309,7 +309,7 @@ public class Cmd11 extends VCard {
         EncodeJsonByteArray(jsonCardImage, "baCapabillities", baCapabillities);
         EncodeJsonByteArray(jsonCardImage, "baAuthKasParams", baAuthKasParams);
         EncodeJsonByteArray(jsonCardImage, "baDir",           directory.Get());
-        EncodeJsonByteArray(jsonCardImage, "baLog",           TTLog.baBody);
+        EncodeJsonByteArray(jsonCardImage, "baLog",           TTLogSector.baBody);
         JSONArray ipeList = new JSONArray();
         for (int i = 1; i < shell.getE(); i++) {
             if (!directory.E_Empty(i)) {                                                            // only occupied IPEs are exported
@@ -920,7 +920,7 @@ public class Cmd11 extends VCard {
         short  sLen          = (short)(apdu.P1 * iLOG_RECORD_SIZE);                                 // how many * record size
         byte[] baDeliverable = new byte[sLen];                                                      // Space needed
 
-        System.arraycopy(TTLog.baBody, 0, baDeliverable, 0, sLen);                                  // Records copied
+        System.arraycopy(TTLogSector.baBody, 0, baDeliverable, 0, sLen);                                  // Records copied
 
         ApduException.Throw(baDeliverable, Apdu.SW.NO_ERROR);
     }
@@ -1079,10 +1079,10 @@ public class Cmd11 extends VCard {
             ApduException.Throw(Apdu.SW.WRONG_LENGTH);                                              //      Oops. it's not
         }                                                                                           //
         UpdateCheckPassword(apdu, iIpeNo);                                                          // Password Happy ?
-        System.arraycopy(TTLog.baBody, 0, TTLog.baBody, iLOG_RECORD_SIZE,                           // Shuffle the old records down one place,
-                         TTLog.baBody.length - iLOG_RECORD_SIZE);                                   //      the oldest falls off the end
-        Arrays.fill(TTLog.baBody, 0, iLOG_RECORD_SIZE, (byte) 0);                                   // Clear record #0 so a short record is padded with zeros
-        UpdateStoreAndExit(apdu, TTLog.baBody, iDataLen);                                           // Squeeze in the new record at #0 &  hash exit Happy exception.
+        System.arraycopy(TTLogSector.baBody, 0, TTLogSector.baBody, iLOG_RECORD_SIZE,                           // Shuffle the old records down one place,
+                         TTLogSector.baBody.length - iLOG_RECORD_SIZE);                                   //      the oldest falls off the end
+        Arrays.fill(TTLogSector.baBody, 0, iLOG_RECORD_SIZE, (byte) 0);                                   // Clear record #0 so a short record is padded with zeros
+        UpdateStoreAndExit(apdu, TTLogSector.baBody, iDataLen);                                           // Squeeze in the new record at #0 &  hash exit Happy exception.
     }
 
     // ToDo: test when the body < password length
@@ -1214,9 +1214,9 @@ public class Cmd11 extends VCard {
     //public void   setDir(byte[] baV)              { directory.Set(baV);                         }   // Dir accessors
     //public void   getDir(byte[] baV)              { arrayCopy(directory.Get(), baV);            }
     //public byte[] getDir()                        { return directory.Get();                     }
-    public void   setLog(byte[] baV)              { TTLog.baBody = makeSector(baV);             }  // Log accessors
-    public void   getLog(byte[] baV)              { arrayCopy(TTLog.baBody, baV);               }
-    public byte[] getLog()                        { return TTLog.baBody;                        }
+    public void   setLog(byte[] baV)              { TTLogSector.baBody = makeSector(baV);             }  // Log accessors
+    public void   getLog(byte[] baV)              { arrayCopy(TTLogSector.baBody, baV);               }
+    public byte[] getLog()                        { return TTLogSector.baBody;                        }
     public void   setIpe(int iIndex, byte[] baV)  { aIpe[iIndex-1].baBody = makeSector(baV);    }  // Ipe  accessors
     public void   getIpe(int iIndex, byte[] baV)  { arrayCopy(aIpe[iIndex-1].baBody, baV);      }
     public byte[] getIpe(int iIndex)              { return aIpe[iIndex-1].baBody;               }
@@ -1282,13 +1282,15 @@ public class Cmd11 extends VCard {
     }
 
     @Override
+    // first byte[] is the directory entry, then newest TTLog first
     protected List<byte[]> LogGet() {                                                               // the TT log's records, newest first
         List<byte[]> records = new ArrayList<>();
-        if (TTLog == null || TTLog.baBody == null) return records;
+        if (TTLogSector == null || TTLogSector.baBody == null) return records;
+        records.add(directory.getEntry(shell.getE()));                                              // E is a clone so no need to clone again here.
         for (int i = 0; i < iLOG_RECORD_COUNT; i++) {
             int iStart = i * iLOG_RECORD_SIZE;
-            if (iStart + iLOG_RECORD_SIZE > TTLog.baBody.length) break;
-            byte[] baRecord = Arrays.copyOfRange(TTLog.baBody, iStart, iStart + iLOG_RECORD_SIZE); // a copy: callers cannot change the card
+            if (iStart + iLOG_RECORD_SIZE > TTLogSector.baBody.length) break;
+            byte[] baRecord = Arrays.copyOfRange(TTLogSector.baBody, iStart, iStart + iLOG_RECORD_SIZE); // a copy: callers cannot change the card
             if (!IsAllZero(baRecord)) records.add(baRecord);                                        // an unused slot is all zeros
         }
         return records;

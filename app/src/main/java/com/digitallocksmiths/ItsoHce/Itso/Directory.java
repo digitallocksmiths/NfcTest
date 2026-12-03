@@ -59,12 +59,29 @@ public class Directory {
     // See ITSO TS 1000-2 "IPE Directory Entry"
     // The 5 bytes are one 40-bit string, most significant bit first:
     //   EF(1) OID(13) TYP(5) PTYP(5) VGP(1) IINL(1) EXP(14)
-    public static boolean  getEF(byte[] baE)   { return         Helpers.Bits(baE,  0,  1) == 1; }
-    public static short    getOID(byte[] baE)  { return (short) Helpers.Bits(baE,  1, 13); }
-    public static byte     getTYP(byte[] baE)  { return (byte)  Helpers.Bits(baE, 14,  5); }
-    public static byte     getPTYP(byte[] baE) { return (byte)  Helpers.Bits(baE, 19,  5); }
-    public static boolean  getVGP(byte[] baE)  { return         Helpers.Bits(baE, 24,  1) == 1; }
-    public static boolean  getIINL(byte[] baE) { return         Helpers.Bits(baE, 25,  1) == 1; }
-    public static short    getEXP(byte[] baE)  { return (short) Helpers.Bits(baE, 26, 14); }
+    public static boolean  getEipe_EF(byte[] baE)   { return         Helpers.Bits(baE,  0,  1) == 1; }
+    public static short    getEipe_OID(byte[] baE)  { return (short) Helpers.Bits(baE,  1, 13); }
+    public static byte     getEipe_TYP(byte[] baE)  { return (byte)  Helpers.Bits(baE, 14,  5); }
+    public static byte     getEipe_PTYP(byte[] baE) { return (byte)  Helpers.Bits(baE, 19,  5); }
+    public static boolean  getEipe_VGP(byte[] baE)  { return         Helpers.Bits(baE, 24,  1) == 1; }
+    public static boolean  getEipe_IINL(byte[] baE) { return         Helpers.Bits(baE, 25,  1) == 1; }
+    public static short    getEipe_EXP(byte[] baE)  { return (short) Helpers.Bits(baE, 26, 14); }
+
+
+
+    // See ITSO TS 1000-2 "IPE Directory Entry"
+    // The 5 bytes are one 40-bit string, most significant bit first:
+    //   LPF(1) PTR(5) EEI(2) DTS(24) RO(2) PTLBM(6)
+    public static boolean  getElog_LPF(byte[] baE)    { return  Helpers.Bits(baE,  0,  1) == 1; }
+    public static byte     getElog_PTR(byte[] baE)    { return (byte) Helpers.Bits(baE,  1,  5); }
+    public static byte     getElog_EEI(byte[] baE)    { return (byte) Helpers.Bits(baE,  6,  2); }
+    public static int      getElog_DTS(byte[] baE)    { return        Helpers.Bits(baE,  8, 24); }
+    public static byte     getElog_RO(byte[] baE)     { return (byte) Helpers.Bits(baE, 32,  2); }
+    public static byte     getElog_PTLBM(byte[] baE)  { return (byte) Helpers.Bits(baE, 34,  6); }
+
+
+
+
+
 
 }
