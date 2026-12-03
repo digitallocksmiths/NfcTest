@@ -214,7 +214,7 @@ public class MainActivity extends AppCompatActivity {
     private void LogDtsPrint() {
         if (itsoLogs.isEmpty()) return;
         PrintMono(String.format(Locale.ROOT, "%2d  LOG: %s\n",
-                itsoIpes.size() + 1, Helpers.DateTime2Text(itsoLogs.get(0).getDTS())));
+                itsoIpes.size() + 1, Helpers.Dts2Text(itsoLogs.get(0).getDTS())));
     }
 
     // The ISRN as its 18 hex digits, grouped IIN(6) OID(4) ISSN(7) CHD(1),
