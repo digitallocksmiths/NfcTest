@@ -38,17 +38,17 @@ The public methods are in two groups: \keyw{static} methods, called on the class
     \begin{tabular}{|l|p{24em}|l|}
     \hline
     \rowcolor[rgb]{ .863,  .902,  .945} \multicolumn{1}{|c|}{\textbf{Method}}  & \multicolumn{1}{c|}{\textbf{Purpose}}                      & \multicolumn{1}{c|}{\textbf{Ref}} \\    \hline
-    \texttt{Initialize}         & Set the image root, open the Keystore, make the app key.   & \ref{sect:Initialize}         \\    \hline
-    \texttt{FactoryImageLoad}   & Load a stored card.                                        & \ref{sect:FactoryImageLoad}   \\    \hline
+    \texttt{Initialize}         & Set the image root, open the Keystore, make the app key.    & \ref{sect:Initialize}         \\    \hline
+    \texttt{FactoryImageLoad}   & Load a stored card.                                         & \ref{sect:FactoryImageLoad}   \\    \hline
     \texttt{ImageImportP7m}     & Create and store a card from a signed, encrypted .p7m file. & \ref{sect:ImageImportP7m}     \\    \hline
-    \texttt{CardList}           & List the stored cards.                                     & \ref{sect:CardList}           \\    \hline
-    \texttt{ActiveCardIdGet}    & Which card the service presents.                           & \ref{sect:ActiveCardIdGet}      \\    \hline
-    \texttt{ActiveCardIdSet}    & Choose the card the service presents.                      & \ref{sect:ActiveCardIdSet}      \\    \hline
-    \texttt{AppPublicKeyGet}    & The application key's certificate (PEM).                 & \ref{sect:AppPublicKeyGet}    \\    \hline
-    \texttt{AppKeyMgf1Get}      & The MGF1 digest a \texttt{.p7m} for this phone must use.  & \ref{sect:AppKeyMgf1Get}      \\    \hline
-    \texttt{HostPublicKeyGet}   & The host's certificate, built into the app.                & \ref{sect:HostPublicKeyGet}   \\    \hline
-    \texttt{GraphicSet}         & Store a host-signed picture for a card.                    & \ref{sect:GraphicSet}         \\    \hline
-    \texttt{GraphicGet}         & A card's picture, or the placeholder.                      & \ref{sect:GraphicGet}         \\    \hline
+    \texttt{CardList}           & List the stored cards.                                      & \ref{sect:CardList}           \\    \hline
+    \texttt{ActiveCardIdGet}    & Which card the service presents.                            & \ref{sect:ActiveCardIdGet}    \\    \hline
+    \texttt{ActiveCardIdSet}    & Choose the card the service presents.                       & \ref{sect:ActiveCardIdSet}    \\    \hline
+    \texttt{AppPublicKeyGet}    & The application key's certificate (PEM).                    & \ref{sect:AppPublicKeyGet}    \\    \hline
+    \texttt{AppKeyMgf1Get}      & The MGF1 digest a \texttt{.p7m} for this phone must use.    & \ref{sect:AppKeyMgf1Get}      \\    \hline
+    \texttt{HostPublicKeyGet}   & The host's certificate, built into the app.                 & \ref{sect:HostPublicKeyGet}   \\    \hline
+    \texttt{GraphicSet}         & Store a host-signed picture for a card.                     & \ref{sect:GraphicSet}         \\    \hline
+    \texttt{GraphicGet}         & A card's picture, or the placeholder.                       & \ref{sect:GraphicGet}         \\    \hline
     \end{tabular}%
   \label{tab:VCardApiStatic}%
 \end{table}%
@@ -60,16 +60,16 @@ The public methods are in two groups: \keyw{static} methods, called on the class
     \begin{tabular}{|l|p{24em}|l|}
     \hline
     \rowcolor[rgb]{ .863,  .902,  .945} \multicolumn{1}{|c|}{\textbf{Method}}  & \multicolumn{1}{c|}{\textbf{Purpose}}                      & \multicolumn{1}{c|}{\textbf{Ref}} \\    \hline
-    \texttt{ImageExportJson}    & Write the card out as a JSON file.                         & \ref{sect:ImageExportJson}    \\    \hline
-    \texttt{Delete}             & Delete the card, if its subclass allows it.                & \ref{sect:Delete}             \\    \hline
-    \texttt{CardIdGet}          & The card's identifier.                                     & \ref{sect:CardIdGet}          \\    \hline
-    \texttt{NameGet}, \texttt{NameSet}   & The card's display name.                          & \ref{sect:NameGet}            \\    \hline
-    \texttt{TitleGet}, \texttt{TitleSet} & The card's display title.                         & \ref{sect:TitleGet}           \\    \hline
-    \texttt{ItsoShellGet}       & The card's ITSO shell, decoded; \texttt{null} if none.      & \ref{sect:ItsoShellGet}       \\    \hline
-    \texttt{ItsoDirectoryGet}   & The card's ITSO directory, decoded; \texttt{null} if none.  & \ref{sect:ItsoDirectoryGet}   \\    \hline
-    \texttt{ItsoIpeGet}         & The card's ITSO IPEs, by slot; \texttt{null} if vacant.     & \ref{sect:ItsoIpeGet}         \\    \hline
-    \texttt{ItsoVrgGet}         & The card's ITSO VRGs, by slot, parsed; \texttt{null} if none. & \ref{sect:ItsoVrgGet}       \\    \hline
-    \texttt{ItsoLogGet}         & The card's ITSO TT log records; an empty list if none.      & \ref{sect:ItsoLogGet}         \\    \hline
+    \texttt{ImageExportJson}    & Write the card out as a JSON file.                            & \ref{sect:ImageExportJson}    \\    \hline
+    \texttt{Delete}             & Delete the card, if its subclass allows it.                   & \ref{sect:Delete}             \\    \hline
+    \texttt{CardIdGet}          & The card's identifier.                                        & \ref{sect:CardIdGet}          \\    \hline
+    \texttt{NameGet}, \texttt{NameSet}   & The card's display name.                             & \ref{sect:NameGet}            \\    \hline
+    \texttt{TitleGet}, \texttt{TitleSet} & The card's display title.                            & \ref{sect:TitleGet}           \\    \hline
+    \texttt{ItsoShellGet}       & The card's ITSO shell, decoded; \texttt{null} if none.        & \ref{sect:ItsoShellGet}       \\    \hline
+    \texttt{ItsoDirectoryGet}   & The card's ITSO directory, decoded; \texttt{null} if none.    & \ref{sect:ItsoDirectoryGet}   \\    \hline
+    \texttt{ItsoIpeGet}         & The card's ITSO IPEs, by slot; \texttt{null} if vacant.       & \ref{sect:ItsoIpeGet}         \\    \hline
+    \texttt{ItsoVrgGet}         & The card's ITSO VRGs, by slot, parsed; \texttt{null} if none. & \ref{sect:ItsoVrgGet}         \\    \hline
+    \texttt{ItsoLogGet}         & The card's ITSO TT log records; an empty list if none.        & \ref{sect:ItsoLogGet}         \\    \hline
     \end{tabular}%
   \label{tab:VCardApiInstance}%
 \end{table}%
@@ -186,6 +186,10 @@ Throws \texttt{VirtualCardException} if the file cannot be written.
 
 % ================================================================================================================= Delete
 \SubPrototype{public void}{Delete}{\keyw{DeleteUi} ui}
+
+\thought{
+add some text about what DeleteUi is all about.
+}
 
 Deletes the card's image, if its subclass allows it.
 The decision is the subclass's, made by its \RefFunc{DeleteCheck} method.
