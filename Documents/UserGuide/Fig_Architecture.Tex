@@ -1,0 +1,73 @@
+
+% The application's parts and how they connect. From the hand sketch of 2026-12-03.
+%   Left: the two users of VCard (GUI, HCE service) and the reader. Centre: VCard. Right: storage.
+%   A shaded box groups the parts that are our Android application.
+
+\usetikzlibrary{fit, backgrounds}                                       % not in the shared macros: for the application box
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+        font        = \small,
+        box/.style  = {draw, thick, rounded corners=2pt, align=center,
+                       minimum width=4.6cm, minimum height=1.3cm},
+        store/.style= {draw, thick, cylinder, shape border rotate=90, aspect=0.25, align=center,
+                       minimum width=3.0cm, minimum height=1.9cm},
+        to/.style   = {-{Stealth[length=2.5mm]}, thick},
+        both/.style = {{Stealth[length=2.5mm]}-{Stealth[length=2.5mm]}, thick},
+        node distance = 1.2cm,
+        show background rectangle,                                      % a border round the whole figure
+        background rectangle/.style = {draw, thin},
+        inner frame sep = 5mm
+    ]
+
+    % ---- left column: who uses VCard, and the reader
+    \node[box, fill=green!15]                (gui)    {GUI\\[1pt]\texttt{MainActivity}};
+    \node[box, fill=blue!12, below=of gui]   (ces)    {\texttt{CardEmulationService}};
+    \node[box, below=1.7cm of ces] (reader) {NFC reader};
+
+    % ---- centre: VCard, as tall as the GUI and the service together
+    \path ($(gui.north east)!0.5!(ces.south east)$) ++(1.7cm,0) coordinate (vcardWest);
+    \node[draw, thick, double, double distance=1.5pt, rounded corners=2pt, align=center, fill=blue!12,
+          minimum width=3.2cm, minimum height=3.8cm, anchor=west]
+                                   (vcard)  at (vcardWest) {\textbf{VCard}\\[4pt]CMD emulations\\[1pt]\footnotesize\texttt{Cmd2}, \texttt{Cmd11}, \texttt{Cmd12}};
+
+    % ---- right column: storage
+    \node[store, minimum height=3.25cm]                                     % taller, upwards: the GUI's line arrives at its side
+                 (pub)  at ($(gui.east -| vcard.east) + (2.9cm,0.675cm)$) {\underline{Public files}\\[1pt]\footnotesize import / export};
+    \node[store] (priv) at ($(ces.east -| vcard.east) + (2.9cm,0)$) {\underline{Private files}\\[1pt]\footnotesize encrypted\\\footnotesize card images};
+
+    % ---- our Android application: GUI, service and VCard, on a shaded box behind them,
+    %      with room at the top for its title
+    \path (gui.north west) ++(0,1.75cm) coordinate (appTop);
+    \path ($(vcard.east)!0.5!(vcard.east -| pub.west)$) ++(-3.5mm,0) coordinate (appRight);  % right edge halfway to the files (less the inner sep)                % room for the title, and the GUI-public files line below it
+    \begin{scope}[on background layer]
+        \node[draw=black!45, fill=black!8, rounded corners=4pt, inner sep=3.5mm,
+              fit=(appTop)(appRight)(gui)(ces)(vcard)]         (app) {};
+    \end{scope}
+    \node[anchor=north west, font=\small\bfseries, inner sep=2.5mm] at (app.north west) {Our Android Application};
+
+    % ---- key, bottom right: what the box colours mean
+    \providecommand{\KeySwatch}[1]{\fcolorbox{black}{#1}{\rule{0pt}{2mm}\rule{2.5mm}{0pt}}}
+    \node[anchor=south east, align=left, font=\footnotesize, draw=black!45, rounded corners=2pt, inner sep=2mm]
+          (key) at (priv.east |- reader.south)
+          {\textbf{Key}\\[3pt]
+           \KeySwatch{blue!12}\ DLS Deliverable\\[2pt]
+           \KeySwatch{green!15}\ Demo/Test Code};
+
+    % ---- connections
+    \draw[to]   (gui.east) -- (gui.east -| vcard.west);                 % the GUI manages the store of cards
+    \draw[to]   (ces.east) -- (ces.east -| vcard.west);                 % the service runs the card for a reader
+    \draw[both] (gui.east -| vcard.east) -- (gui.east -| pub.west);     % .p7m import and export
+    \draw[both] (vcard.east |- priv) -- (priv);                         % encrypted images in NVM
+    \path ([yshift=10mm]gui.north) coordinate (lineGuiPub);
+    \draw[both] ([xshift=-2.5mm]gui.north east)                         % the GUI lists and picks files:
+                -- ([xshift=-2.5mm]gui.north east |- lineGuiPub)        %      up, below the title,
+                -- (lineGuiPub -| pub.west);                            %      out through the box's right side, into the files' side
+    \draw[both, decorate,                                               % radio link: APDUs
+          decoration={zigzag, segment length=5mm, amplitude=2.5mm, pre length=4mm, post length=4mm}]
+                (reader) -- (ces);
+\end{tikzpicture}
+\caption{The parts of the application and how they connect.}
+\label{fig:Architecture}
+\end{figure}
