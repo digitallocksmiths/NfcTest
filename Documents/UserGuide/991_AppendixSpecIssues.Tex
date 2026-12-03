@@ -3,29 +3,29 @@
 %   Points where the ITSO specification is unclear, inconsistent or silent, and what this implementation does about each.
 %   Text to follow.
 
-\section{Value Records}
+\section{Value Records} 
 
-The TYP 24 IPE was originally defined with Value Records of variable length that ran well past 15 bytes, and with only one record. 
-Corrigendum 1 to version 2.1.4 resolved this by splitting the data into a 15-byte Value Record plus a separate Value Group Extension (VGX), and it lowered the minimum to one Value Record per group. 
+The TYP 24 IPE was originally defined with Value Records of variable length that ran well past 15 bytes, and with only one record.
+Corrigendum 1 to version 2.1.4 resolved this by splitting the data into a 15-byte Value Record plus a separate Value Group Extension (VGX), and it lowered the minimum to one Value Record per group.
 So, the TYP 24 Value Record itself is now 15 bytes like the others, and the variable part sits in the VGX
 
-There's one thing to check. 
-The Part 5 text I read still says each IPE needs at least two Value Records per group, but the corrigendum lowered that minimum to one. 
-The exact count for each IPE type is defined in Part 5, so look at the table for the type you're working with. 
+There's one thing to check.
+The Part 5 text I read still says each IPE needs at least two Value Records per group, but the corrigendum lowered that minimum to one.
+The exact count for each IPE type is defined in Part 5, so look at the table for the type you're working with.
 I also only read part of Part 5, so I haven't checked the Value Record layouts for the later IPE types beyond TYP 24.
 
 
 \section{Cmd11}
 \begin{itemize}
   \item The C1 tag (Capabilities) is missing from the JC’s FCI data. Spec says it is mandatory.
-  \item The JavaCard checks IPEs are <= 228 bytes in length. 
-        I think this should be 231. 
-        It’s an undocumented feature but comes from the fact that, using standard APDUs, the largest volume of data delivered to a card is 255 bytes per APDU. 
-        The Update IPE sends 8 bytes password plus the IPE plus its InstanceID \& Seal. 255-8-16 = 231.  
+  \item The JavaCard checks IPEs are <= 228 bytes in length.
+        I think this should be 231.
+        It’s an undocumented feature but comes from the fact that, using standard APDUs, the largest volume of data delivered to a card is 255 bytes per APDU.
+        The Update IPE sends 8 bytes password plus the IPE plus its InstanceID \& Seal. 255-8-16 = 231.
         Not 228.
         But!!! IPE's are block sized so 228 is the bigist block unit that will fit.
-  \item The JavaCard applet erroneously includes Tag C4 (Previous CSS) in the RESELECT’s response. 
-        It’s not specified behaviour nor is it necessary as it has already been delivered in the SELECT’s FCI. 
-        However, TLV logic should forgive unrecognised entries. 
+  \item The JavaCard applet erroneously includes Tag C4 (Previous CSS) in the RESELECT’s response.
+        It’s not specified behaviour nor is it necessary as it has already been delivered in the SELECT’s FCI.
+        However, TLV logic should forgive unrecognised entries.
         Therefore it’s an inefficiency rather than an error.
 \end{itemize}

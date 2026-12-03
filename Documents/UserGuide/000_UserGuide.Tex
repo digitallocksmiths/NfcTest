@@ -107,6 +107,12 @@
 \input{200_CardEmulationService.Tex}
 
 
+%========================================================================================== GUI
+\newpage
+\chapter{Application GUI}                                \label{chap:Gui}
+\input{500_Gui.Tex}
+
+
 %========================================================================================== Setting Up
 \newpage
 \chapter{VCard}                                          \label{chap:VCard}
@@ -117,12 +123,6 @@
 \chapter{VCard API}                                      \label{chap:VCardApi}
 \input{400_VCardApi.Tex}
 
-%========================================================================================== GUI
-\newpage
-\chapter{Application GUI}                                \label{chap:Gui}
-\input{500_Gui.Tex}
-
-
 %========================================================================================== Setting Up
 \newpage
 \chapter{Security Issues}                                \label{chap:SecurityIssues}
@@ -130,6 +130,9 @@
 
 %========================================================================================== Appendices
 \appendix                                                % chapters from here are lettered: A, B, ...
+\makeatletter                                            % hyperref names: appendix sections would otherwise reuse the
+\renewcommand{\theHsection}{app.\Alph{section}}          %      main chapters' (subsection.2.1 = CardEmulationService's
+\makeatother                                             %      onCreate), and their bookmarks jump there
 
 \newpage
 \chapter{OpenSSL Procedures}                             \label{chap:AppendixOpenSsl}
