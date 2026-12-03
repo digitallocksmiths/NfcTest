@@ -65,6 +65,15 @@ public class Cmd12 extends VCard {
     }
 
     // ========================================
+    // JsonMerge(JSONObject jsonCardImage)
+    //      merge an update into a stored card.
+    // ========================================
+    protected void  JsonMerge(JSONObject jsonCardImage) throws JSONException, VirtualCardException {
+        Log.d(TAG, "JsonMerge");
+        // ToDo: merge the Json update here.
+    }
+
+    // ========================================
     // JsonExport()
     //      Add the CM image to the JSON export.
     // ========================================

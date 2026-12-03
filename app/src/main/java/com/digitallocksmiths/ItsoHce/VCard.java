@@ -129,6 +129,7 @@ public abstract class VCard {
     private           int         iAgeB = 0;                            // The age of Image B
 
     public            String      szFilename        = null;             // Name of the file we've read JSON stuff from.
+    public            boolean     fUpdate           = false;            // ImageImportP7m: true if the file updated a stored card (it had iAge)
     public            Shell       shell;
 
     // ==================================================
@@ -471,6 +472,10 @@ public abstract class VCard {
         return HexString(baUID);
     }
 
+    public int ImageAgeGet() {                                                                      // the stored image's age: +1 on every save, 0 if never saved
+        return iAge;
+    }
+
     // ===============================================
     // Host certificate:
     //      the host's public key is built into the
@@ -624,10 +629,15 @@ public abstract class VCard {
     //      description, once ImageImportP7m has
     //      decrypted and verified it. A card with the
     //      same UID is replaced.
+    //      A JSON with an "iAge" member is an update to
+    //      a stored card instead: see ImageUpdateJsonObject.
     //      Cards are only ever imported signed and
     //      encrypted: there is no plain JSON import.
     // ===============================================
     private static VCard ImageImportJsonObject(JSONObject jsonCardImage, String szSourceName) throws VirtualCardException {
+        if (jsonCardImage.has("iAge")) {
+            return ImageUpdateJsonObject(jsonCardImage, szSourceName);
+        }
         try {
             VCard vc = Construct(DecodeJsonByteArray(jsonCardImage, "baShell"));                    // Create the appropriate sub-class
             vc.NameSet(jsonCardImage.getString("szName"));
@@ -646,6 +656,91 @@ public abstract class VCard {
         }
         catch (Exception e) {
             throw new VirtualCardException("Error parsing Json: " + szSourceName);
+        }
+    }
+
+    // An update may change a card's shell, its expiry date for one, but not what the card is
+    //      built around: its length, its FVC (which picks the subclass), and B, S and E (the
+    //      card's layout; E sizes the directory). null if acceptable; otherwise what differs,
+    //      for the message.
+    private static String ShellUpdateRefusal(byte[] baShellCard, byte[] baShellUpdate) {
+        if (baShellUpdate.length != baShellCard.length) { return "has a different length from"; }
+        Shell card   = new Shell(baShellCard);
+        Shell update = new Shell(baShellUpdate);
+        if (update.getLength() != card.getLength())     { return "has a different LEN from";   }
+        if (update.getFvc()    != card.getFvc())        { return "has a different FVC from";   }
+        if (update.getB()      != card.getB())          { return "has a different B from";     }
+        if (update.getS()      != card.getS())          { return "has a different S from";     }
+        if (update.getE()      != card.getE())          { return "has a different E from";     }
+        return null;
+    }
+
+    // ===============================================
+    // ImageUpdateJsonObject:
+    //      merge an update into a stored card. The JSON
+    //      names the card (baUID) and the image age it
+    //      was made for (iAge). The update is refused,
+    //      and nothing stored, if:
+    //          there is no such card;
+    //          the card's age is not iAge: it has been
+    //              saved since the update was made, so
+    //              the update is out of date;
+    //          baShell is given and differs from the card's
+    //              in length, FVC, B, S or E (other
+    //              changes, such as the expiry date, are
+    //              taken);
+    //          the JSON does not parse.
+    //      Members present in the JSON replace the card's;
+    //      absent ones are kept. The card keeps its image
+    //      keys, and the save makes it one age older.
+    // ===============================================
+    private static VCard ImageUpdateJsonObject(JSONObject jsonCardImage, String szSourceName) throws VirtualCardException {
+        byte[] baUid = DecodeJsonByteArray(jsonCardImage, "baUID");
+        if (baUid == null || baUid.length == 0) {
+            throw new VirtualCardException("Update " + szSourceName + ": no baUID to say which card to update");
+        }
+        String szCardId = HexString(baUid);
+        File   dir      = new File(szImageRoot + szCardId);
+        VCard  vc       = dir.isDirectory() ? ImageLoad(new Nvm(dir.getPath())) : null;            // don't let Nvm create a directory for an unknown card
+        if (vc == null) {
+            throw new VirtualCardException("Update " + szSourceName + ": there is no card " + szCardId + " to update");
+        }
+
+        boolean fDone = false;
+        try {
+            int iAgeUpdate = jsonCardImage.getInt("iAge");
+            if (iAgeUpdate != vc.iAge) {
+                throw new VirtualCardException("Update " + szSourceName + " is out of date: it was made for image age "
+                        + iAgeUpdate + ", but card " + szCardId + " is at age " + vc.iAge);
+            }
+
+            byte[] baShellUpdate = DecodeJsonByteArray(jsonCardImage, "baShell");                   // optional: e.g. a new expiry date
+            if (baShellUpdate != null && baShellUpdate.length > 0) {
+                String szWhy = ShellUpdateRefusal(vc.baShell, baShellUpdate);
+                if (szWhy != null) {
+                    throw new VirtualCardException("Update " + szSourceName + ": its baShell " + szWhy + " card " + szCardId + "'s");
+                }
+                vc.baShell = baShellUpdate;                                                         // accepted: the rest of the shell may change
+                vc.shell   = new Shell(baShellUpdate);
+            }
+            if (jsonCardImage.has("szName"))  { vc.NameSet(jsonCardImage.getString("szName"));   }
+            if (jsonCardImage.has("szTitle")) { vc.TitleSet(jsonCardImage.getString("szTitle")); }
+            vc.JsonMerge(jsonCardImage);                                                            // the subclass merges its members
+
+            vc.ImageSave();                                                                         // age + 1, over the older shadow
+            vc.szFilename = szSourceName;
+            vc.fUpdate    = true;
+            fDone = true;
+            return vc;
+        }
+        catch (VirtualCardException e) {
+            throw e;
+        }
+        catch (Exception e) {
+            throw new VirtualCardException("Update " + szSourceName + ": error parsing Json");
+        }
+        finally {
+            if (!fDone) { vc.Dispose(); }                                                           // refused: scrub the loaded card's secrets
         }
     }
 
@@ -855,34 +950,111 @@ public abstract class VCard {
 
 
     // ===============================================
-    // ImageExportJson:
-    //      Archive the current Image as a JSON file.
-    //
+    // ImageExportP7m:
+    //      export the card for the host: the mirror
+    //      of ImageImportP7m. Its JSON description,
+    //      with the image age as "iAge", is signed by
+    //      the application key, then encrypted to the
+    //      host key.
+    //          EnvelopedData   RSA-OAEP (SHA-256, MGF1
+    //                          SHA-256) key transport
+    //                          to HostCert, AES-256-CBC
+    //                          content encryption
+    //            SignedData    one signer: AppCert,
+    //                          its certificate included;
+    //                          content encapsulated
+    //              JSON card image, with iAge
+    //      Written, DER, as <UID>_<iAge>.json.p7m in
+    //      szDirectory. Returns the file's path.
     // ===============================================
-    public void ImageExportJson(String szJsonFilename) throws VirtualCardException {
-        JSONObject jsonCardImage;
+    public String ImageExportP7m(String szDirectory) throws VirtualCardException {
+        String szName   = CardIdGet() + "_" + iAge + ".json.p7m";
+        byte[] baJson   = null;
+        byte[] baSigned = null;
         try {
-            jsonCardImage = new JSONObject();
+            JSONObject jsonCardImage = new JSONObject();
             EncodeJsonByteArray(jsonCardImage, "baShell", baShell);
             jsonCardImage.put ("szName", NameGet());
             jsonCardImage.put ("szTitle", TitleGet());
             EncodeJsonByteArray(jsonCardImage, "baUID", baUID);
+            jsonCardImage.put ("iAge", iAge);                                                       // the age an update made from this must name
             JsonExport(jsonCardImage);
-        } catch (JSONException e) {
-            throw new VirtualCardException("Error exporting Json: " + szJsonFilename);
+            baJson = jsonCardImage.toString().getBytes(StandardCharsets.UTF_8);
+        }
+        catch (JSONException e) {
+            throw new VirtualCardException("Error exporting Json: " + szName);
         }
 
-        String szCardImage = jsonCardImage.toString();
-        File file = new File(szJsonFilename);
         try {
-            boolean b = file.createNewFile();
-            FileWriter writer = new FileWriter(file);
-            writer.write(szCardImage);
-            writer.close();
-        } catch (IOException e) {
-            throw new VirtualCardException("Error writing file: " + szJsonFilename);
+            baSigned     = P7mSign(baJson, szName);                                                 // JSON      -> SignedData, by the app
+            byte[] baCms = P7mEncrypt(baSigned, szName);                                            // SignedData -> EnvelopedData, for the host
+            File file = new File(szDirectory, szName);
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {               // replaces an earlier export of the same age
+                out.write(baCms);
+            }
+            catch (IOException e) {
+                throw new VirtualCardException("Error writing file: " + file.getPath());
+            }
+            return file.getPath();
         }
-    };
+        finally {
+            Scrub(baJson);                                                                          // the card's secrets in clear
+            Scrub(baSigned);                                                                        //      and still readable inside the signature
+        }
+    }
+
+    // Sign with the application key, which never leaves the Keystore: no provider is named, so
+    //      Android routes the signature to the Keystore. SHA-256 with PKCS#1 v1.5, as OpenSSL's
+    //      cms -sign makes. The app's certificate goes in the file, for the host to check it.
+    private static byte[] P7mSign(byte[] baContent, String szName) throws VirtualCardException {
+        try {
+            java.security.cert.X509Certificate appCert = (java.security.cert.X509Certificate) keyStore.getCertificate(szAppKeyAlias);
+            PrivateKey appKey = AppPrivateKey();
+            if (appCert == null || appKey == null) { throw new VirtualCardException("Application key unavailable"); }
+
+            org.bouncycastle.operator.ContentSigner signer =
+                    new org.bouncycastle.operator.jcajce.JcaContentSignerBuilder("SHA256withRSA").build(appKey);
+            org.bouncycastle.cms.CMSSignedDataGenerator gen = new org.bouncycastle.cms.CMSSignedDataGenerator();
+            gen.addSignerInfoGenerator(new org.bouncycastle.cms.jcajce.JcaSignerInfoGeneratorBuilder(
+                    new org.bouncycastle.operator.jcajce.JcaDigestCalculatorProviderBuilder().setProvider(bcProvider).build())
+                    .build(signer, appCert));
+            gen.addCertificate(new org.bouncycastle.cert.jcajce.JcaX509CertificateHolder(appCert));
+            return gen.generate(new org.bouncycastle.cms.CMSProcessableByteArray(baContent), true).getEncoded();   // true: content encapsulated
+        }
+        catch (org.bouncycastle.cms.CMSException | org.bouncycastle.operator.OperatorCreationException |
+               GeneralSecurityException | IOException | RuntimeException e) {
+            Log.d(TAG, "P7mSign: " + e.getMessage());
+            throw new VirtualCardException("Signing failed: " + szName);
+        }
+    }
+
+    // Encrypt to the host's certificate: RSA-OAEP with SHA-256, and SHA-256 for MGF1 too (the
+    //      host is not bound by the Keystore's MGF1 limits), and AES-256-CBC for the content.
+    private static byte[] P7mEncrypt(byte[] baContent, String szName) throws VirtualCardException {
+        java.security.cert.X509Certificate hostCert = HostCertificate();
+        if (hostCert == null) { throw new VirtualCardException("Host certificate unavailable"); }
+        try {
+            org.bouncycastle.asn1.x509.AlgorithmIdentifier sha256 = new org.bouncycastle.asn1.x509.AlgorithmIdentifier(
+                    org.bouncycastle.asn1.nist.NISTObjectIdentifiers.id_sha256, org.bouncycastle.asn1.DERNull.INSTANCE);
+            org.bouncycastle.asn1.x509.AlgorithmIdentifier oaep = new org.bouncycastle.asn1.x509.AlgorithmIdentifier(
+                    org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers.id_RSAES_OAEP,
+                    new org.bouncycastle.asn1.pkcs.RSAESOAEPparams(sha256,
+                            new org.bouncycastle.asn1.x509.AlgorithmIdentifier(org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers.id_mgf1, sha256),
+                            org.bouncycastle.asn1.pkcs.RSAESOAEPparams.DEFAULT_P_SOURCE_ALGORITHM));
+
+            org.bouncycastle.cms.CMSEnvelopedDataGenerator gen = new org.bouncycastle.cms.CMSEnvelopedDataGenerator();
+            gen.addRecipientInfoGenerator(new org.bouncycastle.cms.jcajce.JceKeyTransRecipientInfoGenerator(hostCert, oaep)
+                    .setProvider(bcProvider));
+            return gen.generate(new org.bouncycastle.cms.CMSProcessableByteArray(baContent),
+                                new org.bouncycastle.cms.jcajce.JceCMSContentEncryptorBuilder(org.bouncycastle.cms.CMSAlgorithm.AES256_CBC)
+                                        .setProvider(bcProvider).build())
+                      .getEncoded();
+        }
+        catch (org.bouncycastle.cms.CMSException | GeneralSecurityException | IOException | RuntimeException e) {
+            Log.d(TAG, "P7mEncrypt: " + e.getMessage());
+            throw new VirtualCardException("Encryption for the host failed: " + szName);
+        }
+    }
 
 
     // =============================================================================================
@@ -1108,6 +1280,7 @@ public abstract class VCard {
     protected abstract void     ImageDeserialize(ByteBuffer buffer)  throws VirtualCardException;       // subclasses populate their working variables here.
     protected abstract void     ImageSerialize(ByteBuffer buffer);                                      // subclasses serialize their variables here.
     protected abstract void     JsonParse(JSONObject jsonCardImage)  throws JSONException, VirtualCardException; // parse the JSON image into the CM Image
+    protected abstract void     JsonMerge(JSONObject jsonCardImage)  throws JSONException, VirtualCardException; // merge an update: present members replace, absent ones are kept
     protected abstract void     JsonExport(JSONObject jsonCardImage) throws JSONException;              // Make a Json String of the CM Image
     protected abstract void     Reset()                              throws VirtualCardException;       // Called on Reset.
     protected abstract void     Dispose();                                                              // Overwrite secrets before the instance is abandoned to the GC.

@@ -135,7 +135,7 @@
     <Button
         android:id="@+id/buttonExport"
         style="@style/GridButton"
-        android:text="Export JSON" />
+        android:text="Export P7M" />
 
     <Button
         android:id="@+id/buttonExportCert"

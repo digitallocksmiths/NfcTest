@@ -60,9 +60,10 @@ The public methods are in two groups: \keyw{static} methods, called on the class
     \begin{tabular}{|l|p{24em}|l|}
     \hline
     \rowcolor[rgb]{ .863,  .902,  .945} \multicolumn{1}{|c|}{\textbf{Method}}  & \multicolumn{1}{c|}{\textbf{Purpose}}                      & \multicolumn{1}{c|}{\textbf{Ref}} \\    \hline
-    \texttt{ImageExportJson}    & Write the card out as a JSON file.                            & \ref{sect:ImageExportJson}    \\    \hline
+    \texttt{ImageExportP7m}     & Export the card for the host: signed, encrypted, with its age. & \ref{sect:ImageExportP7m}     \\    \hline
     \texttt{Delete}             & Delete the card, if its subclass allows it.                   & \ref{sect:Delete}             \\    \hline
     \texttt{CardIdGet}          & The card's identifier.                                        & \ref{sect:CardIdGet}          \\    \hline
+    \texttt{ImageAgeGet}        & The card's image age.                                         & \ref{sect:ImageAgeGet}        \\    \hline
     \texttt{NameGet}, \texttt{NameSet}   & The card's display name.                             & \ref{sect:NameGet}            \\    \hline
     \texttt{TitleGet}, \texttt{TitleSet} & The card's display title.                            & \ref{sect:TitleGet}           \\    \hline
     \texttt{ItsoShellGet}       & The card's ITSO shell, decoded; \texttt{null} if none.        & \ref{sect:ItsoShellGet}       \\    \hline
@@ -124,15 +125,49 @@ The file may be DER, or PEM with \texttt{-----BEGIN CMS-----} or \texttt{-----BE
 
 \textbf{Order of checks.}
 The file must decrypt with the application key, the host signature must verify, and the JSON must parse.
-Only then is the card built, from the subclass named by its \gls{shell}, and stored.
-A stored card with the same \gls{uid} is replaced: its image files and its image keys are deleted first, so the new image starts at age 1 with fresh keys.
+Only then is the card built, or the stored card updated, as below.
 If any step fails, \texttt{VirtualCardException} is thrown, saying which step, and nothing is stored.
 Before decrypting, the OAEP settings in the file are compared with what the application key accepts (\RefFunc{AppKeyMgf1Get}).
 A mismatch gives a message naming the setting to use, such as \emph{make the file with -keyopt rsa\_mgf1\_md:sha1}, rather than a bare decryption failure.
 The decrypted JSON holds the card's secrets in clear, so its buffer is overwritten as soon as it has been parsed.
 
+\textbf{New card or update.}
+What the JSON does depends on whether it has an \texttt{iAge} member.
+
+\textit{No \texttt{iAge}: a new card.}
+The JSON is a complete card description.
+The card is built from scratch, from the subclass named by its \gls{shell}, and its subclass reads the rest (\RefFunc{JsonParse}).
+A stored card with the same \gls{uid} is replaced: its image files and its image keys are deleted first, so the new image starts at age 1 with fresh keys.
+Its picture, if any, is kept.
+
+\textit{With \texttt{iAge}: an update to a stored card.}
+The JSON changes a card the phone already holds, named by its \texttt{baUID}.
+\texttt{iAge} is the image age (section \ref{sect:VCardImage}) the update was made for: the card's age when the host made it.
+The update is checked in this order, and refused with \texttt{VirtualCardException} if:
+\begin{enumerate}
+    \item \texttt{baUID} is missing, or there is no stored card with that \gls{uid};
+    \item the card's age is not \texttt{iAge}.
+          The card has been saved since the update was made, by a reader's \textsc{Commit} or by an earlier update, so the update is out of date.
+          The message gives both ages;
+    \item \texttt{baShell} is present and differs from the card's \gls{shell} in its length, \gls{fvc}, B, S or E.
+          Those are what the card is built around: the \gls{fvc} chooses the subclass, and B, S and E fix the card's layout, E the size of its directory.
+          Any other change to the \gls{shell}, such as a new expiry date, is accepted, and the new \gls{shell} replaces the card's.
+          \texttt{baShell} is optional in an update; without it the \gls{shell} is kept;
+    \item the JSON does not parse.
+\end{enumerate}
+Otherwise the JSON is merged into the stored card.
+A member present in the JSON replaces the card's; an absent one is kept.
+For the base class that means \texttt{szName} and \texttt{szTitle}; the subclass merges its own members (\RefFunc{JsonMerge}).
+The card keeps its image keys, and is saved with \RefFunc{ImageSave}: its age goes up by one, and the older shadow is overwritten, so a failure part way leaves the card as it was.
+A refused update stores nothing, and the loaded card's secrets are scrubbed.
+
+Because the check compares ages, an update can be applied once only: applying it raises the card's age, so the same file is refused the second time.
+Two updates made for the same age cannot both be applied; the second must be remade from the card's new state.
+
 The returned card's \texttt{szFilename} holds the name of the \texttt{.p7m} file it came from.
+The returned card's \texttt{fUpdate} is \keyw{true} if the file was an update, \keyw{false} if it was a new card.
 Importing does not make the card active; call \RefFunc{ActiveCardIdSet} for that.
+The GUI does so for a new card only: an update leaves the active card as it is.
 
 \textbf{How the keys are used.}
 The RSA-OAEP step, which recovers the AES content key, runs inside the Android Keystore with the application's private key; the key never leaves it.
@@ -150,14 +185,42 @@ making a \texttt{.p7m} file (section \ref{sect:AppxMakeP7m}),
 and finding out why a file is refused (section \ref{sect:AppxDebugP7m}).
 
 
-% ================================================================================================================= ImageExportJson
-\SubPrototype{public void}{ImageExportJson}{\keyw{String} szJsonFilename}
+% ================================================================================================================= ImageExportP7m
+\SubPrototype{public String}{ImageExportP7m}{\keyw{String} szDirectory}
 
-Writes the card, base class fields first and then the subclass's, to \texttt{szJsonFilename}, as plain JSON in the card description format (section \ref{sect:VCardImage}).
-The application cannot import this file as it is: to put the card on a phone, the host signs and encrypts it as a \texttt{.p7m} (\RefFunc{ImageImportP7m}).
-The exported file holds the card's secrets in clear, so it should be treated with the same care as the card itself.
+Exports the card for the host, and returns the path of the file it wrote.
+It is the mirror of \RefFunc{ImageImportP7m}: the card's JSON description is signed by this application, then encrypted to the host, so only the host can read it, and the host can tell which phone it came from.
 
-Throws \texttt{VirtualCardException} if the image cannot be encoded or the file cannot be written.
+\begin{center}
+\small
+\begin{tabular}{|l|p{26em}|}
+    \hline
+    \rowcolor[rgb]{ .863,  .902,  .945} \textbf{Layer} & \textbf{Content} \\    \hline
+    EnvelopedData (outer) & One recipient: the host certificate built into the application (\RefFunc{HostPublicKeyGet}), identified by issuer and serial number.
+                            Key transport RSA-OAEP with SHA-256, and SHA-256 for MGF1 too: the host is not bound by the Keystore's MGF1 limits.
+                            Content encryption AES-256-CBC. \\    \hline
+    SignedData (inner)    & One signer, the application key (section \ref{sect:VCardRsa}), with SHA-256 and PKCS\#1 v1.5 padding.
+                            The signature is made inside the Keystore; the key never leaves it.
+                            The application's certificate is included, and the JSON is encapsulated. \\    \hline
+    JSON                  & The card description (section \ref{sect:VCardImage}), base class members first and then the subclass's (\RefFunc{JsonExport}), with the card's image age as \texttt{iAge}. \\    \hline
+\end{tabular}
+\end{center}
+
+\textbf{The file.}
+It is written, DER encoded, to \texttt{szDirectory} as \texttt{<UID>\_<iAge>.json.p7m}: the card's identifier (\RefFunc{CardIdGet}) and its image age.
+The age changes every time the card is saved, so each export of a changed card has a new name, and exporting an unchanged card again replaces the earlier file.
+The GUI passes the application's public folder.
+Appendix \ref{sect:AppxOpenExport} gives the OpenSSL commands to open it on the host.
+
+\textbf{\texttt{iAge} and updates.}
+With \texttt{iAge} in it, the exported JSON is an update as it stands: it names the card and the age it was made for.
+The host edits it and sends it back to the phone, signed and encrypted, as an update (\RefFunc{ImageImportP7m}); it applies only if the card has not been saved since.
+To use an export as a new card instead, the host removes \texttt{iAge}.
+
+The plain JSON exists only in memory, and its buffers are overwritten once the file is written.
+The file itself can be read only with the host's private key, but what is in it is the card, secrets included, so the decrypted JSON on the host needs the same care as the card.
+
+Throws \texttt{VirtualCardException} if the JSON cannot be built, the application key or the host certificate is missing, signing or encryption fails, or the file cannot be written.
 
 
 % ================================================================================================================= CardList
@@ -217,6 +280,14 @@ After deletion the instance has no image and should be discarded.
 
 Returns the card's identifier: its \gls{uid} as upper case hex.
 This is the name of its directory in the store and the value \RefFunc{ActiveCardIdSet} takes.
+
+
+% ================================================================================================================= ImageAgeGet
+\SubPrototype{public int}{ImageAgeGet}{}
+
+Returns the age of the card's image, as loaded (section \ref{sect:VCardImage}): it goes up by one each time the card is saved, and is 0 for a card never saved, such as a \texttt{Cmd0}.
+It is the value an update's \texttt{iAge} must match (\RefFunc{ImageImportP7m}), and the one \RefFunc{ImageExportP7m} writes.
+It is the age when this instance was loaded or last saved: the service may have saved the card since, so reload the card for the current age.
 
 
 % ================================================================================================================= AppPublicKeyGet
@@ -419,6 +490,7 @@ That is how \textbf{CardEmulationService} calls \RefFunc{Reset}, \RefFunc{Select
     \texttt{ImageSerialize}     & Write the subclass's image data.                                              & \ref{sect:ImageSerialize}    \\    \hline
     \texttt{ImageDeserialize}   & Read it back.                                                                 & \ref{sect:ImageDeserialize}  \\    \hline
     \texttt{JsonParse}          & Read the subclass's JSON members.                                             & \ref{sect:JsonParse}         \\    \hline
+    \texttt{JsonMerge}          & Merge an update's members into a stored card.                                 & \ref{sect:JsonMerge}         \\    \hline
     \texttt{JsonExport}         & Write them.                                                                   & \ref{sect:JsonExport}        \\    \hline
     \texttt{ShellGet}       & The card's ITSO shell.                                 & \ref{sect:ShellGet}      \\    \hline
     \texttt{DirectoryGet}   & Its directory.                                                        & \ref{sect:DirectoryGet}  \\    \hline
@@ -610,12 +682,36 @@ Throws \texttt{VirtualCardException} if the data is not valid.
 % ================================================================================================================= JsonParse
 \SubPrototype{protected abstract void}{JsonParse}{\keyw{JSONObject} json}
 
-Reads the subclass's members of a JSON card description, during \RefFunc{ImageImportP7m}.
+Reads the subclass's members of a JSON card description, during \RefFunc{ImageImportP7m}, for a new card: one whose JSON has no \texttt{iAge}.
+
+% ================================================================================================================= JsonMerge
+\SubPrototype{protected abstract void}{JsonMerge}{\keyw{JSONObject} json}
+
+Merges an update into a stored card, during \RefFunc{ImageImportP7m}, when the JSON has an \texttt{iAge}.
+The card has been loaded from its image and the age checked; this method changes only what the JSON contains.
+A member present in the JSON replaces the card's, and an absent one is kept.
+It must not reset anything the JSON does not mention.
+
+\textbf{Cmd11} merges as follows:
+{\sloppy
+\begin{itemize}
+    \item The single members, replaced if present: the four keys, and
+          \texttt{baPseudoShell}, \texttt{baPseudoUID}, \texttt{baCapabillities}, \texttt{baAuthKasParams}, \texttt{baLog} and \texttt{baDir}.
+          A replaced key's old bytes are scrubbed and its key object destroyed and rebuilt.
+    \item \texttt{baIpeList}: element by element.
+          Element $i$ updates \gls{ipe} slot $i+1$; a \keyw{null} element leaves the slot as it is, and within an element \texttt{baIpe} and \texttt{baVrg} are each optional.
+          A shorter list leaves the remaining slots alone; a list longer than the card has slots is refused.
+          A slot cannot be emptied this way.
+    \item \texttt{PasswordList}: the same, password by password.
+    \item The transaction counter and CSS are kept: the card is live, and readers have seen them.
+\end{itemize}
+}
+The other subclasses do not hold card data yet, so their \texttt{JsonMerge} does nothing.
 
 % ================================================================================================================= JsonExport
 \SubPrototype{protected abstract void}{JsonExport}{\keyw{JSONObject} json}
 
-Writes the subclass's members into a JSON card description, during \RefFunc{ImageExportJson}.
+Writes the subclass's members into a JSON card description, during \RefFunc{ImageExportP7m}.
 
 
 % =================================================================================================================
@@ -692,6 +788,7 @@ Reads just a card's name and title, for \RefFunc{CardList}. The card's secrets a
 \SubPrototype{private static VCard}{ImageImportJsonObject}{\keyw{JSONObject} json, \keyw{String} szSourceName}
 
 The second half of \RefFunc{ImageImportP7m}, once the file has been decrypted and verified: builds the subclass, reads the base class members, lets the subclass parse the rest, then replaces any stored card with the same \gls{uid} (its image files and image keys are deleted; its picture is kept) and saves the new one.
+A JSON with an \texttt{iAge} member is passed to \texttt{ImageUpdateJsonObject} instead, which loads the stored card, checks its age and \gls{shell}, merges the update with \RefFunc{JsonMerge} and saves it (\RefFunc{ImageImportP7m}).
 
 % ================================================================================================================= ImageDelete
 \SubPrototype{private void}{ImageDelete}{\keyw{DeleteUi} ui}

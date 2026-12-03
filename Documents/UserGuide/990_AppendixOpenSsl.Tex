@@ -185,6 +185,41 @@ On the phone, \RefFunc{GraphicSet} also checks that a card with that identifier 
 
 
 % =================================================================================================================
+\section{Opening an exported card}                         \label{sect:AppxOpenExport}
+
+\textit{Export P7M} writes the active card to the application's public folder (\RefFunc{ImageExportP7m}).
+The file is named \texttt{<UID>\_<iAge>.json.p7m}.
+It is the mirror of a card file: signed by the phone's application key, then encrypted to the host key.
+So the host decrypts it with its own key, from section \ref{sect:AppxHostKey}, and checks the signature against the phone's \texttt{AppCert.Cer}, saved by \textit{Export Cert}:
+
+\begin{center}
+\scriptsize
+\begin{minipage}{0.95\linewidth}
+\begin{verbatim}
+openssl cms -decrypt -binary -inform DER -in 0102030405060708_7.json.p7m \
+        -recip HostCert.Cer -inkey host.key -out signed.der
+
+openssl cms -verify -binary -inform DER -in signed.der \
+        -CAfile AppCert.Cer -out card.json
+\end{verbatim}
+\end{minipage}
+\end{center}
+
+\texttt{CMS Verification successful} means the file came from the phone that \texttt{AppCert.Cer} belongs to, unchanged.
+The application's certificate is self-signed, so it is its own \texttt{-CAfile}; it is also carried in the file.
+If OpenSSL objects to the certificate's purpose, add \texttt{-purpose any}.
+The file is RSA-OAEP with SHA-256, MGF1 SHA-256 and AES-256-CBC, which OpenSSL reads from the file: no \texttt{-keyopt} is needed to decrypt.
+
+\texttt{card.json} holds the card's secrets in clear: keep it, and \texttt{signed.der}, as carefully as the card itself.
+
+\textbf{Making an update from it.}
+\texttt{card.json} has the card's image age as \texttt{iAge}, the number in its file name.
+Edit the members to change, leave \texttt{iAge} and \texttt{baUID} as they are, and remove members that should stay as they are, if wished.
+Then sign and encrypt it for the phone as any card file (section \ref{sect:AppxMakeP7m}).
+The phone applies it as an update only while the card is still at that age (\RefFunc{ImageImportP7m}): if a reader has used the card since the export, export it again and start from the new file.
+
+
+% =================================================================================================================
 \section{Debugging a .p7m file}                            \label{sect:AppxDebugP7m}
 
 The file names below follow section \ref{sect:AppxMakeP7m}: \texttt{signed.der} is the signed file before encryption, and \texttt{card.json.p7m} the file sent to the phone.
@@ -281,7 +316,7 @@ openssl cms -verify -binary -inform DER -in decrypted.der \
           \begin{itemize}
               \item It must be valid JSON, which any JSON checker confirms.
               \item It must have the members in section \ref{sect:VCardImage}, with byte arrays as Base64; \texttt{baShell} must hold a \gls{shell} whose \gls{fvc} selects a card type.
-              \item Compare it with a known good card: \textit{Export JSON} on a phone that holds one writes it to the public folder.
-                    Signing and encrypting that file, unchanged, makes a \texttt{.p7m} that should import.
+              \item Compare it with a known good card: \textit{Export P7M} on a phone that holds one, then open the file on the host (section \ref{sect:AppxOpenExport}).
+                    Removing its \texttt{iAge}, then signing and encrypting it, makes a \texttt{.p7m} that should import as a new card.
           \end{itemize}
 \end{enumerate}

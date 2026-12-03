@@ -167,7 +167,7 @@ public class MainActivity extends AppCompatActivity {
             Print("No card\n");
         } else {
             String szId = vcard.CardIdGet();
-            Print("Card ID: " + ((szId == null || szId.isEmpty()) ? "(none)" : szId) + "\n");
+            Print("Card ID: " + ((szId == null || szId.isEmpty()) ? "(none)" : szId) + ":" + vcard.ImageAgeGet() + "\n");
             Print(vcard.NameGet() + ", " + vcard.TitleGet() + "\n\n");
         }
         if (sbLeadNotes.length() > 0) {
@@ -559,7 +559,6 @@ public class MainActivity extends AppCompatActivity {
     private VCard vcard;
 
 
-    private String szCardSnapshot  = "SnapshotImage.json";
     private String GetAppPrivateDirectory() { return this.getFilesDir().getPath(); }
     private String GetAppPublicDirectory()  { return Objects.requireNonNull(getExternalFilesDir(null)).getPath(); }
     private String GetImageDirectory()      { return GetAppPrivateDirectory() + File.separator + "Image"; }     // card images: private storage
@@ -571,10 +570,24 @@ public class MainActivity extends AppCompatActivity {
             vcard = null;
         }
         try {
-            vcard = VCard.ImageImportP7m(szP7mFilename);
-            VCard.ActiveCardIdSet(vcard.CardIdGet());                                               // an imported card becomes the default
-            NoteLead("Image import: " + vcard.szFilename + " (card " + vcard.CardIdGet() + ")\n");
-            ImportGraphic(new File(szP7mFilename).getParentFile(), vcard.CardIdGet());
+            VCard imported = VCard.ImageImportP7m(szP7mFilename);
+            String szId = imported.CardIdGet();
+            if (imported.fUpdate) {                                                                 // an update: the active card stays as it is
+                NoteLead("Image update: " + imported.szFilename + " (card " + szId + ", now age " + imported.ImageAgeGet() + ")\n");
+                ImportGraphic(new File(szP7mFilename).getParentFile(), szId);
+                if (szId.equals(VCard.ActiveCardIdGet())) {
+                    vcard = imported;                                                               //      it updated the active card: show it
+                } else {
+                    imported.Dispose();                                                             //      another card: show the active one
+                    vcard = VCard.FactoryImageLoad(VCard.ActiveCardIdGet());
+                }
+                ShowCard();
+                return;
+            }
+            vcard = imported;                                                                       // a new card becomes the default
+            VCard.ActiveCardIdSet(szId);
+            NoteLead("Image import: " + vcard.szFilename + " (card " + szId + ")\n");
+            ImportGraphic(new File(szP7mFilename).getParentFile(), szId);
             ShowCard();
             return;
         }
@@ -584,14 +597,8 @@ public class MainActivity extends AppCompatActivity {
         catch (Exception e) {
             NoteLead("Exception: " + e.getMessage() + "\n");
         }
-        NoteLead("Image import failed. Substituting CMD0\n");
-        try {
-            vcard = new Cmd0();
-        }
-        catch (VCard.VirtualCardException e) {
-            // this will not happen but it keeps the compiler happy!
-        }
-        ShowCard();
+        NoteLead("Image import failed: the active card is unchanged\n");                           // nothing was stored: show the active card again
+        CardReload();
     }
 
     // After a card import: if the folder it came from holds <CardId>.webp.p7m (any letter case),
@@ -611,17 +618,21 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void ExportImage(String szJsonFilename) {
+    private void ExportImage() {                                                                    // the active card, signed and encrypted for the host
         if (vcard != null) {
             try {
                     vcard.Dispose();                                                                // the service may have updated the image since we
                     vcard = null;                                                                   //      loaded it, so export a fresh copy from NVM
                     vcard = VCard.FactoryImageLoad(VCard.ActiveCardIdGet());
-                    vcard.ImageExportJson(szJsonFilename);
-                    //Print("Image save: " + vcard.szSavedAsFilename + "\n");
+                    if (vcard instanceof Cmd0) {                                                    // nothing stored: nothing to export
+                        Print("Export: no card to export\n");
+                        return;
+                    }
+                    String szFile = vcard.ImageExportP7m(GetAppPublicDirectory());                  // <UID>_<iAge>.json.p7m
+                    Print("Export: " + szFile + "\n");
             }
             catch (Exception e) {
-                Print("Exception: " + e.getMessage() + "\n");
+                Print("Export failed: " + e.getMessage() + "\n");
             }
         }
     }
@@ -756,9 +767,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     public void ExportButton(View v) {
-        Print("Export\n");
-        String szFilename = GetAppPublicDirectory() +  File.separator + szCardSnapshot;
-        ExportImage(szFilename);
+        ExportImage();
     }
 
     // =================================

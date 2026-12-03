@@ -292,6 +292,59 @@ public class Cmd11 extends VCard {
 
     }
 
+    // ========================================
+    // JsonMerge(JSONObject jsonCardImage)
+    //      Merge an update into this, a stored
+    //      card. A member present in the JSON
+    //      replaces the card's; an absent one is
+    //      kept. The TSN and CSS are kept: the
+    //      card is live.
+    //      Lists merge element by element:
+    //      element i updates slot i; a null or
+    //      missing element leaves it alone, and
+    //      baIpe and baVrg are each optional.
+    // ========================================
+    protected void  JsonMerge(JSONObject jsonCardImage) throws JSONException, VirtualCardException {
+        Log.d(TAG, "JsonMerge");
+
+        byte[] ba;
+        if ((ba = DecodeJsonByteArray(jsonCardImage, "mAuthDesKeyA"))    != null) { Scrub(mAuthDesKeyA);    mAuthDesKeyA    = ba; DesKeyA       = Destroy(DesKeyA);       if (ba.length > 0) DesKeyA       = ConstructDesKey(ba); }
+        if ((ba = DecodeJsonByteArray(jsonCardImage, "mAuthDesKeyB"))    != null) { Scrub(mAuthDesKeyB);    mAuthDesKeyB    = ba; DesKeyB       = Destroy(DesKeyB);       if (ba.length > 0) DesKeyB       = ConstructDesKey(ba); }
+        if ((ba = DecodeJsonByteArray(jsonCardImage, "mAuthPseudoKeyA")) != null) { Scrub(mAuthPseudoKeyA); mAuthPseudoKeyA = ba; DesKeyPseudoA = Destroy(DesKeyPseudoA); if (ba.length > 0) DesKeyPseudoA = ConstructDesKey(ba); }
+        if ((ba = DecodeJsonByteArray(jsonCardImage, "mAuthPseudoKeyB")) != null) { Scrub(mAuthPseudoKeyB); mAuthPseudoKeyB = ba; DesKeyPseudoB = Destroy(DesKeyPseudoB); if (ba.length > 0) DesKeyPseudoB = ConstructDesKey(ba); }
+        if ((ba = DecodeJsonByteArray(jsonCardImage, "baPseudoShell"))   != null) { baPseudoShell   = ba; }
+        if ((ba = DecodeJsonByteArray(jsonCardImage, "baPseudoUID"))     != null) { baPseudoUID     = ba; }
+        if ((ba = DecodeJsonByteArray(jsonCardImage, "baCapabillities")) != null) { baCapabillities = ba; }
+        if ((ba = DecodeJsonByteArray(jsonCardImage, "baAuthKasParams")) != null) { baAuthKasParams = ba; }
+
+        JSONArray ipeList = jsonCardImage.optJSONArray("baIpeList");                                // IPEs and VRGs: slot by slot
+        if (ipeList != null) {
+            if (ipeList.length() > aIpe.length) {
+                throw new VirtualCardException("JsonMerge: " + ipeList.length() + " IPEs, but the card has " + aIpe.length + " slots");
+            }
+            for (int i = 0; i < ipeList.length(); i++) {
+                JSONObject ipe = ipeList.optJSONObject(i);                                          // null: leave the slot alone
+                if (ipe == null) continue;
+                if ((ba = DecodeJsonByteArray(ipe, "baIpe")) != null) { setIpe(i + 1, ba); }
+                if ((ba = DecodeJsonByteArray(ipe, "baVrg")) != null) { setVrg(i + 1, ba); }
+            }
+        }
+
+        if ((ba = DecodeJsonByteArray(jsonCardImage, "baLog")) != null) { setLog(ba); }
+        if ((ba = DecodeJsonByteArray(jsonCardImage, "baDir")) != null) { directory = new Directory(shell, ba); }
+
+        JSONArray pwdList = jsonCardImage.optJSONArray("PasswordList");                             // passwords: slot by slot
+        if (pwdList != null) {
+            if (pwdList.length() > aPassword.length) {
+                throw new VirtualCardException("JsonMerge: " + pwdList.length() + " passwords, but the card has " + aPassword.length);
+            }
+            for (int i = 0; i < pwdList.length(); i++) {
+                if (pwdList.isNull(i)) continue;                                                    // null: leave the password alone
+                setPwd(i, DecodeStringToByteArray(pwdList.getString(i)));
+            }
+        }
+    }
+
 
     // ========================================
     // JsonExport()

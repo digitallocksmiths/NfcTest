@@ -20,7 +20,7 @@ From top to bottom in portrait:
           With more than one card stored, the picture is the top of a stack, with the next two cards peeking out behind it.
           While a reader session is active, the picture has a thick red border (section \ref{sect:GuiSessions}).
     \item \textbf{Log.} A scrolling text box for messages and the card's \gls{ipe} table.
-    \item \textbf{Buttons.} Import P7M, Export JSON, Export Cert, Delete and Close (section \ref{sect:VCardGui}).
+    \item \textbf{Buttons.} Import P7M, Export P7M, Export Cert, Delete and Close (section \ref{sect:VCardGui}).
 \end{itemize}
 In landscape the picture sits above the buttons on one side, with the log beside them.
 
@@ -54,10 +54,14 @@ It then reads the card's ITSO profile and prints the card's page in the log (sec
 
 Each time a card is shown, the log is cleared and starts afresh with that card's page:
 \begin{enumerate}
-    \item \textbf{The card.} Two lines: \texttt{Card ID: <card id>}, then \texttt{<name>, <title>}.
-          The values come from \RefFunc{CardIdGet}, \RefFunc{NameGet} and \RefFunc{TitleGet}.
+    \item \textbf{The card.} Two lines.
+          The first is \texttt{Card ID: <card id>:<image age>}.
+          The identifier is from \RefFunc{CardIdGet} and the age from \RefFunc{ImageAgeGet}.
+          The second is \texttt{<name>, <title>}, from \RefFunc{NameGet} and \RefFunc{TitleGet}.
+          The age is the one an update must name, and the one in an export's file name (\RefFunc{ImageExportP7m}).
           With no card at all the page starts \texttt{No card}.
-    \item \textbf{Import messages}, after an import only: the import result and the graphic import, or why the import failed, such as \emph{Image import failed. Substituting CMD0}.
+    \item \textbf{Import messages}, after an import only: the import result and the graphic import, or why the import failed, followed by \emph{Image import failed: the active card is unchanged}.
+          An update reports \texttt{Image update: <file> (card <id>, now age <n>)}.
     \item \textbf{The \gls{ipe} list} (section \ref{sect:GuiItsoProfile}).
     \item \textbf{Notes.} Any other messages from the action that showed the card, after a blank line.
 \end{enumerate}
@@ -68,7 +72,7 @@ The actions that show a card would lose their messages if they printed them befo
 So they hold them instead, and the page prints them in its place: an import's messages under the card, before the \gls{ipe} list, and the rest as notes at the foot, such as the identifier of a deleted card or an error loading a card.
 At start up, the notes are the service's \gls{aid} list and, on Android 15 and later, the warning about wallet applications.
 
-Messages from actions that do not show a card, such as Export JSON, Export Cert, a cancelled deletion or a refused action, are added to the end of the page as they happen.
+Messages from actions that do not show a card, such as Export P7M, Export Cert, a cancelled deletion or a refused action, are added to the end of the page as they happen.
 When the screen is rotated, Android rebuilds the activity and the GUI puts the old log back; the page is not printed a second time.
 
 
@@ -82,14 +86,16 @@ When the screen is rotated, Android rebuilds the activity and the GUI puts the o
     \rowcolor[rgb]{ .863,  .902,  .945} \textbf{Action} & \textbf{VCard calls} & \textbf{Notes} \\    \hline
     Import P7M   & \RefFunc{ImageImportP7m}, \RefFunc{ActiveCardIdSet}, \RefFunc{GraphicSet}
                  & The picker lists only the \texttt{.json.p7m} files in the application's public folder, so card graphic files (\texttt{.webp.p7m}) are not offered.
-                   The new card becomes the active card.
+                   A new card becomes the active card.
+                   An update (a file with \texttt{iAge}) does not change the active card: if it updated the active card, that card is shown with its changes; if it updated another card, the active card is shown as before, and the update reaches the other card's image only.
                    If the same folder holds \texttt{<card id>.webp.p7m}, it is delivered as the card's picture; a bad graphic is reported in the log, but the card stays imported.
-                   If the import fails, the GUI shows a \texttt{Cmd0}.
+                   If the import fails, nothing is stored and the active card is shown again.
                    There is no button for importing plain JSON.
                    Refused while a reader session is active (section \ref{sect:GuiSessions}). \\    \hline
-    Export JSON  & \RefFunc{FactoryImageLoad}, \RefFunc{ImageExportJson}
+    Export P7M   & \RefFunc{FactoryImageLoad}, \RefFunc{ImageExportP7m}
                  & The service may have changed the image since the GUI loaded it, so the active card is reloaded first.
-                   The file is \texttt{SnapshotImage.json} in the public folder. \\    \hline
+                   The file is \texttt{<UID>\_<iAge>.json.p7m} in the public folder, signed by the phone and encrypted for the host; the log gives its path.
+                   With no card stored there is nothing to export, and the log says so. \\    \hline
     Export Cert  & \RefFunc{AppPublicKeyGet}, \RefFunc{AppKeyMgf1Get}
                  & Writes the application key's certificate to \texttt{AppCert.Cer} in the public folder, replacing an earlier export.
                    A host needs it to make \texttt{.p7m} files for this phone (\RefFunc{ImageImportP7m}).
@@ -154,10 +160,10 @@ The card page (section \ref{sect:GuiCardPage}) lists the \glspl{ipe} with one ro
 
 A card with no \glspl{ipe} gets the message \emph{No IPEs on this card} instead.
 
-If the card has a TT log, one more row follows: \texttt{<n> LOG: DTS = yyyy-mm-dd, hh:mm:ss}.
+If the card has a TT log, one more row follows: \texttt{<n> LOG: DTS = yyyy-mm-dd, hh:mm}.
 The log is directory entry $E$, the \glspl{ipe} being 1 to $E-1$, so \texttt{<n>} is the next row number.
 The DTS comes from the log's directory entry, the first \texttt{TTLog} that \RefFunc{ItsoLogGet} returns.
-It counts minutes since 00:00 on 1 January 1997, so the seconds are always \texttt{00}.
+It counts minutes since 00:00 on 1 January 1997, so it is shown to the minute, without seconds.
 
 
 % =================================================================================================================

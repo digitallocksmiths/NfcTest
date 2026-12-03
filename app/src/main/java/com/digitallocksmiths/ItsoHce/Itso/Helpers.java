@@ -31,8 +31,8 @@ public final class  Helpers {
                 c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH));
     }
 
-    // An ITSO DTS (minutes since 1 January 1997 00:00) as "yyyy-mm-dd, hh:mm:ss".
-    // Minutes only, so the seconds are always 00.
+    // An ITSO DTS (minutes since 1 January 1997 00:00) as "yyyy-mm-dd, hh:mm".
+    // Minutes only, so there are no seconds to show.
     public static String Dts2Text(int iMinutes) {
         Calendar c = new GregorianCalendar(TimeZone.getTimeZone("UTC"));
         c.clear();

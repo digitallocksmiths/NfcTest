@@ -46,8 +46,9 @@ It reaches the phone only inside a \texttt{.p7m} file, signed by the host and en
 There is no way to import a plain JSON file: every card on a phone has come from the host.
 From then on the \texttt{.p7m} file is not needed: the card is loaded from its image.
 
-\RefFunc{ImageExportJson} goes the other way, writing a card's current state as plain JSON, for example to archive it.
-To put that card on a phone again, the host must sign and encrypt the JSON as for any other card.
+\RefFunc{ImageExportP7m} goes the other way.
+It writes a card's current state as JSON, with its image age as \texttt{iAge}, signed by the application and encrypted to the host, so only the host can read it.
+The host can edit that JSON and send it back as an update, or remove \texttt{iAge} and send it as a new card, signing and encrypting it as for any other card.
 
 The JSON object holds, as a minimum, the following members. Byte arrays are Base64 strings; the string \texttt{"null"} stands for an empty array.
 
