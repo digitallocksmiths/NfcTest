@@ -1,0 +1,43 @@
+{
+  < VCard Header Tags go here> ...
+  
+  "baCapabillities" : "AA==",
+  "baAuthKasParams" : "AQI=",
+  "mAuthDesKeyA"    : "AEx7zAuBGaGuJluk7otf5w==",
+  "mAuthDesKeyB"    : "iPIHIWaoLDkT/PEWzXADJA==",
+  "baPseudoUID"     : "maq7zN3u/wA=",
+  "baPseudoShell"   : "GBFjNZcAcQAAABkLAwE//wALCAQAAPba",
+  "mAuthPseudoKeyA" : "r+WJWfaFuFMldS5iBKByOg==",
+  "mAuthPseudoKeyB" : "V+YqNv1ERfVWXcfop4995w==",
+  
+  "baDir"           : "ACEAAAAAAAAA ... AAAAAAAAAAAAAA",
+  "baLog"           : "AAAAAAAAAAAA ... AAAAAAAAAAAA==",
+  "IpeList" : [ 
+          {
+            "baIpe" : "AAAAAAAAAAAA ... AAAAAAAAAAAA==",
+            "baVrg" : "AAAAAAAAAAAA ... AAAAAAAAAAAA==",
+          },
+          null,
+          null,
+          {
+            "baIpe" : "AAAAAAAAAAAA ... AAAAAAAAAAAA==",
+            "baVrg" : "AAAAAAAAAAAA ... AAAAAAAAAAAA==",
+          },
+          null,
+          null,
+          {
+            "baIpe" : "AAAAAAAAAAAA ... AAAAAAAAAAAA==",
+            "baVrg" : "AAAAAAAAAAAA ... AAAAAAAAAAAA==",
+          }
+  ],
+  "PasswordList" : [ "RfUdeI+Mn+Q=",
+                     "Jj9/SQm4U9s=",
+                     "iE+jqGLFVx4=",
+                     "ZXeMaK3lrzo=",
+                     "5E93txB7Q9U=",
+                     "SCsMvwVB1Po=",
+                     "1A2OPKvRD+M=",
+                     "+9lk6VGSfig=",
+                     "x2tbcTRIkVI="
+  ]
+}

@@ -1,0 +1,192 @@
+
+% JSON Card Image Formats.
+%   The JSON card descriptions: what ImageImportP7m reads and ImageExportP7m writes.
+%   Text to follow.
+
+JSON files are delivered to VCard via the  (\RefFunc{ImageImportP7m}) function.
+This same entry point is used to deliver a new card image and to update existing card images.
+
+Irrespective of the \gls{cmd} type being emulated, all VCard JSON images share some common tags.
+See Section VCard Json Tags \ref{sect:VCardJsonTags}.
+These tags enable the VCard to identify the card being emulated.
+
+The remaining tags in the file are \gls{cmd} specific.
+Here we emulate \gls{cmd11}.
+Its tags are defined in Section \ref{sect:Cmd11JSONTags}.
+
+
+
+\section{VCard Json Tags} \label{sect:VCardJsonTags}
+
+This collection of tags are includedin card images irrespecyive of the specific \gls{cmd} type the rest of the file describes.
+
+    \JsonSample[0.9]{VCard Header JSON}{fig:VcardHeader}{VcardHeader.Json}
+
+% ================================================================================================================= base class members
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{JSON members read by the VCard superclass}
+    \begin{tabular}{|p{8.5em}|p{17em}|l|}
+    \hline
+    \rowcolor[rgb]{ .863,  .902,  .945} \multicolumn{1}{|c|}{\textbf{Tag}} & \multicolumn{1}{c|}{\textbf{Description}} & \multicolumn{1}{c|}{\textbf{Ref}} \\    \hline
+    \texttt{iAge}    & Decimal integer.                      &  \ref{subsect:iAge}    \\    \hline
+    \texttt{baUID}   & \textbf{Mandatory}, Base64 byte[]     &  \ref{subsect:baUID}   \\    \hline
+    \texttt{baShell} & \textbf{Mandatory}, base64 byte[]     &  \ref{subsect:baShell} \\    \hline
+    \texttt{szName}  & Ascii String                          &  \ref{subsect:szName}  \\    \hline
+    \texttt{szTitle} & Ascii String                          &  \ref{subsect:szTitle} \\    \hline
+  \end{tabular}%
+  \label{tab:JsonVCard}%
+\end{table}%
+
+
+\subsection{iAge}           \label{subsect:iAge}
+The presence, or absence, of this tag triggers differing load behaviour.
+
+If this tag is \textbf{absent}, the JSON file describes a new card image.
+The rest of the file must contain all the relevant tags to create a working \gls{cmd} emulation.
+It is expected that this type of image will be delivered once to VCard when a new user's card is commissioned.
+\uline{If an image for this card already exist, the load attempt fails.}
+
+When this tag is \textbf{present}, the JSON file contains update records.
+The current card image must be at the same '\textsl{Age}' and is indicated here.
+\uline{If the Image and file indicate differing ages, the update is rejected}. See \RefFunc{ImageImportP7m} for details.
+This mechanism prevents the replaying of historic updates.
+
+When updating a \gls{cmd} emulation, only the tag fields in need of update are required in the JSON description.
+Properties that do not need to be updated may be omitted, or where position within an array is needed, a null can be used to show the property does not need to be updated\footnote{For example, when updating a single IPE record, the array of IPE records will be full of null values except for the one being updated.}.
+
+
+
+\subsection{baUID}          \label{subsect:baUID}
+This tag is \textbf{Mandatory}.
+
+\gls{uid} identifies the card image that the file describes.
+In applications supporting multiple cards this field is the key to identifying the \gls{cmd} image being accessed.
+
+
+\subsection{baShell}        \label{subsect:baShell}
+This tag is \textbf{Mandatory}.
+
+The \gls{shell} defines the \gls{cmd} type and its geometry.
+In card creation this is critical in defining the VCard subclass to create.
+
+In card update, the properties are verified to ensure the \gls{fvc} type and the geometry are not being modified.
+It does however permit the change of properties such as \gls{isrn} and expiry date which is critical for time limited \glspl{shell}.
+
+
+\subsection{szName}         \label{subsect:szName}
+A host defined string that may be used by the GUI to describe the card.
+
+VCard does not use this data, so the contents are arbitrary.
+However they are securely delivered and protected by VCard to ensure the correct detail is provided\footnote{In the demo GUI it is the page header text}.
+
+\subsection{szTitle}        \label{subsect:szTitle}
+As per \texttt{szName}, a second protected string is provided for use by the GUI\footnote{In the demo GUI it is printed on the card image to personalise the card.}.
+
+%=============================================================================================================== CMD2
+\section{Cmd2 JSON Tags} \label{sect:Cmd2JSONTags}
+
+\begin{center}
+  <Place holder for future capabilities expansion>.
+\end{center}
+
+
+
+%=============================================================================================================== CMD11
+\section{Cmd11 JSON Tags} \label{sect:Cmd11JSONTags}
+
+    This collection of Tags describes a \gls{cmd11} card image.
+    
+    See ITSO's specification for the significance and role of these fields.
+
+    \JsonSample[0.9]{CMD11 JSON}{fig:Cmd11Json}{CmdllTags.Json}
+
+\begin{table}[http]
+  \centering
+  \small
+  \caption{JSON members read by the Cmd11 subclass}
+    \begin{tabular}{|p{8.5em}|p{17em}|l|}
+    \hline
+    \rowcolor[rgb]{ .863,  .902,  .945} \multicolumn{1}{|c|}{\textbf{Tag}} & \multicolumn{1}{c|}{\textbf{Description}} & \multicolumn{1}{c|}{\textbf{Ref}} \\    \hline
+    \texttt{mAuthDesKeyA}       & Base64 byte[]                 &  \ref{subsect:mAuthDesKeyA}    \\    \hline
+    \texttt{mAuthDesKeyB}       & Base64 byte[]                 &  \ref{subsect:mAuthDesKeyB}    \\    \hline
+    \texttt{mAuthPseudoKeyA}    & Base64 byte[]                 &  \ref{subsect:mAuthPseudoKeyA} \\    \hline
+    \texttt{mAuthPseudoKeyB}    & Base64 byte[]                 &  \ref{subsect:mAuthPseudoKeyB} \\    \hline
+    \texttt{baPseudoShell}      & Base64 byte[]                 &  \ref{subsect:baPseudoShell}   \\    \hline
+    \texttt{baPseudoUID}        & Base64 byte[]                 &  \ref{subsect:baPseudoUID}     \\    \hline
+    \texttt{baCapabillities}    & Base64 byte[]                 &  \ref{subsect:baCapabillities} \\    \hline
+    \texttt{baAuthKasParams}    & Base64 byte[]                 &  \ref{subsect:baAuthKasParams} \\    \hline
+    \texttt{baDir}              & Base64 byte[]                 &  \ref{subsect:baDir}           \\    \hline
+    \texttt{baLog}              & Base64 byte[]                 &  \ref{subsect:baLog}           \\    \hline
+    \texttt{IpeList}            & Array of \texttt{baIpe} \& \texttt{baVrg} pairs &  \ref{subsect:IpeList}         \\    \hline
+    \quad\texttt{baIpe}         & Base64 byte[]                 &  \ref{subsect:baIpe}           \\    \hline
+    \quad\texttt{baVrg}         & Base64 byte[]                 &  \ref{subsect:baVrg}           \\    \hline
+    \texttt{PasswordList}       & Array of Base64 byte[]        &  \ref{subsect:PasswordList}    \\    \hline
+    \end{tabular}%
+  \label{tab:JsonCmd11}%
+\end{table}%
+
+
+\subsection{mAuthDesKeyA \& mAuthDesKeyB}       \label{subsect:mAuthDesKeyA} \label{subsect:mAuthDesKeyB}
+Authentication Keys A and B for the card unique/primary \glspl{shell}.
+
+\texttt{mAuthPseudoKeyA} is used in mutual authentication and session key derivation by both KSC=3 \& KSC=4 shells.
+\texttt{mAuthPseudoKeyB} is only required for KSC=3 shells and may be omitted for KSC=4 shells.
+
+These tags do not get returned when a card image is exported.
+
+\subsection{mAuthPseudoKeyA \& mAuthPseudoKeyB}    \label{subsect:mAuthPseudoKeyA} \label{subsect:mAuthPseudoKeyB}
+Authentication Keys A and B for 'pseudo' \glspl{shell}.
+
+\texttt{mAuthPseudoKeyA} is used in mutual authentication and session key derivation by both KSC=3 \& KSC=4 shells.
+\texttt{mAuthPseudoKeyB} is only required for KSC=3 shells and may be omitted for KSC=4 shells.
+
+These tags do not get returned when a card image is exported.
+
+\subsection{baPseudoShell}      \label{subsect:baPseudoShell}
+The shell details used in the first phase of authentication with media using random \glspl{uid}.
+
+\subsection{baPseudoUID}        \label{subsect:baPseudoUID}
+The substitute \gls{uid} to use in the first phase of authentication with media using random \glspl{uid}.
+
+\subsection{baCapabillities \& baAuthKasParams}    \label{subsect:baCapabillities}    \label{subsect:baAuthKasParams}
+The data defining the associated tags in the card's FCI response to \textsc{Select} APDUs.
+
+
+\subsection{baDir}              \label{subsect:baDir}
+The contents of the card's Directory.
+
+\subsection{baLog}              \label{subsect:baLog}
+The contents of the card's Log file.
+
+\subsection{IpeList}            \label{subsect:IpeList}
+An array of pairs describing the \gls{ipe} \& \gls{vrg} contents of the card.
+
+Where the \gls{ipe} slot is unused/empty, a null can be used and the loader will fill the relevant sector with zeros.
+
+The ordering of the list corresponds to the indexing of the \glspl{ipe}.
+
+\subsection{baIpe}              \label{subsect:baIpe}
+A sub component of the \texttt{IpeList}, it defines the contents of a sector within the card.
+
+\subsection{baVrg}              \label{subsect:baVrg}
+A sub component of the \texttt{IpeList}, it defines the contents of a sector within the card.
+
+\subsection{PasswordList}       \label{subsect:PasswordList}
+An array of \texttt{byte[]}s defining the sector passwords used when updating the card.
+The first 1 to Shell.E -1 are the \gls{ipe} passwords.
+The Shell.E\textsuperscript{th} element is the Log's password and the final element is the Directory's update password.
+
+This tag does not get returned when a card image is exported.
+
+%=============================================================================================================== CMD12
+\section{Cmd12 JSON Tags} \label{sect:Cmd12JSONTags}
+
+\begin{center}
+  <Place holder for future capabilities expansion>.
+\end{center}
+
+
+
+

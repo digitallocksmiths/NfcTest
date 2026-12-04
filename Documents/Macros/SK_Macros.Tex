@@ -94,6 +94,27 @@
   breaklines=true,
 }
 
+% JSON. listings has no JSON language, and can't tell a key string from a value string (it never
+%   looks past the closing quote for a ':'). So the card description's member names are keywords
+%   instead, and string handling is off: keys blue, the literals green, everything else (the
+%   values) rust red, with the quotes and punctuation put back to black. A new JSON member must be
+%   added to the key list to be coloured as a key.
+\lstdefinestyle{customjson}{
+  basicstyle=\fontsize{8.0}{8.5}\ttfamily\color{BrickRed},        % values: a dark rust red
+  numberstyle=\color{black},                                        % or the line numbers take the value colour too
+  showstringspaces=false,
+  keywordstyle=\color{blue}\bfseries,
+  morekeywords={szName, szTitle, iAge, baUID, baShell, baAid, baCapabillities, baAuthKasParams,
+                mAuthDesKeyA, mAuthDesKeyB, mAuthPseudoKeyA, mAuthPseudoKeyB, baPseudoUID, baPseudoShell,
+                baDir, baLog, IpeList, baIpe, baVrg, PasswordList},
+  keywordstyle=[2]\color{ForestGreen}\bfseries,
+  morekeywords=[2]{true, false, null},
+  literate={"}{{\textcolor{black}{"}}}1 {:}{{\textcolor{black}{:}}}1 {,}{{\textcolor{black}{,}}}1
+           {\{}{{\textcolor{black}{\{}}}1 {\}}{{\textcolor{black}{\}}}}1
+           {[}{{\textcolor{black}{[}}}1 {]}{{\textcolor{black}{]}}}1,
+  breaklines=true,                                                  % long Base64 values wrap
+}
+
 % ===============================================================================
 % DATE stuff
 %=======
@@ -209,6 +230,22 @@
                     \begin{parchment}[]
                     \label{#3}
                     \lstset{style=customuse, numbers=left, stepnumber=1}
+                    \lstinputlisting[]{#4}
+                \end{parchment}
+        \end{minipage}
+    \end{figure}
+}
+
+\newcommand{\JsonSample}[4][0.6] {         % [width], caption, label, file
+    \floatstyle{plain}
+    \restylefloat{figure}
+    \begin{figure}[!hb]
+        \centering
+        \caption{#2}
+        \begin{minipage}{#1\textwidth}
+                    \begin{parchment}[]
+                    \label{#3}
+                    \lstset{style=customjson, numbers=left, stepnumber=1}
                     \lstinputlisting[]{#4}
                 \end{parchment}
         \end{minipage}

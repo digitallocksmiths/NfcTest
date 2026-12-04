@@ -982,11 +982,11 @@ public abstract class VCard {
         byte[] baSigned = null;
         try {
             JSONObject jsonCardImage = new JSONObject();
+            jsonCardImage.put ("iAge", iAge);                                                       // the age an update made from this must name
+            EncodeJsonByteArray(jsonCardImage, "baUID", baUID);
             EncodeJsonByteArray(jsonCardImage, "baShell", baShell);
             jsonCardImage.put ("szName", NameGet());
             jsonCardImage.put ("szTitle", TitleGet());
-            EncodeJsonByteArray(jsonCardImage, "baUID", baUID);
-            jsonCardImage.put ("iAge", iAge);                                                       // the age an update made from this must name
             JsonExport(jsonCardImage);
             baJson = jsonCardImage.toString().getBytes(StandardCharsets.UTF_8);
         }

@@ -23,17 +23,6 @@ How do they hang together?
 
 
 
-\thought[1.0]{
-
-Test key generation:\\
-\footnotesize
-: \hspace{1em} \texttt{> openssl genpkey -algorithm RSA -pkeyopt rsa\_keygen\_bits:2048 -out private.pem} \\
-: \hspace{1em} \texttt{> openssl pkey -in private.pem -pubout -out public.pem }\\
-: \hspace{1em} \texttt{> openssl req -new -x509 -key Private.pem -out cert.crt -sha256 -subj "/CN=VCard"}\\
-: \hspace{1em} \texttt{> openssl verify -CAfile cert.crt cert.crt} \\
-}
-
-
 
 
 
