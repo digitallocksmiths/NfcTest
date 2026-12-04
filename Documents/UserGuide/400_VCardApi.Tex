@@ -10,6 +10,13 @@
     \vspace{1em}
 }
 
+% \SubSubPrototype is \Prototype (see 200_CardEmulationService.Tex) one level down.
+\newcommand{\SubSubPrototype}[3]{                                                          % {ret}{nam}{params}
+    \subsubsection{#2} \label{sect:#2}
+    \begin{center} \fcolorbox{black}{lightgray}{\begin{minipage}{0.9\linewidth} \texttt \small \keyw{#1}  \Func{#2} \textbf{(} #3 \textbf{)}  \end{minipage}}\end{center}
+    \vspace{1em}
+}
+
 % \AlsoPrototype: a second prototype box under a \SubPrototype, for a method documented with it (an overload or a Get/Set pair).
 \newcommand{\AlsoPrototype}[3]{                                                         % {ret}{nam}{params}
     \vspace{-1em}
@@ -29,7 +36,9 @@ This chapter lists every method of the \textbf{VCard} class (chapter \ref{chap:V
 % =================================================================================================================
 \section{Public API}                                     \label{sect:VCardApi}
 
-The public methods are in two groups: \keyw{static} methods, called on the class, for the store of cards, the keys and the card pictures (table \ref{tab:VCardApiStatic}); and instance methods, called on a loaded card (table \ref{tab:VCardApiInstance}).
+These public methods are the only mechanism the HostCardService and/or the GUI have to access a card's image.
+
+The public methods are in two groups: \keyw{static} methods, called on the class, for the store of cards, the keys and the card pictures (table \ref{tab:VCardApiStatic}); and instance methods, called on a loaded card image (table \ref{tab:VCardApiInstance}).
 
 \begin{table}[htbp]
   \centering
@@ -84,7 +93,8 @@ Errors are reported by throwing \texttt{VirtualCardException}, whose message say
 One-off set up, called once by each user of the class before anything else: by the service in \texttt{onCreate} and by the GUI on start up.
 It records \texttt{szImageDirectory} as the image root, creating it if needed, and opens the Android Keystore.
 On the first run it also generates the application key and exports its certificate (section \ref{sect:VCardRsa}).
-That can take a few seconds, once; later runs only check the key and the file are there.
+That can take a few seconds, once, in newly installed applications.
+Later runs only check the key and the file are there.
 
 Throws \texttt{VirtualCardException} if the Keystore cannot be opened or the application key cannot be made.
 
@@ -92,10 +102,10 @@ Throws \texttt{VirtualCardException} if the Keystore cannot be opened or the app
 % ================================================================================================================= FactoryImageLoad
 \SubPrototype{public static VCard}{FactoryImageLoad}{\keyw{String} szCardId}
 
-Loads the newer valid shadow of the card \texttt{szCardId} and returns an instance of the subclass its \gls{shell} calls for.
+Loads the newer valid shadow copy of the card \texttt{szCardId} and returns an instance of the subclass its \gls{shell} specifies.
 
 It never fails for want of a card.
-If \texttt{szCardId} is \keyw{null}, names no stored card, or neither shadow can be decrypted and parsed, it returns a \texttt{Cmd0}, the card that is not there.
+If \texttt{szCardId} is \keyw{null}, names no stored card, or neither shadow can be decrypted and parsed, it returns a \texttt{Cmd0}, a dummy substitute card.
 A \texttt{Cmd0} has nothing stored and cannot be saved or deleted.
 
 
@@ -103,9 +113,9 @@ A \texttt{Cmd0} has nothing stored and cannot be saved or deleted.
 \SubPrototype{public static VCard}{ImageImportP7m}{\keyw{String} szP7mFilename}
 
 Imports a card.
-This is the only way a card reaches the phone: there is no plain JSON import.
+This is the only way a card reaches the phone: \uline{there is no raw JSON import}.
 The card's JSON description (section \ref{sect:VCardImage}) arrives protected in a CMS (\texttt{.p7m}) file.
-The host signs the JSON with its private key, then encrypts the result to this application's key:
+The host signs the JSON with its private key, then encrypts it to this application's key:
 
 \begin{center}
 \small
@@ -121,14 +131,15 @@ The host signs the JSON with its private key, then encrypts the result to this a
 \end{tabular}
 \end{center}
 
-The file may be DER, or PEM with \texttt{-----BEGIN CMS-----} or \texttt{-----BEGIN PKCS7-----} armour.
+The file may be DER, or PEM with "\texttt{-----BEGIN CMS-----}" or "\texttt{-----BEGIN PKCS7-----}" armour.
 
 \textbf{Order of checks.}
 The file must decrypt with the application key, the host signature must verify, and the JSON must parse.
 Only then is the card built, or the stored card updated, as below.
 If any step fails, \texttt{VirtualCardException} is thrown, saying which step, and nothing is stored.
+
 Before decrypting, the OAEP settings in the file are compared with what the application key accepts (\RefFunc{AppKeyMgf1Get}).
-A mismatch gives a message naming the setting to use, such as \emph{make the file with -keyopt rsa\_mgf1\_md:sha1}, rather than a bare decryption failure.
+A mismatch gives a message naming the setting that should have been used, such as \emph{make the file with -keyopt rsa\_mgf1\_md:sha1}.
 The decrypted JSON holds the card's secrets in clear, so its buffer is overwritten as soon as it has been parsed.
 
 \textbf{New card or update.}
@@ -137,44 +148,45 @@ What the JSON does depends on whether it has an \texttt{iAge} member.
 \textit{No \texttt{iAge}: a new card.}
 The JSON is a complete card description.
 The card is built from scratch, from the subclass named by its \gls{shell}, and its subclass reads the rest (\RefFunc{JsonParse}).
-A new card never replaces a stored one: if the phone already holds a card with the same \gls{uid}, or the JSON has no \texttt{baUID}, the import is refused with \texttt{VirtualCardException} and nothing is stored.
+\uline{A new card never replaces a stored one}: if the phone already holds a card with the same \gls{uid}, or the JSON has no \texttt{baUID}, the import is refused with \texttt{VirtualCardException} and nothing is stored.
 To replace a card, delete it first (\RefFunc{Delete}), so that its \texttt{DeletePolicy} applies; deleting it removes its picture too.
 The new image starts at age 1 with fresh keys.
 
 \textit{With \texttt{iAge}: an update to a stored card.}
 The JSON changes a card the phone already holds, named by its \texttt{baUID}.
-\texttt{iAge} is the image age (section \ref{sect:VCardImage}) the update was made for: the card's age when the host made it.
+\texttt{iAge} indicates the image age (section \ref{sect:VCardImage}) the update was made for.
 The update is checked in this order, and refused with \texttt{VirtualCardException} if:
 \begin{enumerate}
+    \item the JSON does not parse.
     \item \texttt{baUID} is missing, or there is no stored card with that \gls{uid};
     \item the card's age is not \texttt{iAge}.
-          The card has been saved since the update was made, by a reader's \textsc{Commit} or by an earlier update, so the update is out of date.
-          The message gives both ages;
+          The card has been saved since the update was made, so the update is out of date and cannot be applied.
+          The error exception message gives both ages;
     \item \texttt{baShell} is present and differs from the card's \gls{shell} in its length, \gls{fvc}, B, S or E.
-          Those are what the card is built around: the \gls{fvc} chooses the subclass, and B, S and E fix the card's layout, E the size of its directory.
+          Those parameters cannot be altered once a card has been created as they fix the card's layout.
           Any other change to the \gls{shell}, such as a new expiry date, is accepted, and the new \gls{shell} replaces the card's.
-          \texttt{baShell} is optional in an update; without it the \gls{shell} is kept;
-    \item the JSON does not parse.
+          \texttt{baShell} is optional in an update; without it the original \gls{shell} is kept;
 \end{enumerate}
-Otherwise the JSON is merged into the stored card.
-A member present in the JSON replaces the card's; an absent one is kept.
-For the base class that means \texttt{szName} and \texttt{szTitle}; the subclass merges its own members (\RefFunc{JsonMerge}).
-The card keeps its image keys, and is saved with \RefFunc{ImageSave}: its age goes up by one, and the older shadow is overwritten, so a failure part way leaves the card as it was.
+
+All being well, the JSON is merged into the stored card.
+A member present in the JSON replaces the same on the card.
+An absent or null member retains the card's original contents for that field.
+For the base class that means \texttt{szName} and \texttt{szTitle}; the subclass merges its own members via (\RefFunc{JsonMerge}).
+The updated card is saved with \RefFunc{ImageSave} and, consequently, its age goes up by one.
 A refused update stores nothing, and the loaded card's secrets are scrubbed.
 
-Because the check compares ages, an update can be applied once only: applying it raises the card's age, so the same file is refused the second time.
+Because the check compares ages, \uline{an update can be applied once only}: applying it raises the card's age, so the same file is refused the second time.
 Two updates made for the same age cannot both be applied; the second must be remade from the card's new state.
 
-The returned card's \texttt{szFilename} holds the name of the \texttt{.p7m} file it came from.
-The returned card's \texttt{fUpdate} is \keyw{true} if the file was an update, \keyw{false} if it was a new card.
-Importing does not make the card active; call \RefFunc{ActiveCardIdSet} for that.
-The GUI does so for a new card only: an update leaves the active card as it is.
+The returned VCard object's \texttt{szFilename} holds the name of the \texttt{.p7m} file it came from.
+Its \texttt{fUpdate} is \keyw{true} if the file was an update, \keyw{false} if it was a new card.
+Importing does not make the card active; call \RefFunc{ActiveCardIdSet} for that\footnote{The GUI does so for a new card only: an update leaves the active card as it is.}.
 
 \textbf{How the keys are used.}
 The RSA-OAEP step, which recovers the AES content key, runs inside the Android Keystore with the application's private key; the key never leaves it.
 Parsing the CMS structures, decrypting the content with the recovered AES key, and checking the host signature use the Bouncy Castle libraries (\texttt{bcpkix}).
 
-\textbf{One file per phone.}
+\textbf{One Application Key per phone.}
 Each installation generates its own application key, so a file encrypted for one phone cannot be imported on another.
 The host needs the target phone's \texttt{AppCert.Cer} to make a file for it.
 The GUI's \textit{Export Cert} button saves it to the application's public folder (section \ref{sect:VCardGui}); in code it comes from \RefFunc{AppPublicKeyGet}.
@@ -189,8 +201,8 @@ and finding out why a file is refused (section \ref{sect:AppxDebugP7m}).
 % ================================================================================================================= ImageExportP7m
 \SubPrototype{public String}{ImageExportP7m}{\keyw{String} szDirectory}
 
-Exports the card for the host, and returns the path of the file it wrote.
-It is the mirror of \RefFunc{ImageImportP7m}: the card's JSON description is signed by this application, then encrypted to the host, so only the host can read it, and the host can tell which phone it came from.
+Exports the card for the host's eyes only, and returns the path of the file it wrote.
+It is the close mirror of \RefFunc{ImageImportP7m}: the card's JSON description is signed by this application, then encrypted to the host, so only the host can read it, and the host can tell which phone it came from.
 
 \begin{center}
 \small
@@ -209,18 +221,19 @@ It is the mirror of \RefFunc{ImageImportP7m}: the card's JSON description is sig
 
 \textbf{The file.}
 It is written, DER encoded, to \texttt{szDirectory} as \texttt{<UID>\_<iAge>.json.p7m}: the card's identifier (\RefFunc{CardIdGet}) and its image age.
-The age changes every time the card is saved, so each export of a changed card has a new name, and exporting an unchanged card again replaces the earlier file.
+The age changes every time the card is saved, so each export of a changed card has a new name, and re-exporting an unchanged card replaces the earlier file.
 The GUI passes the application's public folder.
-Appendix \ref{sect:AppxOpenExport} gives the OpenSSL commands to open it on the host.
+
+Appendix \ref{sect:AppxOpenExport} shows the OpenSSL commands required open it on the host.
 
 \textbf{\texttt{iAge} and updates.}
 With \texttt{iAge} in it, the exported JSON is an update as it stands: it names the card and the age it was made for.
-The host edits it and sends it back to the phone, signed and encrypted, as an update (\RefFunc{ImageImportP7m}); it applies only if the card has not been saved since.
-An update without the keys or passwords keeps the card's own, so the export can be sent back without them.
-To use an export as a new card instead, the host removes \texttt{iAge} and adds the card's keys and \texttt{PasswordList}, which an export never holds (section \ref{subsect:PasswordList}).
+The host may edit this and send it back to the phone suitably signed and encrypted.
+The GUI can apply the update via (\RefFunc{ImageImportP7m}); it applies only if the card has not been updated since the original export was generated.
 
 The plain JSON exists only in memory, and its buffers are overwritten once the file is written.
-The file itself can be read only with the host's private key, but what is in it is the card, secrets included, so the decrypted JSON on the host needs the same care as the card.
+The exported file itself can be read only with the host's private key.
+However the decrypted JSON contains no secrets so the \uline{host need take no special precautions to protect the extracted JSON}.
 
 Throws \texttt{VirtualCardException} if the JSON cannot be built, the application key or the host certificate is missing, signing or encryption fails, or the file cannot be written.
 
@@ -244,7 +257,8 @@ Returns the identifier of the active card, the one the service loads on \textsc{
 
 Makes \texttt{szCardId} the active card.
 It takes effect at the service's next \textsc{Select}; a session in progress keeps the card it has.
-The identifier is not checked against the store: a bad one gives a \texttt{Cmd0} at the next \textsc{Select}.
+
+The \texttt{szCardId} identifier is not checked against the store, a bad one gives a \texttt{Cmd0} at the next \textsc{Select}.
 
 Throws \texttt{VirtualCardException} if the file cannot be written.
 
@@ -252,24 +266,38 @@ Throws \texttt{VirtualCardException} if the file cannot be written.
 % ================================================================================================================= Delete
 \SubPrototype{public void}{Delete}{\keyw{DeleteUi} ui}
 
-\thought{
-add some text about what DeleteUi is all about.
-}
 
 Deletes the card's image, if its subclass allows it.
 The decision is the subclass's, made by its \RefFunc{DeleteCheck} method.
 \textbf{VCard} carries it out, and the caller supplies the user interaction through \texttt{ui}:
+
+DeleteUi identifies three call back functions for VCard to use.
+
 
 \begin{center}
 \small
 \begin{tabular}{|l|p{26em}|}
     \hline
     \rowcolor[rgb]{ .863,  .902,  .945} \textbf{\texttt{DeleteUi} method} & \textbf{Called when} \\    \hline
-    \texttt{Ask(szPrompt, onConfirm)} & The policy is \texttt{ASK}. Show \texttt{szPrompt}; run \texttt{onConfirm} only if the user agrees. \\    \hline
-    \texttt{Forbid(szReason)}         & The policy is \texttt{FORBID}, or there is no stored card (a \texttt{Cmd0}). Show \texttt{szReason}. \\    \hline
+    \texttt{Ask(szPrompt, onConfirm)} & Used to ask the for permission to delete the card image.
+                                        It is invoked if the card to be deleted is not empty.
+                                        It enables the UI to approve or veto Card deletion.      \\    \hline
+    \texttt{Forbid(szReason)}         & It deletion is not possible, this callback provides the reason. \\    \hline
     \texttt{Deleted(szCardId)}        & The card has been deleted. \\    \hline
 \end{tabular}
 \end{center}
+
+\thought{
+We might simplify this in future....
+
+\begin{itemize}
+  \item Make it static and accept szCardId as a parameter.
+  \item Leave Ask to be managed via the GUI. VCard itself can't make the decision but the caller does. So, why does the caller want to be called back?
+  \item Forbid can be replaced by an exception.
+  \item Deleted can be replaced by a return boolean.
+\end{itemize}
+
+}
 
 Deletion removes the image files, the card's picture, the card's directory and its image keys.
 The application key is not affected.
@@ -289,15 +317,16 @@ This is the name of its directory in the store and the value \RefFunc{ActiveCard
 
 Returns the age of the card's image, as loaded (section \ref{sect:VCardImage}): it goes up by one each time the card is saved, and is 0 for a card never saved, such as a \texttt{Cmd0}.
 It is the value an update's \texttt{iAge} must match (\RefFunc{ImageImportP7m}), and the one \RefFunc{ImageExportP7m} writes.
-It is the age when this instance was loaded or last saved: the service may have saved the card since, so reload the card for the current age.
+It is the age when this instance was loaded or last saved.
+Since the background HostCardService may have saved the card since it was last loaded bu the GUI, reload the card for the current age.
 
 
 % ================================================================================================================= AppPublicKeyGet
 \SubPrototype{public static String}{AppPublicKeyGet}{}
 
 Returns the contents of \texttt{AppCert.Cer}: the PEM text of the self-signed X.509 certificate that carries the application key's public half (section \ref{sect:VCardRsa}).
-The text includes the \texttt{BEGIN CERTIFICATE} and \texttt{END CERTIFICATE} lines, so it can be saved or sent as it is.
-It is the same for every card, so no card needs to be loaded.
+The text includes the "\texttt{-----BEGIN CERTIFICATE-----}" and "\texttt{-----END CERTIFICATE-----}" lines, so it can be saved or sent as it is in email.
+It is the same for every card on an individual phone.
 
 Returns \keyw{null} if the certificate file cannot be read, for instance before \RefFunc{Initialize} has run.
 
@@ -306,9 +335,9 @@ Returns \keyw{null} if the certificate file cannot be read, for instance before 
 \SubPrototype{public static String}{AppKeyMgf1Get}{}
 
 Returns the MGF1 digest that RSA-OAEP must use in a \texttt{.p7m} file for this phone, as OpenSSL names it: \texttt{sha256} or \texttt{sha1}.
-It is the value for \texttt{-keyopt rsa\_mgf1\_md:} when making the file (\RefFunc{ImageImportP7m}).
+It is the value for openssl's \texttt{-keyopt rsa\_mgf1\_md:} parameter used when making the a .p7m file for (\RefFunc{ImageImportP7m}).
 
-The answer depends on the Android version when the application key was made, not the one running now, because the key's permissions are fixed at creation (section \ref{sect:VCardRsa}).
+The value depends on the Android version when the application key was made.
 \RefFunc{Initialize} records it in \texttt{AppKeyMgf1.Txt} when it makes the key.
 If that file cannot be read, the method answers for a key made now: \texttt{sha256} on Android 15 and later, \texttt{sha1} before.
 
@@ -317,7 +346,7 @@ If that file cannot be read, the method answers for a key made now: \texttt{sha2
 \SubPrototype{public static String}{HostPublicKeyGet}{}
 
 Returns the contents of the host certificate file, \texttt{HostCert.Cer}, which carries the host's public key.
-Unlike a card's own key, the host key is the same for every card: the certificate is compiled into the app as the Java resource \texttt{/HostCert.Cer}.
+Unlike a card's own key, the host key is the same for every phone using this application: the certificate is compiled into the app as the Java resource \texttt{/HostCert.Cer}.
 Subclasses can get the key itself, as a \texttt{PublicKey}, from the protected method \texttt{HostPublicKey()}.
 
 Returns \keyw{null} if the resource is missing or cannot be read.
@@ -338,15 +367,17 @@ Stores a picture for a card (section \ref{sect:VCardGraphic}), and returns the c
 The file is a CMS SignedData file made by the host (Appendix \ref{sect:AppxGraphic}):
 \begin{itemize}
     \item Its name must be \texttt{<UID>.webp.p7m}, where \texttt{<UID>} is the identifier of a card the phone holds (\RefFunc{CardIdGet}). Upper or lower case hex both work.
-    \item It must have exactly one signer, the host certificate built into the application, as for \RefFunc{ImageImportP7m}. It is not encrypted.
+    \item It must have exactly one signer, the host who's certificate is built into the application.
+            The same as for \RefFunc{ImageImportP7m}.
+            It is not encrypted.
     \item The signed content must be a WebP image that decodes, no larger than 1 MB.
 \end{itemize}
 The image replaces any earlier picture for that card.
 It is written under a temporary name and then renamed, so the GUI never reads half a picture.
 
 The card's identifier comes from the file name, which the signature does not cover.
-A genuine picture renamed for another card would therefore be accepted for it.
-The picture is still the host's work, so the most this allows is showing the wrong card art.
+A genuine picture renamed for another card would therefore be accepted for it\footnote{
+The picture is still the host's work, so the most this allows is showing the wrong card art.}.
 
 Throws \texttt{VirtualCardException}, saying why, if the name is wrong, there is no such card, the signature does not verify, or the content is not a usable WebP image.
 Nothing is changed in that case.
@@ -399,14 +430,14 @@ A directory is read through its shell, so this is \texttt{null} if the card has 
 
 The card's ITSO IPEs, one element for each IPE slot that \RefFunc{IpeGet} returns, in order: an \texttt{Ipe} object, or \texttt{null} for a vacant slot.
 Each \RefFunc{IpeGet} element is the IPE's 5-byte directory entry followed by its body; the two are split and passed separately to the \texttt{Ipe} constructor, which keeps them as \texttt{getEntry()} and \texttt{getBody()}.
-Keeping vacant slots means an element's position gives its slot number.
-An empty list, never \texttt{null}, if the card has no IPE slots.
+Keeping vacant slots means an element's position within the list gives its directory entry number.
+
 
 % ================================================================================================================= ItsoVrgGet
 \SubPrototype{public List<ValueRecordGroup>}{ItsoVrgGet}{}
 
 The card's ITSO value record groups, one element for each IPE slot that \RefFunc{VrgGet} returns, in order: a \texttt{ValueRecordGroup}, or \texttt{null} if the slot has no VRG or its first VRG's header does not make sense.
-An empty list, never \texttt{null}, if the card has no IPE slots.
+
 
 \textbf{VCard} parses each stored VRG, as Corrigendum~1 to version~2.1.4 has it (appendix \ref{chap:AppendixSpecIssues}):
 \begin{center}
@@ -434,12 +465,14 @@ So the group's header is the newest VRG's, and its value records and VGXs are in
 % ================================================================================================================= ItsoLogGet
 \SubPrototype{public List<TTLog>}{ItsoLogGet}{}
 
-The card's ITSO TT log records: a \texttt{TTLog} object for each record that \RefFunc{LogGet} returns, skipping empty ones.
-An empty list, never \texttt{null}, if the card has none.
-The class is \texttt{TTLog}, not \texttt{Log}, to keep it apart from Android's logger, \texttt{android.util.Log}.
+Returns the card's ITSO TT log records:
+First in the returned list is the five byte Log Entry from the directory.
+Subsequent entries are the individual transient ticket logs, sorted, most recent first.
+
 
 
 % =================================================================================================================
+\pagebreak
 \section{Protected API}                                   \label{sect:VCardProtected}
 
 These methods are \keyw{protected}: they are for \textbf{VCard} and its subclasses, not for the application.
@@ -451,6 +484,8 @@ They fall into two groups:
 Java's \keyw{protected} also opens a method to classes in the same package.
 That is how \textbf{CardEmulationService} calls \RefFunc{Reset}, \RefFunc{Select}, \RefFunc{Dispatch} and \RefFunc{Dispose}; no other class outside the hierarchy calls them.
 
+\subsection{Implemented by VCard}
+\subsubsection{Test}
 \begin{table}[htbp]
   \centering
   \small
@@ -475,6 +510,111 @@ That is how \textbf{CardEmulationService} calls \RefFunc{Reset}, \RefFunc{Select
     \end{tabular}%
   \label{tab:VCardProtected}%
 \end{table}%
+
+% ================================================================================================================= ImageSave
+\SubSubPrototype{protected void}{ImageSave}{}
+
+Serialises the card, base class fields then the subclass's, encrypts it and writes it over the older shadow (section \ref{sect:VCardImage}).
+The first save of a new card creates its directory and its image keys.
+The plain text buffer is scrubbed once it has been encrypted.
+
+A card saves only when its data is final: for \gls{cmd11}, at the end of a successful \textsc{Commit}.
+It never saves on wake-up (\textsc{Select}) or close (deactivation): a reader that leaves mid-session loses its uncommitted changes, just as with a real card.
+\textbf{VCard} itself calls it once, to store a newly imported card.
+
+Throws \texttt{VirtualCardException} if the image cannot be encrypted or written.
+
+% ================================================================================================================= ImageReload
+\SubSubPrototype{protected void}{ImageReload}{}
+
+Reloads the newer valid shadow into this instance, discarding any changes made since the last save.
+\gls{cmd11} uses it when a \textsc{Commit} fails, so that a rejected session leaves no trace.
+If neither shadow can be read, the instance is left unchanged.
+
+% ================================================================================================================= AppPrivateKey
+\SubSubPrototype{protected static PrivateKey}{AppPrivateKey}{}
+
+The application key's private half (section \ref{sect:VCardRsa}), for signing or decrypting.
+The object is a Keystore handle: operations run inside the Keystore and the key material never leaves it.
+Returns \keyw{null} if the Keystore cannot supply it.
+
+% ================================================================================================================= HostPublicKey
+\SubSubPrototype{protected static PublicKey}{HostPublicKey}{}
+
+The host's public key, from the certificate built into the application (\RefFunc{HostPublicKeyGet}).
+Returns \keyw{null} if the certificate is missing or cannot be parsed.
+
+% ================================================================================================================= ConstructDesKey
+\SubSubPrototype{protected SecretKey}{ConstructDesKey}{\keyw{byte[]} baKeyMaterial}
+
+Builds a 3DES key from 24 bytes, or from 16 or 8 bytes by repeating them (two-key and single-DES compatible keys).
+Returns \keyw{null} for any other length.
+The padded copy it makes is scrubbed; the caller still owns, and should scrub, \texttt{baKeyMaterial}.
+
+% ================================================================================================================= Scrub
+\SubSubPrototype{protected static void}{Scrub}{\keyw{byte[]} ba}
+
+Overwrites a buffer with zeros. Safe to call with \keyw{null}.
+Used for every buffer that has held a secret.
+
+% ================================================================================================================= Destroy
+\SubSubPrototype{protected static SecretKey}{Destroy}{\keyw{SecretKey} key}
+
+Destroys a key if its provider supports that, and always returns \keyw{null}, so it can be used as \texttt{key = Destroy(key);}.
+Most software keys refuse to be destroyed; dropping the reference is then the best that can be done.
+
+% ================================================================================================================= TlvBuild
+\SubSubPrototype{protected byte[]}{TlvBuild}{\keyw{byte} bTag, \keyw{byte[]} baV}
+\AlsoPrototype{protected byte[]}{TlvBuild}{\keyw{byte} bTag, \keyw{ArrayList<byte[]>} tagList}
+\AlsoPrototype{protected byte[]}{TlvList}{\keyw{ArrayList<byte[]>} tagList}
+
+\texttt{TlvBuild} makes one primitive \gls{tlv}: the tag, the length, then the value, which is either a byte array or a list of \glspl{tlv} joined together.
+\texttt{TlvList} joins a list of \glspl{tlv} into one byte array.
+Tags are one byte, and values up to 255 bytes (lengths above 127 use the \texttt{81} form).
+
+% ================================================================================================================= WrapAsFci
+\SubSubPrototype{protected byte[]}{WrapAsFci}{\keyw{byte[]} baAid, \keyw{byte[]} baTlvA5}
+
+Wraps an \texttt{A5} \gls{tlv} as a complete \gls{fci}: \texttt{6F}, its length, then the \gls{aid} as tag \texttt{84} (if \texttt{baAid} is not \keyw{null}), then the \texttt{A5} \gls{tlv}.
+
+% ================================================================================================================= SerializeByteArray
+\SubSubPrototype{protected static void}{SerializeByteArray}{\keyw{ByteBuffer} b, \keyw{byte[]} baBlob}
+\AlsoPrototype{protected static byte[]}{DeserializeByteArray}{\keyw{ByteBuffer} b}
+
+Write and read one byte array in a stored image (section \ref{sect:VCardImage}): a sentinel byte \texttt{A5}, a four byte length, then the bytes.
+\textbf{VCard} uses them for the base class fields.
+Subclasses use them for their own data, in \RefFunc{ImageSerialize} and \RefFunc{ImageDeserialize}.
+Each array costs \texttt{SerializeOverhead} (5) bytes on top of its length, which \RefFunc{ImageGetSize} must include.
+\texttt{DeserializeByteArray} throws \texttt{VirtualCardException} if the sentinel is missing, which means the image is corrupt.
+
+% ================================================================================================================= DecodeJsonByteArray
+\SubSubPrototype{protected static byte[]}{DecodeJsonByteArray}{\keyw{JSONObject} json, \keyw{String} szKey}
+\AlsoPrototype{protected static void}{EncodeJsonByteArray}{\keyw{JSONObject} json, \keyw{String} szKey, \keyw{byte[]} baBlob}
+
+Read and write a byte array as a Base64 member of a JSON card description.
+An empty array is written as JSON \keyw{null}, and the string \texttt{"null"} is read back as an empty array.
+\texttt{DecodeJsonByteArray} returns \keyw{null} if the member is missing.
+
+% ================================================================================================================= DecodeStringToByteArray
+\SubSubPrototype{protected static byte[]}{DecodeStringToByteArray}{\keyw{String} szString}
+\AlsoPrototype{protected static String}{EncodeByteArrayToString}{\keyw{byte[]} baBlob}
+
+Convert between a byte array and Base64 text.
+
+% ================================================================================================================= ArraysAreEqual
+\SubSubPrototype{protected static boolean}{ArraysAreEqual}{\keyw{byte[]} baA, \keyw{byte[]} baB}
+\AlsoPrototype{protected static boolean}{BytesMatch}{\keyw{byte[]} baA, \keyw{int} iOffsetA, \keyw{byte[]} baB, \keyw{int} iOffsetB, \keyw{int} iLen}
+
+\texttt{ArraysAreEqual} compares two whole arrays.
+\texttt{BytesMatch} compares \texttt{iLen} bytes at the given offsets, and returns \keyw{false} if either range runs past the end of its array.
+
+% ================================================================================================================= bytesToHex
+\SubSubPrototype{protected static String}{bytesToHex}{\keyw{byte[]} bytes}
+
+A byte array as upper case hex, or \texttt{<null>}, for log messages.
+
+
+\subsection{Implemented by each subclass}
 
 \begin{table}[htbp]
   \centering
@@ -503,146 +643,38 @@ That is how \textbf{CardEmulationService} calls \RefFunc{Reset}, \RefFunc{Select
   \label{tab:VCardAbstract}%
 \end{table}%
 
-
-\subsection*{Implemented by VCard}
-
-% ================================================================================================================= ImageSave
-\SubPrototype{protected void}{ImageSave}{}
-
-Serialises the card, base class fields then the subclass's, encrypts it and writes it over the older shadow (section \ref{sect:VCardImage}).
-The first save of a new card creates its directory and its image keys.
-The plain text buffer is scrubbed once it has been encrypted.
-
-A card saves only when its data is final: for \gls{cmd11}, at the end of a successful \textsc{Commit}.
-It never saves on wake-up (\textsc{Select}) or close (deactivation): a reader that leaves mid-session loses its uncommitted changes, just as with a real card.
-\textbf{VCard} itself calls it once, to store a newly imported card.
-
-Throws \texttt{VirtualCardException} if the image cannot be encrypted or written.
-
-% ================================================================================================================= ImageReload
-\SubPrototype{protected void}{ImageReload}{}
-
-Reloads the newer valid shadow into this instance, discarding any changes made since the last save.
-\gls{cmd11} uses it when a \textsc{Commit} fails, so that a rejected session leaves no trace.
-If neither shadow can be read, the instance is left unchanged.
-
-% ================================================================================================================= AppPrivateKey
-\SubPrototype{protected static PrivateKey}{AppPrivateKey}{}
-
-The application key's private half (section \ref{sect:VCardRsa}), for signing or decrypting.
-The object is a Keystore handle: operations run inside the Keystore and the key material never leaves it.
-Returns \keyw{null} if the Keystore cannot supply it.
-
-% ================================================================================================================= HostPublicKey
-\SubPrototype{protected static PublicKey}{HostPublicKey}{}
-
-The host's public key, from the certificate built into the application (\RefFunc{HostPublicKeyGet}).
-Returns \keyw{null} if the certificate is missing or cannot be parsed.
-
-% ================================================================================================================= ConstructDesKey
-\SubPrototype{protected SecretKey}{ConstructDesKey}{\keyw{byte[]} baKeyMaterial}
-
-Builds a 3DES key from 24 bytes, or from 16 or 8 bytes by repeating them (two-key and single-DES compatible keys).
-Returns \keyw{null} for any other length.
-The padded copy it makes is scrubbed; the caller still owns, and should scrub, \texttt{baKeyMaterial}.
-
-% ================================================================================================================= Scrub
-\SubPrototype{protected static void}{Scrub}{\keyw{byte[]} ba}
-
-Overwrites a buffer with zeros. Safe to call with \keyw{null}.
-Used for every buffer that has held a secret.
-
-% ================================================================================================================= Destroy
-\SubPrototype{protected static SecretKey}{Destroy}{\keyw{SecretKey} key}
-
-Destroys a key if its provider supports that, and always returns \keyw{null}, so it can be used as \texttt{key = Destroy(key);}.
-Most software keys refuse to be destroyed; dropping the reference is then the best that can be done.
-
-% ================================================================================================================= TlvBuild
-\SubPrototype{protected byte[]}{TlvBuild}{\keyw{byte} bTag, \keyw{byte[]} baV}
-\AlsoPrototype{protected byte[]}{TlvBuild}{\keyw{byte} bTag, \keyw{ArrayList<byte[]>} tagList}
-\AlsoPrototype{protected byte[]}{TlvList}{\keyw{ArrayList<byte[]>} tagList}
-
-\texttt{TlvBuild} makes one primitive \gls{tlv}: the tag, the length, then the value, which is either a byte array or a list of \glspl{tlv} joined together.
-\texttt{TlvList} joins a list of \glspl{tlv} into one byte array.
-Tags are one byte, and values up to 255 bytes (lengths above 127 use the \texttt{81} form).
-
-% ================================================================================================================= WrapAsFci
-\SubPrototype{protected byte[]}{WrapAsFci}{\keyw{byte[]} baAid, \keyw{byte[]} baTlvA5}
-
-Wraps an \texttt{A5} \gls{tlv} as a complete \gls{fci}: \texttt{6F}, its length, then the \gls{aid} as tag \texttt{84} (if \texttt{baAid} is not \keyw{null}), then the \texttt{A5} \gls{tlv}.
-
-% ================================================================================================================= SerializeByteArray
-\SubPrototype{protected static void}{SerializeByteArray}{\keyw{ByteBuffer} b, \keyw{byte[]} baBlob}
-\AlsoPrototype{protected static byte[]}{DeserializeByteArray}{\keyw{ByteBuffer} b}
-
-Write and read one byte array in a stored image (section \ref{sect:VCardImage}): a sentinel byte \texttt{A5}, a four byte length, then the bytes.
-\textbf{VCard} uses them for the base class fields.
-Subclasses use them for their own data, in \RefFunc{ImageSerialize} and \RefFunc{ImageDeserialize}.
-Each array costs \texttt{SerializeOverhead} (5) bytes on top of its length, which \RefFunc{ImageGetSize} must include.
-\texttt{DeserializeByteArray} throws \texttt{VirtualCardException} if the sentinel is missing, which means the image is corrupt.
-
-% ================================================================================================================= DecodeJsonByteArray
-\SubPrototype{protected static byte[]}{DecodeJsonByteArray}{\keyw{JSONObject} json, \keyw{String} szKey}
-\AlsoPrototype{protected static void}{EncodeJsonByteArray}{\keyw{JSONObject} json, \keyw{String} szKey, \keyw{byte[]} baBlob}
-
-Read and write a byte array as a Base64 member of a JSON card description.
-An empty array is written as JSON \keyw{null}, and the string \texttt{"null"} is read back as an empty array.
-\texttt{DecodeJsonByteArray} returns \keyw{null} if the member is missing.
-
-% ================================================================================================================= DecodeStringToByteArray
-\SubPrototype{protected static byte[]}{DecodeStringToByteArray}{\keyw{String} szString}
-\AlsoPrototype{protected static String}{EncodeByteArrayToString}{\keyw{byte[]} baBlob}
-
-Convert between a byte array and Base64 text.
-
-% ================================================================================================================= ArraysAreEqual
-\SubPrototype{protected static boolean}{ArraysAreEqual}{\keyw{byte[]} baA, \keyw{byte[]} baB}
-\AlsoPrototype{protected static boolean}{BytesMatch}{\keyw{byte[]} baA, \keyw{int} iOffsetA, \keyw{byte[]} baB, \keyw{int} iOffsetB, \keyw{int} iLen}
-
-\texttt{ArraysAreEqual} compares two whole arrays.
-\texttt{BytesMatch} compares \texttt{iLen} bytes at the given offsets, and returns \keyw{false} if either range runs past the end of its array.
-
-% ================================================================================================================= bytesToHex
-\SubPrototype{protected static String}{bytesToHex}{\keyw{byte[]} bytes}
-
-A byte array as upper case hex, or \texttt{<null>}, for log messages.
-
-
-\subsection*{Implemented by each subclass}
-
 % ================================================================================================================= Reset
-\SubPrototype{protected abstract void}{Reset}{}
+\SubSubPrototype{protected abstract void}{Reset}{}
 
 Clears the card's session state, as a real card does on power up.
 The service calls it on every \textsc{Select}, straight after loading the image.
 Throws \texttt{VirtualCardException} if the card cannot be reset.
 
 % ================================================================================================================= Select
-\SubPrototype{protected abstract byte[]}{Select}{\keyw{byte[]} baAid}
+\SubSubPrototype{protected abstract byte[]}{Select}{\keyw{byte[]} baAid}
 
 Returns the card's response to the application \textsc{Select} for \texttt{baAid}: the \gls{fci}, usually built with \RefFunc{WrapAsFci}.
 
 % ================================================================================================================= Dispatch
-\SubPrototype{protected abstract void}{Dispatch}{\keyw{Apdu} apdu}
+\SubSubPrototype{protected abstract void}{Dispatch}{\keyw{Apdu} apdu}
 
 Processes one \gls{apdu}.
 It never returns normally: the response, data and status word, is always delivered by throwing \texttt{Apdu.ExitException}.
 
 % ================================================================================================================= Dispose
-\SubPrototype{protected abstract void}{Dispose}{}
+\SubSubPrototype{protected abstract void}{Dispose}{}
 
 Overwrites the card's secrets (keys, passwords, session data) before the instance is abandoned to the garbage collector.
 Called when the reader leaves, before a new \textsc{Select}, and whenever the GUI replaces its card.
 It does not save the image.
 
 % ================================================================================================================= DeleteCheck
-\SubPrototype{protected abstract DeletePolicy}{DeleteCheck}{}
+\SubSubPrototype{protected abstract DeletePolicy}{DeleteCheck}{}
 
 Whether the card's image may be deleted: \texttt{OK}, \texttt{ASK} or \texttt{FORBID} (\RefFunc{Delete}).
 
 % ================================================================================================================= ITSO data
-\SubPrototype{protected abstract byte[]}{ShellGet}{}
+\SubSubPrototype{protected abstract byte[]}{ShellGet}{}
 \AlsoPrototype{protected abstract byte[]}{DirectoryGet}{}          \label{sect:DirectoryGet}
 \AlsoPrototype{protected abstract List<byte[]>}{IpeGet}{}          \label{sect:IpeGet}
 \AlsoPrototype{protected abstract List<List<byte[]>>}{VrgGet}{}         \label{sect:VrgGet}
@@ -665,29 +697,29 @@ Its log is the five 48-byte records of the TT log, newest first, leaving out unu
 Everything else returns empty results.
 
 % ================================================================================================================= ImageGetSize
-\SubPrototype{protected abstract int}{ImageGetSize}{}
+\SubSubPrototype{protected abstract int}{ImageGetSize}{}
 
 The number of bytes \RefFunc{ImageSerialize} will write, so \RefFunc{ImageSave} can size its buffer.
 
 % ================================================================================================================= ImageSerialize
-\SubPrototype{protected abstract void}{ImageSerialize}{\keyw{ByteBuffer} buffer}
+\SubSubPrototype{protected abstract void}{ImageSerialize}{\keyw{ByteBuffer} buffer}
 
 Appends the subclass's image data to \texttt{buffer}, after the base class fields.
 
 % ================================================================================================================= ImageDeserialize
-\SubPrototype{protected abstract void}{ImageDeserialize}{\keyw{ByteBuffer} buffer}
+\SubSubPrototype{protected abstract void}{ImageDeserialize}{\keyw{ByteBuffer} buffer}
 
 Reads the subclass's image data back.
 It must read the fields in the order \RefFunc{ImageSerialize} wrote them.
 Throws \texttt{VirtualCardException} if the data is not valid.
 
 % ================================================================================================================= JsonParse
-\SubPrototype{protected abstract void}{JsonParse}{\keyw{JSONObject} json}
+\SubSubPrototype{protected abstract void}{JsonParse}{\keyw{JSONObject} json}
 
 Reads the subclass's members of a JSON card description, during \RefFunc{ImageImportP7m}, for a new card: one whose JSON has no \texttt{iAge}.
 
 % ================================================================================================================= JsonMerge
-\SubPrototype{protected abstract void}{JsonMerge}{\keyw{JSONObject} json}
+\SubSubPrototype{protected abstract void}{JsonMerge}{\keyw{JSONObject} json}
 
 Merges an update into a stored card, during \RefFunc{ImageImportP7m}, when the JSON has an \texttt{iAge}.
 The card has been loaded from its image and the age checked; this method changes only what the JSON contains.
@@ -711,7 +743,7 @@ It must not reset anything the JSON does not mention.
 The other subclasses do not hold card data yet, so their \texttt{JsonMerge} does nothing.
 
 % ================================================================================================================= JsonExport
-\SubPrototype{protected abstract void}{JsonExport}{\keyw{JSONObject} json}
+\SubSubPrototype{protected abstract void}{JsonExport}{\keyw{JSONObject} json}
 
 Writes the subclass's members into a JSON card description, during \RefFunc{ImageExportP7m}.
 The card's secrets are left out: for a CMD11 card, the four authentication keys (\texttt{mAuthDesKeyA}, \texttt{mAuthDesKeyB}, \texttt{mAuthPseudoKeyA}, \texttt{mAuthPseudoKeyB}) and \texttt{PasswordList}.
@@ -722,6 +754,11 @@ The card's secrets are left out: for a CMD11 card, the four authentication keys 
 
 These methods are \keyw{private} to \textbf{VCard}: neither the subclasses nor the application can call them.
 They are listed here so the class can be maintained.
+Table \ref{tab:VCardPrivate} lists those for card objects, images, \texttt{.p7m} files and card graphics; the key methods have their own table, in section \ref{sect:VCardPrivateKeys}.
+
+
+\subsection{Card objects and images}
+
 
 \begin{table}[htbp]
   \centering
@@ -740,16 +777,6 @@ They are listed here so the class can be maintained.
     \texttt{FileReadEncryptedBuffer}    & Read and decrypt one shadow.                                 & \ref{sect:FileReadEncryptedBuffer}  \\    \hline
     \texttt{FileWriteEncryptedBuffer}   & Encrypt and write one shadow.                                & \ref{sect:FileWriteEncryptedBuffer} \\    \hline
     \texttt{HexString}                  & A byte array as hex (card identifiers).                      & \ref{sect:HexString}              \\    \hline
-    \multicolumn{3}{|l|}{\textit{Keys}} \\    \hline
-    \texttt{KeyAlias}, \texttt{KeyCardId} & Image key aliases.                                         & \ref{sect:KeyAlias}               \\    \hline
-    \texttt{KeyGet}                     & Fetch, or create, an image key.                              & \ref{sect:KeyGet}                 \\    \hline
-    \texttt{KeyDelete}, \texttt{KeysDelete} & Delete keys.                                             & \ref{sect:KeyDelete}              \\    \hline
-    \texttt{AppKeyEnsure}               & Make the application key and its certificate.                & \ref{sect:AppKeyEnsure}           \\    \hline
-    \texttt{Mgf1ForNewKey}              & The MGF1 digest a key made now accepts.                      & \ref{sect:Mgf1ForNewKey}          \\    \hline
-    \texttt{GenerateStrongest}          & Generate a key in the strongest storage.                     & \ref{sect:GenerateStrongest}      \\    \hline
-    \texttt{RequireSecureHardware}      & Refuse a key that is software only.                          & \ref{sect:RequireSecureHardware}  \\    \hline
-    \texttt{KeyInfoGet}, \texttt{KeyIsHardwareBacked}, \texttt{KeySecurityLevel} & Where a key is stored. & \ref{sect:KeyInfoGet}  \\    \hline
-    \texttt{HostCertificate}            & The parsed host certificate.                                 & \ref{sect:HostCertificate}        \\    \hline
     \multicolumn{3}{|l|}{\textit{.p7m files and card graphics}} \\    \hline
     \texttt{FileReadAll}, \texttt{StreamReadAll} & Read a whole file or stream.                        & \ref{sect:FileReadAll}            \\    \hline
     \texttt{PemToDer}                   & Remove PEM armour.                                           & \ref{sect:PemToDer}               \\    \hline
@@ -762,74 +789,92 @@ They are listed here so the class can be maintained.
 \end{table}%
 
 
-\subsection*{Card objects and images}
-
 % ================================================================================================================= Construct
-\SubPrototype{private static VCard}{Construct}{\keyw{byte[]} baShell}
+\SubSubPrototype{private static VCard}{Construct}{\keyw{byte[]} baShell}
 
 Builds the subclass the \gls{shell}'s \gls{fvc} calls for (table \ref{tab:VCardSubclasses}): \texttt{Cmd2}, \texttt{Cmd11}, \texttt{Cmd12}, or \texttt{Cmd0} for anything else.
 
 % ================================================================================================================= ImageLoad
-\SubPrototype{private static VCard}{ImageLoad}{\keyw{Nvm} cardNvm}
+\SubSubPrototype{private static VCard}{ImageLoad}{\keyw{Nvm} cardNvm}
 
 Loads a card from its directory: picks the newer shadow with \RefFunc{ImageNewest}, builds the subclass from its \gls{shell}, then reads the base class fields and lets the subclass read the rest.
 Returns \keyw{null} if neither shadow holds a valid image.
 
 % ================================================================================================================= ImageNewest
-\SubPrototype{private static ByteBuffer}{ImageNewest}{\keyw{Nvm} cardNvm, \keyw{int[]} aiAge}
+\SubSubPrototype{private static ByteBuffer}{ImageNewest}{\keyw{Nvm} cardNvm, \keyw{int[]} aiAge}
 
 Decrypts both shadows and returns the one with the greater age, positioned just after its age.
 The two ages are returned in \texttt{aiAge}; a shadow that cannot be read counts as age 0.
 Returns \keyw{null} if neither can be read.
 
 % ================================================================================================================= ImagePeek
-\SubPrototype{private static CardInfo}{ImagePeek}{\keyw{String} szCardId}
+\SubSubPrototype{private static CardInfo}{ImagePeek}{\keyw{String} szCardId}
 
 Reads just a card's name and title, for \RefFunc{CardList}. The card's secrets are not parsed.
 
 % ================================================================================================================= ImageImportJsonObject
-\SubPrototype{private static VCard}{ImageImportJsonObject}{\keyw{JSONObject} json, \keyw{String} szSourceName}
+\SubSubPrototype{private static VCard}{ImageImportJsonObject}{\keyw{JSONObject} json, \keyw{String} szSourceName}
 
 The second half of \RefFunc{ImageImportP7m}, once the file has been decrypted and verified: builds the subclass, reads the base class members, lets the subclass parse the rest, then saves the new card.
 It refuses, before building anything, a JSON without \texttt{baUID} or one whose \gls{uid} names a card already stored: a stored card must be deleted with \RefFunc{Delete} before it can be replaced.
 A JSON with an \texttt{iAge} member is passed to \texttt{ImageUpdateJsonObject} instead, which loads the stored card, checks its age and \gls{shell}, merges the update with \RefFunc{JsonMerge} and saves it (\RefFunc{ImageImportP7m}).
 
 % ================================================================================================================= ImageDelete
-\SubPrototype{private void}{ImageDelete}{\keyw{DeleteUi} ui}
+\SubSubPrototype{private void}{ImageDelete}{\keyw{DeleteUi} ui}
 
 Carries out a deletion that \RefFunc{Delete} has allowed: removes the card's files, directory and image keys, promotes another card if this one was active, and tells \texttt{ui}.
 
 % ================================================================================================================= FileReadEncryptedBuffer
-\SubPrototype{private static ByteBuffer}{FileReadEncryptedBuffer}{\keyw{Nvm} cardNvm, \keyw{short} AorB}
+\SubSubPrototype{private static ByteBuffer}{FileReadEncryptedBuffer}{\keyw{Nvm} cardNvm, \keyw{short} AorB}
 
 Reads one shadow and decrypts it with that shadow's image key (section \ref{sect:VCardImage}).
 Returns \keyw{null} if the file or the key is missing, or the GCM tag does not verify.
 It never creates a key.
 
 % ================================================================================================================= FileWriteEncryptedBuffer
-\SubPrototype{private static void}{FileWriteEncryptedBuffer}{\keyw{Nvm} cardNvm, \keyw{short} AorB, \keyw{ByteBuffer} buffer}
+\SubSubPrototype{private static void}{FileWriteEncryptedBuffer}{\keyw{Nvm} cardNvm, \keyw{short} AorB, \keyw{ByteBuffer} buffer}
 
 Encrypts the image with the shadow's key, creating the key on first use, and writes \texttt{\gls{iv} : ciphertext : tag}.
 The plain text buffer is scrubbed.
 Throws \texttt{VirtualCardException} if encryption or the write fails.
 
 % ================================================================================================================= HexString
-\SubPrototype{private static String}{HexString}{\keyw{byte[]} ba}
+\SubSubPrototype{private static String}{HexString}{\keyw{byte[]} ba}
 
 A byte array as upper case hex: how a \gls{uid} becomes a card identifier.
 
 
-\subsection*{Keys}
+\subsection{Keys}                                         \label{sect:VCardPrivateKeys}
+
+\begin{table}[!h]
+  \centering
+  \small
+  \caption{VCard private methods: keys}
+    \begin{tabular}{|p{15em}|p{16em}|l|}
+    \hline
+    \rowcolor[rgb]{ .863,  .902,  .945} \multicolumn{1}{|c|}{\textbf{Method}}  & \multicolumn{1}{c|}{\textbf{Purpose}}       & \multicolumn{1}{c|}{\textbf{Ref}} \\    \hline
+    \texttt{KeyAlias}, \texttt{KeyCardId} & Image key aliases.                                         & \ref{sect:KeyAlias}               \\    \hline
+    \texttt{KeyGet}                     & Fetch, or create, an image key.                              & \ref{sect:KeyGet}                 \\    \hline
+    \texttt{KeyDelete}, \texttt{KeysDelete} & Delete keys.                                             & \ref{sect:KeyDelete}              \\    \hline
+    \texttt{AppKeyEnsure}               & Make the application key and its certificate.                & \ref{sect:AppKeyEnsure}           \\    \hline
+    \texttt{Mgf1ForNewKey}              & The MGF1 digest a key made now accepts.                      & \ref{sect:Mgf1ForNewKey}          \\    \hline
+    \texttt{GenerateStrongest}          & Generate a key in the strongest storage.                     & \ref{sect:GenerateStrongest}      \\    \hline
+    \texttt{RequireSecureHardware}      & Refuse a key that is software only.                          & \ref{sect:RequireSecureHardware}  \\    \hline
+    \texttt{KeyInfoGet}, \texttt{KeyIsHardwareBacked}, \texttt{KeySecurityLevel} & Where a key is stored. & \ref{sect:KeyInfoGet}  \\    \hline
+    \texttt{HostCertificate}            & The parsed host certificate.                                 & \ref{sect:HostCertificate}        \\    \hline
+    \end{tabular}%
+  \label{tab:VCardPrivateKeys}%
+\end{table}%
 
 % ================================================================================================================= KeyAlias
-\SubPrototype{private static String}{KeyAlias}{\keyw{String} szCardId, \keyw{short} AorB}
+\SubSubPrototype{private static String}{KeyAlias}{\keyw{String} szCardId, \keyw{short} AorB}
 \AlsoPrototype{private static String}{KeyCardId}{\keyw{Nvm} cardNvm}
 
 \texttt{KeyAlias} gives the alias of a card's image key for one shadow, \texttt{<UID>.VCardImageA} or \texttt{B}.
 \texttt{KeyCardId} gives the card identifier from its directory's name.
 
 % ================================================================================================================= KeyGet
-\SubPrototype{private static SecretKey}{KeyGet}{\keyw{String} szAlias, \keyw{boolean} fCreate}
+\SubSubPrototype{private static SecretKey}{KeyGet}{\keyw{String} szAlias, \keyw{boolean} fCreate}
 
 {\sloppy
 Fetches an image key.
@@ -840,13 +885,13 @@ Returns \keyw{null} if the key is missing and not created.
 }
 
 % ================================================================================================================= KeyDelete
-\SubPrototype{private static void}{KeyDelete}{\keyw{String} szAlias}
+\SubSubPrototype{private static void}{KeyDelete}{\keyw{String} szAlias}
 \AlsoPrototype{private static void}{KeysDelete}{\keyw{String} szCardId}
 
 Delete one Keystore entry, or both of a card's image keys.
 
 % ================================================================================================================= AppKeyEnsure
-\SubPrototype{private static void}{AppKeyEnsure}{}
+\SubSubPrototype{private static void}{AppKeyEnsure}{}
 
 Called by \RefFunc{Initialize}.
 Generates the application key if it does not exist, and exports its certificate to \texttt{AppCert.Cer} if that file is missing (section \ref{sect:VCardRsa}).
@@ -854,24 +899,24 @@ When it makes the key, it also records the MGF1 digest the key accepts in \textt
 An existing key is never changed.
 
 % ================================================================================================================= Mgf1ForNewKey
-\SubPrototype{private static String}{Mgf1ForNewKey}{}
+\SubSubPrototype{private static String}{Mgf1ForNewKey}{}
 
 The MGF1 digest a key made now would accept: \texttt{sha256} on Android 15 and later, \texttt{sha1} before.
 It repeats the Android version test that \RefFunc{AppKeyEnsure} uses for the key's parameters; if one changes, the other must too.
 
 % ================================================================================================================= GenerateStrongest
-\SubPrototype{private static void}{GenerateStrongest}{\keyw{String} szAlias, \keyw{boolean} fTryStrongBox, \keyw{KeyMaker} maker}
+\SubSubPrototype{private static void}{GenerateStrongest}{\keyw{String} szAlias, \keyw{boolean} fTryStrongBox, \keyw{KeyMaker} maker}
 
 Runs \texttt{maker} with StrongBox requested, and again without if that fails (section \ref{sect:VCardKeyStrength}).
 \texttt{maker} holds the key's own parameters.
 
 % ================================================================================================================= RequireSecureHardware
-\SubPrototype{private static void}{RequireSecureHardware}{\keyw{String} szAlias}
+\SubSubPrototype{private static void}{RequireSecureHardware}{\keyw{String} szAlias}
 
 Deletes the key and throws \texttt{InsecurePlatformException} if it is not in secure hardware (section \ref{sect:VCardKeyStrength}).
 
 % ================================================================================================================= KeyInfoGet
-\SubPrototype{private static KeyInfo}{KeyInfoGet}{\keyw{Key} key}
+\SubSubPrototype{private static KeyInfo}{KeyInfoGet}{\keyw{Key} key}
 \AlsoPrototype{private static boolean}{KeyIsHardwareBacked}{\keyw{Key} key}
 \AlsoPrototype{private static String}{KeySecurityLevel}{\keyw{Key} key}
 
@@ -879,15 +924,15 @@ Deletes the key and throws \texttt{InsecurePlatformException} if it is not in se
 \texttt{KeyIsHardwareBacked} says whether it is in a TEE or StrongBox, and \texttt{KeySecurityLevel} names its storage for the log.
 
 % ================================================================================================================= HostCertificate
-\SubPrototype{private static X509Certificate}{HostCertificate}{}
+\SubSubPrototype{private static X509Certificate}{HostCertificate}{}
 
 Parses the built-in host certificate. Returns \keyw{null} if it is missing or invalid.
 
 
-\subsection*{.p7m files and card graphics}
+\subsection{.p7m files and card graphics}
 
 % ================================================================================================================= FileReadAll
-\SubPrototype{private static byte[]}{FileReadAll}{\keyw{File} file}
+\SubSubPrototype{private static byte[]}{FileReadAll}{\keyw{File} file}
 \AlsoPrototype{private static byte[]}{StreamReadAll}{\keyw{InputStream} in}
 
 Read a whole file, or the rest of a stream, into a byte array.
@@ -895,25 +940,25 @@ They use plain streams, which every supported Android version has; \texttt{java.
 \texttt{FileReadAll} throws \texttt{VirtualCardException} if the file cannot be read.
 
 % ================================================================================================================= IsWebP
-\SubPrototype{private static boolean}{IsWebP}{\keyw{byte[]} ba}
+\SubSubPrototype{private static boolean}{IsWebP}{\keyw{byte[]} ba}
 
 Whether the bytes start as a WebP file does: \texttt{RIFF}, a four byte size, then \texttt{WEBP}.
 \RefFunc{GraphicSet} also checks the image decodes.
 
 % ================================================================================================================= PemToDer
-\SubPrototype{private static byte[]}{PemToDer}{\keyw{byte[]} baFile}
+\SubSubPrototype{private static byte[]}{PemToDer}{\keyw{byte[]} baFile}
 
 Strips PEM armour and decodes the Base64 between the \texttt{BEGIN} and \texttt{END} lines. DER input passes through unchanged.
 
 % ================================================================================================================= P7mDecrypt
-\SubPrototype{private static byte[]}{P7mDecrypt}{\keyw{byte[]} baCms, \keyw{String} szName}
+\SubSubPrototype{private static byte[]}{P7mDecrypt}{\keyw{byte[]} baCms, \keyw{String} szName}
 
 Opens the EnvelopedData layer: finds the recipient that matches the application key, checks it is RSA-OAEP, and returns the decrypted content (the SignedData).
 The RSA-OAEP step is done by the private class \texttt{KeystoreOaepRecipient}, which unwraps the AES content key inside the Keystore; Bouncy Castle decrypts the rest.
 \RefFunc{OaepCheck} runs first.
 
 % ================================================================================================================= OaepCheck
-\SubPrototype{private static void}{OaepCheck}{\keyw{RecipientInformation} recipient, \keyw{String} szName}
+\SubSubPrototype{private static void}{OaepCheck}{\keyw{RecipientInformation} recipient, \keyw{String} szName}
 \AlsoPrototype{private static String}{OpenSslDigestName}{\keyw{AlgorithmIdentifier} alg}
 
 \texttt{OaepCheck} reads the OAEP parameters from the file's recipient entry; absent parameters mean the defaults, SHA-1 throughout.
@@ -921,7 +966,7 @@ It throws \texttt{VirtualCardException} if the OAEP digest is not SHA-256, or th
 \texttt{OpenSslDigestName} gives a digest's OpenSSL name, \texttt{sha256} or \texttt{sha1}, for those messages.
 
 % ================================================================================================================= P7mVerify
-\SubPrototype{private static byte[]}{P7mVerify}{\keyw{byte[]} baSignedData, \keyw{String} szName}
+\SubSubPrototype{private static byte[]}{P7mVerify}{\keyw{byte[]} baSignedData, \keyw{String} szName}
 
 Opens the SignedData layer: checks there is exactly one signer, that it is the host, and that its signature verifies, then returns the encapsulated JSON.
 

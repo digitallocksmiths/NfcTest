@@ -12,7 +12,13 @@ It never sends \glspl{apdu} to a card: that is the \gls{hce} service's job (chap
 % =================================================================================================================
 \section{The screen}                                     \label{sect:GuiScreen}
 
-From top to bottom in portrait:
+% Text and screenshot side by side, not wrapfig: wrapfig miscounts lines in a list, and goes on
+%   narrowing the paragraphs after it. Set the picture's share of the width here.
+\def\GuiScreenWidth{0.5}
+\noindent
+\begin{minipage}[t]{\dimexpr\textwidth-\GuiScreenWidth\textwidth-1em\relax}
+\vspace{0pt}                                                % top-align the two boxes
+From top to bottom in portrait (figure \ref{fig:GuiScreen}):
 \begin{itemize}
     \item \textbf{Banner.} The active card's name (\RefFunc{NameGet}).
     \item \textbf{Card picture.} The card's graphic (\RefFunc{GraphicGet}), bank card shaped.
@@ -22,7 +28,50 @@ From top to bottom in portrait:
     \item \textbf{Log.} A scrolling text box for messages and the card's \gls{ipe} table.
     \item \textbf{Buttons.} Import P7M, Export P7M, Export Cert, Delete and Close (section \ref{sect:VCardGui}).
 \end{itemize}
-In landscape the picture sits above the buttons on one side, with the log beside them.
+\end{minipage}\hfill
+\begin{minipage}[t]{\GuiScreenWidth\textwidth}
+\vspace{0pt}
+    \centering
+    \includegraphics[width=0.95\linewidth]{Screenshot1.jpg}
+    \captionof{figure}{The screen, in portrait}           \label{fig:GuiScreen}
+\end{minipage}
+\medskip
+
+In landscape the picture sits above the buttons on one side, with the log beside them (figure \ref{fig:GuiScreenLandscape}).
+
+\begin{center}                                              % not a float: it stays straight after the text
+    \includegraphics[width=0.8\textwidth]{Screenshot2.jpg}
+    \captionof{figure}{The screen, in landscape}          \label{fig:GuiScreenLandscape}
+\end{center}
+
+
+% =================================================================================================================
+\section{The card page}                                  \label{sect:GuiCardPage}
+
+Each time a card is shown, the log is cleared and starts afresh with that card's page:
+\begin{enumerate}
+    \item \textbf{Card information.} Two lines.
+          The first is \texttt{Card ID: <card id>:<image age>}.
+          The identifier is from \RefFunc{CardIdGet} and the age from \RefFunc{ImageAgeGet}.
+          The second is \texttt{<name>, <title>}, from \RefFunc{NameGet} and \RefFunc{TitleGet}.
+          The age is the one an update frame must identify, and it is also the one used in an export file (\RefFunc{ImageExportP7m}).
+          With no card at all the page starts \texttt{No card}.
+    \item \textbf{Import messages} are displayed after an import is attempted.
+          If an new image import is successful the new card becomes the selected card.
+          If an update is attempted the selected card remains unchanged, thus demonstrating a background update.
+          If inport rails, the reason is written to the test window, and the active card is unchanged.
+    \item \textbf{The \gls{ipe} list} (section \ref{sect:GuiItsoProfile}).
+    \item \textbf{Notes.} Any other messages from the action that showed the card, after a blank line.
+\end{enumerate}
+The log is scrolled to the top, so the card is what the user sees first.
+
+A card is shown at start up, after an import, a swipe or a deletion, and after a reader session ends (section \ref{sect:GuiSessions}).
+The actions that show a card would lose their messages if they printed them before the page, as the log is cleared.
+So they hold them instead, and the page prints them in its place: an import's messages under the card, before the \gls{ipe} list, and the rest as notes at the foot, such as the identifier of a deleted card or an error loading a card.
+At start up, the notes are the service's \gls{aid} list and, on Android 15 and later, the warning about wallet applications.
+
+Messages from actions that do not show a card, such as Export P7M, Export Cert, a cancelled deletion or a refused action, are added to the end of the page as they happen.
+When the screen is rotated, Android rebuilds the activity and the GUI puts the old log back; the page is not printed a second time.
 
 
 % =================================================================================================================
@@ -50,38 +99,11 @@ It then reads the card's ITSO profile and prints the card's page in the log (sec
 
 
 % =================================================================================================================
-\section{The card page}                                  \label{sect:GuiCardPage}
-
-Each time a card is shown, the log is cleared and starts afresh with that card's page:
-\begin{enumerate}
-    \item \textbf{The card.} Two lines.
-          The first is \texttt{Card ID: <card id>:<image age>}.
-          The identifier is from \RefFunc{CardIdGet} and the age from \RefFunc{ImageAgeGet}.
-          The second is \texttt{<name>, <title>}, from \RefFunc{NameGet} and \RefFunc{TitleGet}.
-          The age is the one an update must name, and the one in an export's file name (\RefFunc{ImageExportP7m}).
-          With no card at all the page starts \texttt{No card}.
-    \item \textbf{Import messages}, after an import only: the import result and the graphic import, or why the import failed, followed by \emph{Image import failed: the active card is unchanged}.
-          An update reports \texttt{Image update: <file> (card <id>, now age <n>)}.
-    \item \textbf{The \gls{ipe} list} (section \ref{sect:GuiItsoProfile}).
-    \item \textbf{Notes.} Any other messages from the action that showed the card, after a blank line.
-\end{enumerate}
-The log is scrolled to the top, so the card is what the user sees first.
-
-A card is shown at start up, after an import, a swipe or a deletion, and after a reader session ends (section \ref{sect:GuiSessions}).
-The actions that show a card would lose their messages if they printed them before the page, as the log is cleared.
-So they hold them instead, and the page prints them in its place: an import's messages under the card, before the \gls{ipe} list, and the rest as notes at the foot, such as the identifier of a deleted card or an error loading a card.
-At start up, the notes are the service's \gls{aid} list and, on Android 15 and later, the warning about wallet applications.
-
-Messages from actions that do not show a card, such as Export P7M, Export Cert, a cancelled deletion or a refused action, are added to the end of the page as they happen.
-When the screen is rotated, Android rebuilds the activity and the GUI puts the old log back; the page is not printed a second time.
-
-
-% =================================================================================================================
 \section{Buttons and gestures}                           \label{sect:VCardGui}
 
 \begin{center}
 \small
-\begin{tabular}{|l|p{11em}|p{19em}|}
+\begin{tabular}{|l|p{9em}|p{23em}|}
     \hline
     \rowcolor[rgb]{ .863,  .902,  .945} \textbf{Action} & \textbf{VCard calls} & \textbf{Notes} \\    \hline
     Import P7M   & \RefFunc{ImageImportP7m}, \RefFunc{ActiveCardIdSet}, \RefFunc{GraphicSet}
@@ -158,12 +180,7 @@ The card page (section \ref{sect:GuiCardPage}) lists the \glspl{ipe} with one ro
 \end{tabular}
 \end{center}
 
-A card with no \glspl{ipe} gets the message \emph{No IPEs on this card} instead.
-
-If the card has a TT log, one more row follows: \texttt{<n> LOG: DTS = yyyy-mm-dd, hh:mm}.
-The log is directory entry $E$, the \glspl{ipe} being 1 to $E-1$, so \texttt{<n>} is the next row number.
-The DTS comes from the log's directory entry, the first \texttt{TTLog} that \RefFunc{ItsoLogGet} returns.
-It counts minutes since 00:00 on 1 January 1997, so it is shown to the minute, without seconds.
+If the card has a TT log, : \texttt{<n> LOG: DTS = yyyy-mm-dd, hh:mm}, followd the IPE list.
 
 
 % =================================================================================================================
@@ -176,12 +193,6 @@ The service then tells the GUI when each session starts and ends, and the GUI sh
           A reader that selects again mid-session gives a second start, which changes nothing.
     \item \textbf{Session end}, when the reader leaves the field or selects another application: the border is removed.
 \end{itemize}
-The border is the card frame's foreground, drawn over the picture, so it moves and shrinks with the top card of the stack.
-It outlines the frame, which has the shape of a bank card; a picture of another shape is fitted inside it, so the border may not touch the art on every side.
-Its colour, width and corner radius are in \texttt{res/drawable/session\_border.xml}.
-Sessions are not written to the log; they go to the debug log (logcat) only, with the end's reason code.
-The service still handles sessions while the GUI is in the background or closed, but does not report them; the GUI catches up when it returns (below).
-On Android 15 and later, with a wallet application installed, background taps are blocked anyway: the GUI warns about this when it starts.
 
 \textbf{No card changes during a session.}
 While a reader has the card, nothing in the GUI may change the active card under the reader: the card stack cannot be swiped, and the Import P7M and Delete buttons are refused.
@@ -197,14 +208,13 @@ The GUI records the session the moment the service reports it, before posting it
 The GUI and the service share the main thread, so a swipe's selection and the reader's \textsc{Select} cannot overlap: either the selection comes first, and the reader gets the newly chosen card, or the \textsc{Select} comes first, and the selection is refused.
 Import P7M and Delete each open a dialog, the file picker or the delete confirmation, and a session can start while it is open.
 So the GUI checks twice: when the button is tapped, and again when the dialog is answered.
-Either way, a refused action changes nothing and says so in the log: \emph{Import: not while a reader has the card. Try again when the session ends.}
-A card whose deletion needs no confirmation is deleted at once, so the check at the button is the only one it needs.
+Either way, a refused action changes nothing and says so in the log.
 
 When the session ends, all three work again.
 
 
 \textbf{Reload at session end.}
-A reader may have changed the card: its \glspl{ipe}, \glspl{vrg} or log.
+A reader session may have modified the card: its \glspl{ipe}, \glspl{vrg} or Log.
 So when a session ends, the GUI disposes of its \textbf{VCard} and loads the active card afresh with \RefFunc{FactoryImageLoad}, then shows it again.
 That reads the ITSO profile again and replaces the log with a new card page (section \ref{sect:GuiCardPage}), so its \gls{ipe} list is up to date.
 The reload sees only what the card has saved: a reader that left before a \textsc{Commit} has changed nothing (\RefFunc{ImageSave}).
@@ -212,13 +222,13 @@ The reload sees only what the card has saved: a reader that left before a \texts
 \textbf{Timing.}
 The service calls the listener on the main thread, from inside its own callback.
 The GUI does not do its work there: it posts it to the main thread's queue, so it runs after the service has returned.
-The reader is never kept waiting for the GUI, and decrypting the image for the reload happens once the reader has gone.
+The reader is never kept waiting for the GUI, and decrypting the image for the reload happens once the reader has released the card.
 
 \textbf{Catching up.}
 The GUI hears nothing while it is away: in the background, or for the moment it takes Android to rebuild it when the screen is rotated.
-A rotation during a session is the likely case: the reader goes on with the session, while the GUI is torn down and built again.
+A rotation during a session is the likely case: the reader continues with the session, while the GUI is rebuilt.
 When the GUI leaves the foreground it removes its listener, the border and the lock, since it may not hear the session end.
-When it returns, in \texttt{onResume}, it registers again and asks the service what it missed (\RefFunc{SessionCardIdGet}, \RefFunc{SessionsEndedGet}):
+When it returns, in \texttt{onResume}, it re-registers with the service and collects the current state. (\RefFunc{SessionCardIdGet}, \RefFunc{SessionsEndedGet}):
 \begin{itemize}
     \item \textbf{A session in progress.} The border goes back on and Import, Delete and swiping are locked again, exactly as if the GUI had heard it start.
           Its end will be heard as usual, with the reload.
@@ -227,14 +237,16 @@ When it returns, in \texttt{onResume}, it registers again and asks the service w
           The count is saved with the log when the screen is rotated, so the rebuilt GUI knows how old the restored page is.
     \item \textbf{Nothing missed.} Nothing happens: the page, with any messages added to it, stays as it is.
 \end{itemize}
-If a session ended unheard and another is now in progress, the GUI locks and waits for that session's end, which reloads the card anyway.
+If a session ended unheard and another is now in progress, the GUI locks and waits for that session's end. 
+At which point the card reloads regardless.
 
 
 % =================================================================================================================
 \section{Sharing with the service}                       \label{sect:GuiSharing}
 
 The GUI and the service run in the same process but hold separate \textbf{VCard} instances.
-They share only what is in \gls{nvm}: the image files and the \texttt{ActiveCard} file.
+Each instance has its own \textbf{Nvm} object, which holds no data, only the path of the card's directory under the image root.
+So what the two share is the files themselves: the card's image files, in the directory both \textbf{Nvm} objects name, and the \texttt{ActiveCard} file in the image root, which \textbf{VCard} reads and writes directly rather than through an \textbf{Nvm}.
 \RefFunc{ActiveCardIdSet} writes the file under a temporary name and then renames it, so the service never reads a half written identifier.
 The service loads the active card afresh on every \textsc{Select}, so it always sees the GUI's latest choice; the GUI, for its part, reloads the card before exporting or deleting it, so it acts on any change the service has saved.
 The session listener (section \ref{sect:GuiSessions}) is the only direct link between the two.
