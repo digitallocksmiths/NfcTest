@@ -24,6 +24,8 @@
 
 
 \fancypagestyle{plain}{\fancyfoot[CO]{}}         % title page without page #
+\pagenumbering{Alph}                             % cover pages A, B..., so their PDF anchors (page.A) don't clash
+                                                 %      with page.1 when the body restarts at 1
 \maketitle
 
 \renewcommand{\headrulewidth}{2pt}                                                                          % 1pt header rule thickness
