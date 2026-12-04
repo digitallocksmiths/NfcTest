@@ -335,10 +335,10 @@ Returns \keyw{null} if the certificate file cannot be read, for instance before 
 \SubPrototype{public static String}{AppKeyMgf1Get}{}
 
 Returns the MGF1 digest that RSA-OAEP must use in a \texttt{.p7m} file for this phone, as OpenSSL names it: \texttt{sha256} or \texttt{sha1}.
-It is the value for openssl's \texttt{-keyopt rsa\_mgf1\_md:} parameter used when making the a .p7m file for (\RefFunc{ImageImportP7m}).
+It is the value for openssl's \texttt{-keyopt rsa\_mgf1\_md:} parameter when making a \texttt{.p7m} file for \RefFunc{ImageImportP7m}.
 
 The value depends on the Android version when the application key was made.
-\RefFunc{Initialize} records it in \texttt{AppKeyMgf1.Txt} when it makes the key.
+When \RefFunc{Initialize} makes the key, it records the value in the file \texttt{AppKeyMgf1.Txt}.
 If that file cannot be read, the method answers for a key made now: \texttt{sha256} on Android 15 and later, \texttt{sha1} before.
 
 
@@ -347,7 +347,7 @@ If that file cannot be read, the method answers for a key made now: \texttt{sha2
 
 Returns the contents of the host certificate file, \texttt{HostCert.Cer}, which carries the host's public key.
 Unlike a card's own key, the host key is the same for every phone using this application: the certificate is compiled into the app as the Java resource \texttt{/HostCert.Cer}.
-Subclasses can get the key itself, as a \texttt{PublicKey}, from the protected method \texttt{HostPublicKey()}.
+Subclasses can get the key itself from the protected method \texttt{HostPublicKey()}, which returns a \texttt{PublicKey}.
 
 Returns \keyw{null} if the resource is missing or cannot be read.
 
@@ -754,21 +754,21 @@ The card's secrets are left out: for a CMD11 card, the four authentication keys 
 
 These methods are \keyw{private} to \textbf{VCard}: neither the subclasses nor the application can call them.
 They are listed here so the class can be maintained.
-Table \ref{tab:VCardPrivate} lists those for card objects, images, \texttt{.p7m} files and card graphics; the key methods have their own table, in section \ref{sect:VCardPrivateKeys}.
+Each group has its own table: card objects and images (table \ref{tab:VCardPrivate}), keys (table \ref{tab:VCardPrivateKeys}), and \texttt{.p7m} files and card graphics (table \ref{tab:VCardPrivateP7m}).
 
 
 \subsection{Card objects and images}
 
+Methods to determine the appropriate card image to use.
 
 \begin{table}[htbp]
   \centering
   \small
-  \caption{VCard private methods}
+  \caption{VCard private methods: card objects and images}
     \begin{tabular}{|p{15em}|p{16em}|l|}
     \hline
     \rowcolor[rgb]{ .863,  .902,  .945} \multicolumn{1}{|c|}{\textbf{Method}}  & \multicolumn{1}{c|}{\textbf{Purpose}}       & \multicolumn{1}{c|}{\textbf{Ref}} \\    \hline
-    \multicolumn{3}{|l|}{\textit{Card objects and images}} \\    \hline
-    \texttt{Construct}                  & Build the subclass for a \gls{shell}.                        & \ref{sect:Construct}              \\    \hline
+    \texttt{Construct}                 & Build the subclass for a \gls{shell}.                        & \ref{sect:Construct}              \\    \hline
     \texttt{ImageLoad}                  & Load a card from its directory.                              & \ref{sect:ImageLoad}              \\    \hline
     \texttt{ImageNewest}                & Pick the newer shadow.                                       & \ref{sect:ImageNewest}            \\    \hline
     \texttt{ImagePeek}                  & Read just a card's name and title.                           & \ref{sect:ImagePeek}              \\    \hline
@@ -777,13 +777,6 @@ Table \ref{tab:VCardPrivate} lists those for card objects, images, \texttt{.p7m}
     \texttt{FileReadEncryptedBuffer}    & Read and decrypt one shadow.                                 & \ref{sect:FileReadEncryptedBuffer}  \\    \hline
     \texttt{FileWriteEncryptedBuffer}   & Encrypt and write one shadow.                                & \ref{sect:FileWriteEncryptedBuffer} \\    \hline
     \texttt{HexString}                  & A byte array as hex (card identifiers).                      & \ref{sect:HexString}              \\    \hline
-    \multicolumn{3}{|l|}{\textit{.p7m files and card graphics}} \\    \hline
-    \texttt{FileReadAll}, \texttt{StreamReadAll} & Read a whole file or stream.                        & \ref{sect:FileReadAll}            \\    \hline
-    \texttt{PemToDer}                   & Remove PEM armour.                                           & \ref{sect:PemToDer}               \\    \hline
-    \texttt{P7mDecrypt}                 & Decrypt the EnvelopedData layer.                             & \ref{sect:P7mDecrypt}             \\    \hline
-    \texttt{OaepCheck}, \texttt{OpenSslDigestName} & Check the file's OAEP digests.                   & \ref{sect:OaepCheck}              \\    \hline
-    \texttt{P7mVerify}                  & Verify the SignedData layer.                                 & \ref{sect:P7mVerify}              \\    \hline
-    \texttt{IsWebP}                     & Does a byte array look like a WebP image?                    & \ref{sect:IsWebP}                 \\    \hline
     \end{tabular}%
   \label{tab:VCardPrivate}%
 \end{table}%
@@ -811,6 +804,7 @@ Returns \keyw{null} if neither can be read.
 \SubSubPrototype{private static CardInfo}{ImagePeek}{\keyw{String} szCardId}
 
 Reads just a card's name and title, for \RefFunc{CardList}. The card's secrets are not parsed.
+
 
 % ================================================================================================================= ImageImportJsonObject
 \SubSubPrototype{private static VCard}{ImageImportJsonObject}{\keyw{JSONObject} json, \keyw{String} szSourceName}
@@ -844,7 +838,11 @@ Throws \texttt{VirtualCardException} if encryption or the write fails.
 A byte array as upper case hex: how a \gls{uid} becomes a card identifier.
 
 
-\subsection{Keys}                                         \label{sect:VCardPrivateKeys}
+\subsection{Key Management}                                         \label{sect:VCardPrivateKeys}
+
+Procedures using cryptographic key material.
+
+Not accessible to subclasses or other classes.
 
 \begin{table}[!h]
   \centering
@@ -929,7 +927,30 @@ Deletes the key and throws \texttt{InsecurePlatformException} if it is not in se
 Parses the built-in host certificate. Returns \keyw{null} if it is missing or invalid.
 
 
-\subsection{.p7m files and card graphics}
+
+\subsection{PKCS7 - .p7m files and card graphics}         \label{sect:VCardPrivateP7m}
+
+Procedures using PKCS7 structured data
+
+Not accessible to subclasses or other classes.
+
+\begin{table}[!h]
+  \centering
+  \small
+  \caption{VCard private methods: .p7m files and card graphics}
+    \begin{tabular}{|p{15em}|p{16em}|l|}
+    \hline
+    \rowcolor[rgb]{ .863,  .902,  .945} \multicolumn{1}{|c|}{\textbf{Method}}  & \multicolumn{1}{c|}{\textbf{Purpose}}       & \multicolumn{1}{c|}{\textbf{Ref}} \\    \hline
+    \texttt{FileReadAll}, \texttt{StreamReadAll} & Read a whole file or stream.                        & \ref{sect:FileReadAll}            \\    \hline
+    \texttt{PemToDer}                   & Remove PEM armour.                                           & \ref{sect:PemToDer}               \\    \hline
+    \texttt{P7mDecrypt}                 & Decrypt the EnvelopedData layer.                             & \ref{sect:P7mDecrypt}             \\    \hline
+    \texttt{OaepCheck}, \texttt{OpenSslDigestName} & Check the file's OAEP digests.                   & \ref{sect:OaepCheck}              \\    \hline
+    \texttt{P7mVerify}                  & Verify the SignedData layer.                                 & \ref{sect:P7mVerify}              \\    \hline
+    \texttt{IsWebP}                     & Does a byte array look like a WebP image?                    & \ref{sect:IsWebP}                 \\    \hline
+    \end{tabular}%
+  \label{tab:VCardPrivateP7m}%
+\end{table}%
+
 
 % ================================================================================================================= FileReadAll
 \SubSubPrototype{private static byte[]}{FileReadAll}{\keyw{File} file}

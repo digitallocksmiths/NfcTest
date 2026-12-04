@@ -136,7 +136,7 @@ It lives as long as the process: if Android kills the process, it starts again f
 \Prototype{public static int}{SessionsEndedGet}{}
 
 Returns the number of sessions that have ended since the process started.
-With \RefFunc{SessionCardIdGet}, it lets the GUI find out what it missed while it had no listener registered.
+It lets the GUI find out, together with \RefFunc{SessionCardIdGet}, what it missed while it had no listener registered.
 
 The count goes up by one in \RefFunc{onDeactivated}, just before the listener hears of the end.
 The number means nothing on its own: a caller compares it with the value it saw earlier, and a difference means a session has ended since.

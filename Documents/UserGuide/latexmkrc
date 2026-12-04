@@ -1,0 +1,17 @@
+# latexmk settings for the user guide.
+#   Build with:  latexmk -lualatex 000_UserGuide.Tex
+#
+# The glossary (glossaries package, \makeglossaries) needs makeglossaries run between
+# LaTeX passes; this rule has latexmk do it whenever the .glo file changes.
+
+add_cus_dep('glo', 'gls', 0, 'run_makeglossaries');
+
+sub run_makeglossaries {                                    # also works with -outdir / -auxdir
+    my ($base_name, $path) = fileparse($_[0]);
+    $path = $aux_dir if ($path eq '' || $path eq './') && $aux_dir ne '';
+    my @args = ('-q', $base_name);
+    unshift @args, ('-d', $path) if $path ne '' && $path ne './';
+    return system('makeglossaries', @args);
+}
+
+push @generated_exts, 'glo', 'gls', 'glg';
