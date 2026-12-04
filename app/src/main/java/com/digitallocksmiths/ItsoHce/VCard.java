@@ -627,8 +627,10 @@ public abstract class VCard {
     // ImageImportJsonObject:
     //      build, parse and store a card from its JSON
     //      description, once ImageImportP7m has
-    //      decrypted and verified it. A card with the
-    //      same UID is replaced.
+    //      decrypted and verified it. Refused if a card
+    //      with the same UID is already stored: it must
+    //      be deleted first (Delete), so its DeletePolicy
+    //      cannot be bypassed by an import.
     //      A JSON with an "iAge" member is an update to
     //      a stored card instead: see ImageUpdateJsonObject.
     //      Cards are only ever imported signed and
@@ -638,6 +640,15 @@ public abstract class VCard {
         if (jsonCardImage.has("iAge")) {
             return ImageUpdateJsonObject(jsonCardImage, szSourceName);
         }
+        byte[] baUid = DecodeJsonByteArray(jsonCardImage, "baUID");
+        if (baUid == null || baUid.length == 0) {
+            throw new VirtualCardException("Import " + szSourceName + ": no baUID");
+        }
+        String szCardId = HexString(baUid);
+        if (new File(szImageRoot + szCardId).isDirectory()) {                                       // outside the try: its catch would hide this message
+            throw new VirtualCardException("Import " + szSourceName + ": card " + szCardId
+                    + " is already stored. Delete it before importing its replacement");
+        }
         try {
             VCard vc = Construct(DecodeJsonByteArray(jsonCardImage, "baShell"));                    // Create the appropriate sub-class
             vc.NameSet(jsonCardImage.getString("szName"));
@@ -645,10 +656,8 @@ public abstract class VCard {
             vc.baUID = DecodeJsonByteArray(jsonCardImage, "baUID");
             vc.JsonParse(jsonCardImage);                                                            // let it parse itself
 
-            vc.nvm = new Nvm(szImageRoot + vc.CardIdGet());                                         // parsing went well so this UID's directory
-            new File(vc.nvm.szImageDir, szFileNameA).delete();                                      //      loses any older image of the same card
-            new File(vc.nvm.szImageDir, szFileNameB).delete();                                      //      (but keeps its graphic)
-            KeysDelete(vc.CardIdGet());                                                             //      and its keys: the new image gets fresh ones
+            vc.nvm = new Nvm(szImageRoot + vc.CardIdGet());                                         // parsing went well: create this UID's directory
+            KeysDelete(vc.CardIdGet());                                                             // any stray keys for this UID go: the new image gets fresh ones
             vc.ImageSave();                                                                         // Now save the new one.
 
             vc.szFilename = szSourceName;

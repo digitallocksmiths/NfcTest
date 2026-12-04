@@ -124,7 +124,8 @@ The file layout is:
 Inside, after the age, each base class field is stored as a sentinel byte (\texttt{A5}), a four byte length and the bytes themselves, in the order \gls{shell}, name, title, \gls{uid}.
 The subclass's own data follows; its layout is the subclass's business.
 
-Importing a card over an existing one with the same \gls{uid}, or deleting a card, deletes its image keys as well, so no old image can be decrypted again.
+Deleting a card deletes its image keys as well, so no old image can be decrypted again.
+A card cannot be imported over a stored one with the same \gls{uid}; it must be deleted first (\RefFunc{Delete}).
 
 \subsection{Application key}                             \label{sect:VCardRsa}
 

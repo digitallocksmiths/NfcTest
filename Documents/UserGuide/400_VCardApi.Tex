@@ -137,8 +137,9 @@ What the JSON does depends on whether it has an \texttt{iAge} member.
 \textit{No \texttt{iAge}: a new card.}
 The JSON is a complete card description.
 The card is built from scratch, from the subclass named by its \gls{shell}, and its subclass reads the rest (\RefFunc{JsonParse}).
-A stored card with the same \gls{uid} is replaced: its image files and its image keys are deleted first, so the new image starts at age 1 with fresh keys.
-Its picture, if any, is kept.
+A new card never replaces a stored one: if the phone already holds a card with the same \gls{uid}, or the JSON has no \texttt{baUID}, the import is refused with \texttt{VirtualCardException} and nothing is stored.
+To replace a card, delete it first (\RefFunc{Delete}), so that its \texttt{DeletePolicy} applies; deleting it removes its picture too.
+The new image starts at age 1 with fresh keys.
 
 \textit{With \texttt{iAge}: an update to a stored card.}
 The JSON changes a card the phone already holds, named by its \texttt{baUID}.
@@ -787,7 +788,8 @@ Reads just a card's name and title, for \RefFunc{CardList}. The card's secrets a
 % ================================================================================================================= ImageImportJsonObject
 \SubPrototype{private static VCard}{ImageImportJsonObject}{\keyw{JSONObject} json, \keyw{String} szSourceName}
 
-The second half of \RefFunc{ImageImportP7m}, once the file has been decrypted and verified: builds the subclass, reads the base class members, lets the subclass parse the rest, then replaces any stored card with the same \gls{uid} (its image files and image keys are deleted; its picture is kept) and saves the new one.
+The second half of \RefFunc{ImageImportP7m}, once the file has been decrypted and verified: builds the subclass, reads the base class members, lets the subclass parse the rest, then saves the new card.
+It refuses, before building anything, a JSON without \texttt{baUID} or one whose \gls{uid} names a card already stored: a stored card must be deleted with \RefFunc{Delete} before it can be replaced.
 A JSON with an \texttt{iAge} member is passed to \texttt{ImageUpdateJsonObject} instead, which loads the stored card, checks its age and \gls{shell}, merges the update with \RefFunc{JsonMerge} and saves it (\RefFunc{ImageImportP7m}).
 
 % ================================================================================================================= ImageDelete
