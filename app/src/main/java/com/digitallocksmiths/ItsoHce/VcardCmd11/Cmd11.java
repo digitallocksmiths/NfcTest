@@ -264,7 +264,7 @@ public class Cmd11 extends VCard {
         baAuthKasParams = DecodeJsonByteArray(jsonCardImage, "baAuthKasParams");
 
         int iSector = 1;
-        JSONArray ipeList = jsonCardImage.getJSONArray("baIpeList");                          // Ipes and Vrgs into sectors
+        JSONArray ipeList = jsonCardImage.getJSONArray("IpeList");                            // Ipes and Vrgs into sectors
         for (int i = 0; i < ipeList.length(); i++) {                                                // should be E-1 of them.
             JSONObject ipe;
             try                     { ipe = ipeList.getJSONObject(i); }
@@ -317,7 +317,7 @@ public class Cmd11 extends VCard {
         if ((ba = DecodeJsonByteArray(jsonCardImage, "baCapabillities")) != null) { baCapabillities = ba; }
         if ((ba = DecodeJsonByteArray(jsonCardImage, "baAuthKasParams")) != null) { baAuthKasParams = ba; }
 
-        JSONArray ipeList = jsonCardImage.optJSONArray("baIpeList");                                // IPEs and VRGs: slot by slot
+        JSONArray ipeList = jsonCardImage.optJSONArray("IpeList");                                  // IPEs and VRGs: slot by slot
         if (ipeList != null) {
             if (ipeList.length() > aIpe.length) {
                 throw new VirtualCardException("JsonMerge: " + ipeList.length() + " IPEs, but the card has " + aIpe.length + " slots");
@@ -349,14 +349,13 @@ public class Cmd11 extends VCard {
     // ========================================
     // JsonExport()
     //      Add the CM image to the JSON export.
+    //      The card's secrets stay on the phone:
+    //      the four authentication keys and the
+    //      passwords are not exported.
     // ========================================
     protected void  JsonExport(JSONObject jsonCardImage) throws JSONException {                     // Add data to the JSON object.
         Log.d(TAG, "JsonExport");
 
-        EncodeJsonByteArray(jsonCardImage, "mAuthDesKeyA",    mAuthDesKeyA);
-        EncodeJsonByteArray(jsonCardImage, "mAuthDesKeyB",    mAuthDesKeyB);
-        EncodeJsonByteArray(jsonCardImage, "mAuthPseudoKeyA", mAuthPseudoKeyA);
-        EncodeJsonByteArray(jsonCardImage, "mAuthPseudoKeyB", mAuthPseudoKeyB);
         EncodeJsonByteArray(jsonCardImage, "baPseudoShell",   baPseudoShell);
         EncodeJsonByteArray(jsonCardImage, "baPseudoUID",     baPseudoUID);
         EncodeJsonByteArray(jsonCardImage, "baCapabillities", baCapabillities);
@@ -375,12 +374,7 @@ public class Cmd11 extends VCard {
                 ipeList.put(JSONObject.NULL);
             }
         }
-        jsonCardImage.put("baIpeList", ipeList);
-        JSONArray pwdList = new JSONArray();
-        for (Password password : aPassword) {
-            pwdList.put(EncodeByteArrayToString(password.baBody));
-        }
-        jsonCardImage.put("PasswordList", pwdList);
+        jsonCardImage.put("IpeList", ipeList);
     }
 
 

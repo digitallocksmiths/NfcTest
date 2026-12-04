@@ -34,7 +34,7 @@ CardEmulationService is a thin wrapper extending Android's HostApduService.
     \texttt{processCommandApdu}                                                & Called when the \gls{nfc} reader sends a command to this service.                 & \ref{sect:processCommandApdu}     \\    \hline
     \texttt{SessionListenerSet}                                                & Lets the GUI hear when reader sessions start and end.                             & \ref{sect:SessionListenerSet}     \\    \hline
     \texttt{SessionCardIdGet}                                                  & The card a reader has now, if any.                                                & \ref{sect:SessionCardIdGet}       \\    \hline
-    \texttt{SessionsEndedGet}                                                  & How many sessions have ended.                                                     & \ref{sect:SessionCardIdGet}       \\    \hline
+    \texttt{SessionsEndedGet}                                                  & How many sessions have ended.                                                     & \ref{sect:SessionsEndedGet}       \\    \hline
     \end{tabular}%
   \label{tab:addlabel}%
 \end{table}%
@@ -120,22 +120,28 @@ The GUI's listener does no work in the call: it posts its work, showing or remov
 
 % ================================================================================================================= SessionCardIdGet
 \Prototype{public static String}{SessionCardIdGet}{}
-\vspace{-1em}
-\begin{center} \fcolorbox{black}{lightgray}{\begin{minipage}{0.9\linewidth} \texttt \small \keyw{public static int}  \Func{SessionsEndedGet} \textbf{(}  \textbf{)}  \end{minipage}}\end{center}
-\vspace{1em}
+
+Returns the identifier of the card a reader has now, or \keyw{null} if there is no session.
 
 A listener hears only the sessions that start and end while it is registered.
 The GUI is not registered while it is in the background, nor in the moment Android takes to rebuild it after the screen is rotated.
-So the service also keeps the session state, for the GUI to ask when it comes back (section \ref{sect:GuiSessions}):
-\begin{itemize}
-    \item \texttt{SessionCardIdGet} returns the identifier of the card a reader has now, or \keyw{null} if there is no session.
-          It is set when a \textsc{Select} succeeds, at the same point as \texttt{SessionStart}, and cleared by \RefFunc{onDeactivated} or by a \textsc{Select} that fails.
-    \item \texttt{SessionsEndedGet} returns the number of sessions that have ended since the process started.
-          It goes up by one in \RefFunc{onDeactivated}, just before the listener hears of the end.
-          The number means nothing on its own: a caller compares it with the value it saw earlier, and a difference means a session has ended since.
-\end{itemize}
-Both are static fields, kept whether or not a listener is registered.
-They live as long as the process: if Android kills the process, both start again from \keyw{null} and 0.
+So the service also keeps the session state, for the GUI to ask when it comes back (section \ref{sect:GuiSessions}): this function and \RefFunc{SessionsEndedGet}.
+
+The identifier is set when a \textsc{Select} succeeds, at the same point as \texttt{SessionStart}, and cleared by \RefFunc{onDeactivated} or by a \textsc{Select} that fails.
+It is a static field, kept whether or not a listener is registered.
+It lives as long as the process: if Android kills the process, it starts again from \keyw{null}.
+
+
+% ================================================================================================================= SessionsEndedGet
+\Prototype{public static int}{SessionsEndedGet}{}
+
+Returns the number of sessions that have ended since the process started.
+With \RefFunc{SessionCardIdGet}, it lets the GUI find out what it missed while it had no listener registered.
+
+The count goes up by one in \RefFunc{onDeactivated}, just before the listener hears of the end.
+The number means nothing on its own: a caller compares it with the value it saw earlier, and a difference means a session has ended since.
+It is a static field, kept whether or not a listener is registered.
+It lives as long as the process: if Android kills the process, it starts again from 0.
 
 
 

@@ -218,11 +218,11 @@ The reader is never kept waiting for the GUI, and decrypting the image for the r
 The GUI hears nothing while it is away: in the background, or for the moment it takes Android to rebuild it when the screen is rotated.
 A rotation during a session is the likely case: the reader goes on with the session, while the GUI is torn down and built again.
 When the GUI leaves the foreground it removes its listener, the border and the lock, since it may not hear the session end.
-When it returns, in \texttt{onResume}, it registers again and asks the service what it missed (\RefFunc{SessionCardIdGet}):
+When it returns, in \texttt{onResume}, it registers again and asks the service what it missed (\RefFunc{SessionCardIdGet}, \RefFunc{SessionsEndedGet}):
 \begin{itemize}
     \item \textbf{A session in progress.} The border goes back on and Import, Delete and swiping are locked again, exactly as if the GUI had heard it start.
           Its end will be heard as usual, with the reload.
-    \item \textbf{A session ended unheard.} Each card page records how many sessions had ended when it was printed (\texttt{SessionsEndedGet}).
+    \item \textbf{A session ended unheard.} Each card page records how many sessions had ended when it was printed (\RefFunc{SessionsEndedGet}).
           If the service's count has moved on since, a reader has had the card since the page was printed, so the GUI reloads the card and prints a new page.
           The count is saved with the log when the screen is rotated, so the rebuilt GUI knows how old the restored page is.
     \item \textbf{Nothing missed.} Nothing happens: the page, with any messages added to it, stays as it is.

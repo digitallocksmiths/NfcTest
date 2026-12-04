@@ -216,7 +216,8 @@ Appendix \ref{sect:AppxOpenExport} gives the OpenSSL commands to open it on the 
 \textbf{\texttt{iAge} and updates.}
 With \texttt{iAge} in it, the exported JSON is an update as it stands: it names the card and the age it was made for.
 The host edits it and sends it back to the phone, signed and encrypted, as an update (\RefFunc{ImageImportP7m}); it applies only if the card has not been saved since.
-To use an export as a new card instead, the host removes \texttt{iAge}.
+An update without the keys or passwords keeps the card's own, so the export can be sent back without them.
+To use an export as a new card instead, the host removes \texttt{iAge} and adds the card's keys and \texttt{PasswordList}, which an export never holds (section \ref{subsect:PasswordList}).
 
 The plain JSON exists only in memory, and its buffers are overwritten once the file is written.
 The file itself can be read only with the host's private key, but what is in it is the card, secrets included, so the decrypted JSON on the host needs the same care as the card.
@@ -699,7 +700,7 @@ It must not reset anything the JSON does not mention.
     \item The single members, replaced if present: the four keys, and
           \texttt{baPseudoShell}, \texttt{baPseudoUID}, \texttt{baCapabillities}, \texttt{baAuthKasParams}, \texttt{baLog} and \texttt{baDir}.
           A replaced key's old bytes are scrubbed and its key object destroyed and rebuilt.
-    \item \texttt{baIpeList}: element by element.
+    \item \texttt{IpeList}: element by element.
           Element $i$ updates \gls{ipe} slot $i+1$; a \keyw{null} element leaves the slot as it is, and within an element \texttt{baIpe} and \texttt{baVrg} are each optional.
           A shorter list leaves the remaining slots alone; a list longer than the card has slots is refused.
           A slot cannot be emptied this way.
@@ -713,6 +714,7 @@ The other subclasses do not hold card data yet, so their \texttt{JsonMerge} does
 \SubPrototype{protected abstract void}{JsonExport}{\keyw{JSONObject} json}
 
 Writes the subclass's members into a JSON card description, during \RefFunc{ImageExportP7m}.
+The card's secrets are left out: for a CMD11 card, the four authentication keys (\texttt{mAuthDesKeyA}, \texttt{mAuthDesKeyB}, \texttt{mAuthPseudoKeyA}, \texttt{mAuthPseudoKeyB}) and \texttt{PasswordList}.
 
 
 % =================================================================================================================
