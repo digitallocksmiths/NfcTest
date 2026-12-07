@@ -2,6 +2,7 @@ package com.digitallocksmiths.ItsoHce;
 
 import static java.lang.System.arraycopy;
 
+import android.content.Context;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.graphics.BitmapFactory;
@@ -10,6 +11,7 @@ import android.util.Base64;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -1179,7 +1181,7 @@ public abstract class VCard {
         CardInfo(String szCardId, String szName, String szTitle) { this.szCardId = szCardId; this.szName = szName; this.szTitle = szTitle; }
     }
 
-    public static ArrayList<CardInfo> CardList() {                                                  // all stored cards, in id order
+    public static ArrayList<CardInfo> getCardList() {                                                  // all stored cards, in id order
         ArrayList<CardInfo> cards = new ArrayList<>();
         File[] dirs = new File(szImageRoot).listFiles(File::isDirectory);
         if (dirs == null) { return cards; }
@@ -1232,57 +1234,75 @@ public abstract class VCard {
     // =============================================================================================
     // Card deletion
     //      The subclass decides whether its image may be deleted (DeleteCheck);
-    //      VCard applies that decision. The caller supplies the user interaction.
+    //      VCard applies that decision, asking the user itself when the card
+    //      is not empty. A refusal throws; the outcome otherwise comes back
+    //      through DeleteResult, as the confirmation dialog does not block.
     //
     public enum DeletePolicy {
         OK,                                                                                         // delete without asking
-        ASK,                                                                                        // warn the user, who may cancel
-        FORBID                                                                                      // tell the user it cannot be deleted
+        ASK,                                                                                        // not empty: the user must confirm
+        FORBID                                                                                      // never: ImageDelete throws
     }
 
-    public interface DeleteUi {
-        void Ask(String szPrompt, Runnable onConfirm);                                              // run onConfirm only if the user agrees
-        void Forbid(String szReason);                                                               // tell the user why the card stays
-        void Deleted(String szCardId);                                                              // the card's image has gone
+    public interface DeleteResult {
+        void Done(boolean fDeleted);                                                                // true: deleted; false: the user cancelled
     }
 
-    public void Delete(DeleteUi ui) {
-        if (nvm == null) {                                                                          // e.g. the CMD0 stand-in: nothing stored
-            ui.Forbid("There is no stored card to delete.");
-            return;
+    private static AlertDialog dlgDeleteConfirm;                                                    // the open confirmation, if any
+
+    public static void ImageDelete(Context context, String szCardId, DeleteResult onDone) throws VirtualCardException {
+        File dir = (szCardId == null) ? null : new File(szImageRoot + szCardId);                    // szCardId: a stored card's id, as getCardList gives
+        if ((dir == null) || !dir.isDirectory()) {                                                  // no id (e.g. the CMD0 stand-in), or no such card
+            throw new VirtualCardException("There is no stored card to delete.");
         }
-        String szCard = getName() + ": " + getTitle() + " (" + getCardId() + ")";
-        switch (DeleteCheck()) {
+        VCard card = ImageLoad(new Nvm(dir.getPath()));                                             // the subclass decides, so load the card to ask it
+        if (card == null) {                                                                         // its policy cannot be read, so it cannot be honoured
+            throw new VirtualCardException("Card " + szCardId + " cannot be read, so it cannot be deleted.");
+        }
+        String       szCard = card.getName() + ": " + card.getTitle() + " (" + szCardId + ")";
+        DeletePolicy policy = card.DeleteCheck();
+        card.Dispose();                                                                             // only the policy was needed: scrub the secrets now
+        switch (policy) {
             case OK:
-                ImageDelete(ui);
+                ImageRemove(szCardId);
+                onDone.Done(true);
                 break;
-            case ASK:
-                ui.Ask("Delete card " + szCard + "?\nThe card image cannot be recovered.", () -> ImageDelete(ui));
+            case ASK:                                                                               // shown on context; the answer comes later
+                dlgDeleteConfirm = new AlertDialog.Builder(context)
+                        .setTitle(R.string.delete_title)
+                        .setMessage("Card " + szCard + " is not empty.\nPlease confirm you want to delete it: the card image cannot be recovered.")
+                        .setPositiveButton(R.string.delete_confirm, (dialog, which) -> { dlgDeleteConfirm = null; ImageRemove(szCardId); onDone.Done(true); })
+                        .setNegativeButton(android.R.string.cancel, (dialog, which) -> dialog.cancel())
+                        .setOnCancelListener(dialog -> { dlgDeleteConfirm = null; onDone.Done(false); })   // Cancel, Back, a tap outside, or ImageDeleteCancel
+                        .show();
                 break;
             case FORBID:
             default:
-                ui.Forbid("Card " + szCard + " cannot be deleted.");
-                break;
+                throw new VirtualCardException("Card " + szCard + " cannot be deleted.");
         }
     }
 
-    private void ImageDelete(DeleteUi ui) {                                                         // remove the image files and the card's directory
-        String szCardId = new File(nvm.szImageDir).getName();                                       // the directory, not the UID, names the stored card
-        nvm.WipeDirectory();
-        if (!new File(nvm.szImageDir).delete()) { Log.d(TAG, "ImageDelete: directory not removed"); }
-        nvm = null;
+    public static void ImageDeleteCancel() {                                                        // close an open confirmation, as if the user cancelled
+        if (dlgDeleteConfirm != null) { dlgDeleteConfirm.cancel(); }                                //      e.g. a reader session has started
+    }
+
+    private static void ImageRemove(String szCardId) {                                              // remove the image files, the card's directory and its keys
+        File dir = new File(szImageRoot + szCardId);
+        if (dir.isDirectory()) {                                                                    // it may have gone while the user was asked: then
+            new Nvm(dir.getPath()).WipeDirectory();                                                 //      don't let Nvm recreate it, just tidy up below
+            if (!dir.delete()) { Log.d(TAG, "ImageRemove: directory not removed"); }
+        }
         KeysDelete(szCardId);                                                                       // the image's keys go with it
         if (szCardId.equals(getActiveCardId())) {                                                   // the default card has gone: promote another, if any
-            ArrayList<CardInfo> cards = CardList();
+            ArrayList<CardInfo> cards = getCardList();
             if (cards.isEmpty()) {
-                if (!new File(szImageRoot + szActiveCard).delete()) { Log.d(TAG, "ImageDelete: ActiveCard not removed"); }
+                if (!new File(szImageRoot + szActiveCard).delete()) { Log.d(TAG, "ImageRemove: ActiveCard not removed"); }
             } else {
                 try                             { setActiveCardId(cards.get(0).szCardId); }
-                catch (VirtualCardException e)  { Log.d(TAG, "ImageDelete: " + e.getMessage()); }
+                catch (VirtualCardException e)  { Log.d(TAG, "ImageRemove: " + e.getMessage()); }
             }
         }
-        Log.d(TAG, "ImageDelete: deleted card " + szCardId);
-        ui.Deleted(szCardId);
+        Log.d(TAG, "ImageRemove: deleted card " + szCardId);
     }
 
     protected abstract int      getImageSize();                                                         // subclasses indicate their own storage volume requirements

@@ -50,9 +50,11 @@ The public methods are in two groups: \keyw{static} methods, called on the class
     \texttt{Initialize}         & Set the image root, open the Keystore, make the app key.    & \ref{sect:Initialize}         \\    \hline
     \texttt{FactoryImageLoad}   & Load a stored card.                                         & \ref{sect:FactoryImageLoad}   \\    \hline
     \texttt{ImageImportP7m}     & Create and store a card from a signed, encrypted .p7m file. & \ref{sect:ImageImportP7m}     \\    \hline
-    \texttt{CardList}           & List the stored cards.                                      & \ref{sect:CardList}           \\    \hline
+    \texttt{getCardList}        & List the stored cards.                                      & \ref{sect:getCardList}        \\    \hline
     \texttt{getActiveCardId}    & Which card the service presents.                            & \ref{sect:getActiveCardId}    \\    \hline
     \texttt{setActiveCardId}    & Choose the card the service presents.                       & \ref{sect:setActiveCardId}    \\    \hline
+    \texttt{ImageDelete}        & Delete a stored card, if its subclass allows it.            & \ref{sect:ImageDelete}        \\    \hline
+    \texttt{ImageDeleteCancel}  & Close an open delete confirmation.                          & \ref{sect:ImageDeleteCancel}  \\    \hline
     \texttt{getAppPublicKey}    & The application key's certificate (PEM).                    & \ref{sect:getAppPublicKey}    \\    \hline
     \texttt{getAppKeyMgf1}      & The MGF1 digest a \texttt{.p7m} for this phone must use.    & \ref{sect:getAppKeyMgf1}      \\    \hline
     \texttt{getHostPublicKey}   & The host's certificate, built into the app.                 & \ref{sect:getHostPublicKey}   \\    \hline
@@ -70,7 +72,6 @@ The public methods are in two groups: \keyw{static} methods, called on the class
     \hline
     \rowcolor[rgb]{ .863,  .902,  .945} \multicolumn{1}{|c|}{\textbf{Method}}  & \multicolumn{1}{c|}{\textbf{Purpose}}                      & \multicolumn{1}{c|}{\textbf{Ref}} \\    \hline
     \texttt{ImageExportP7m}     & Export the card for the host: signed, encrypted, with its age. & \ref{sect:ImageExportP7m}     \\    \hline
-    \texttt{Delete}             & Delete the card, if its subclass allows it.                   & \ref{sect:Delete}             \\    \hline
     \texttt{getCardId}          & The card's identifier.                                        & \ref{sect:getCardId}          \\    \hline
     \texttt{getImageAge}        & The card's image age.                                         & \ref{sect:getImageAge}        \\    \hline
     \texttt{getName}, \texttt{setName}   & The card's display name.                             & \ref{sect:getName}            \\    \hline
@@ -149,7 +150,7 @@ What the JSON does depends on whether it has an \texttt{iAge} member.
 The JSON is a complete card description.
 The card is built from scratch, from the subclass named by its \gls{shell}, and its subclass reads the rest (\RefFunc{JsonParse}).
 \uline{A new card never replaces a stored one}: if the phone already holds a card with the same \gls{uid}, or the JSON has no \texttt{baUID}, the import is refused with \texttt{VirtualCardException} and nothing is stored.
-To replace a card, delete it first (\RefFunc{Delete}), so that its \texttt{DeletePolicy} applies; deleting it removes its picture too.
+To replace a card, delete it first (\RefFunc{ImageDelete}), so that its \texttt{DeletePolicy} applies; deleting it removes its picture too.
 The new image starts at age 1 with fresh keys.
 
 \textit{With \texttt{iAge}: an update to a stored card.}
@@ -238,8 +239,8 @@ However the decrypted JSON contains no secrets so the \uline{host need take no s
 Throws \texttt{VirtualCardException} if the JSON cannot be built, the application key or the host certificate is missing, signing or encryption fails, or the file cannot be written.
 
 
-% ================================================================================================================= CardList
-\SubPrototype{public static ArrayList<CardInfo>}{CardList}{}
+% ================================================================================================================= getCardList
+\SubPrototype{public static ArrayList<CardInfo>}{getCardList}{}
 
 Returns one \texttt{CardInfo} for each stored card with a readable image, in identifier order.
 A \texttt{CardInfo} holds just what the GUI's card stack needs: \texttt{szCardId}, \texttt{szName} and \texttt{szTitle}.
@@ -263,46 +264,44 @@ The \texttt{szCardId} identifier is not checked against the store, a bad one giv
 Throws \texttt{VirtualCardException} if the file cannot be written.
 
 
-% ================================================================================================================= Delete
-\SubPrototype{public void}{Delete}{\keyw{DeleteUi} ui}
+% ================================================================================================================= ImageDelete
+\SubPrototype{public static void}{ImageDelete}{\keyw{Context} context, \keyw{String} szCardId, \keyw{DeleteResult} onDone}
 
 
-Deletes the card's image, if its subclass allows it.
-The decision is the subclass's, made by its \RefFunc{DeleteCheck} method.
-\textbf{VCard} carries it out, and the caller supplies the user interaction through \texttt{ui}:
-
-DeleteUi identifies three call back functions for VCard to use.
-
+Deletes the stored card \texttt{szCardId} (as \RefFunc{getCardList} or \RefFunc{getActiveCardId} gives it), if its subclass allows it.
+The decision is the subclass's, made by its \RefFunc{DeleteCheck} method, so \texttt{ImageDelete} loads the card from \gls{nvm} to ask it, then scrubs that copy (\RefFunc{Dispose}).
+The caller need not have the card loaded, and a copy it does hold is not used: the decision is always made on the stored image.
 
 \begin{center}
 \small
-\begin{tabular}{|l|p{26em}|}
+\begin{tabular}{|l|p{30em}|}
     \hline
-    \rowcolor[rgb]{ .863,  .902,  .945} \textbf{\texttt{DeleteUi} method} & \textbf{Called when} \\    \hline
-    \texttt{Ask(szPrompt, onConfirm)} & Used to ask the for permission to delete the card image.
-                                        It is invoked if the card to be deleted is not empty.
-                                        It enables the UI to approve or veto Card deletion.      \\    \hline
-    \texttt{Forbid(szReason)}         & It deletion is not possible, this callback provides the reason. \\    \hline
-    \texttt{Deleted(szCardId)}        & The card has been deleted. \\    \hline
+    \rowcolor[rgb]{ .863,  .902,  .945} \textbf{Outcome} & \textbf{Reported by} \\    \hline
+    Refused             & Throws \texttt{VirtualCardException}, with a message for the user, if \texttt{szCardId} is \texttt{null} or unknown, the card's image cannot be read, or its policy is \texttt{FORBID}. \\    \hline
+    Deleted             & \texttt{onDone.Done(true)}: at once if the policy is \texttt{OK}, or when the user confirms. \\    \hline
+    Cancelled           & \texttt{onDone.Done(false)}: the user pressed Cancel, Back or outside the dialog, or \RefFunc{ImageDeleteCancel} closed it. \\    \hline
 \end{tabular}
 \end{center}
 
-\thought{
-We might simplify this in future....
+If the policy is \texttt{ASK}, that is, the card is not empty, \texttt{ImageDelete} itself shows a dialog on \texttt{context} asking the user to confirm.
+It returns at once; the answer comes later, through \texttt{onDone}.
+An Android dialog cannot block the thread it was called on: the dialog is drawn and answered on that same, main, thread, so a result cannot be returned.
+\texttt{context} must be an Activity with an AppCompat theme, and \texttt{onDone} is called on the main thread.
+\texttt{DeleteResult} has a single method:
 
-\begin{itemize}
-  \item Make it static and accept szCardId as a parameter.
-  \item Leave Ask to be managed via the GUI. VCard itself can't make the decision but the caller does. So, why does the caller want to be called back?
-  \item Forbid can be replaced by an exception.
-  \item Deleted can be replaced by a return boolean.
-\end{itemize}
-
-}
+\begin{center} \fcolorbox{black}{lightgray}{\begin{minipage}{0.9\linewidth} \texttt \small \keyw{void}  \Func{Done} \textbf{(} \keyw{boolean} fDeleted \textbf{)}  \end{minipage}}\end{center}
 
 Deletion removes the image files, the card's picture, the card's directory and its image keys.
 The application key is not affected.
 If the deleted card was the active card, the first remaining card becomes active; if none remain, the \texttt{ActiveCard} file is removed.
-After deletion the instance has no image and should be discarded.
+A caller holding the deleted card loaded should discard that instance.
+
+% ================================================================================================================= ImageDeleteCancel
+\SubPrototype{public static void}{ImageDeleteCancel}{}
+
+Closes an \RefFunc{ImageDelete} confirmation dialog that is still open, as if the user had pressed Cancel: its \texttt{onDone} gets \texttt{false} and nothing is deleted.
+It does nothing if no dialog is open.
+The GUI calls it when a reader session starts, so a card is never deleted under the reader, and when it pauses, since a session could then start unheard (section \ref{sect:GuiSessions}).
 
 
 % ================================================================================================================= getCardId
@@ -391,7 +390,7 @@ If the card has no picture, or \texttt{szCardId} is \keyw{null}, it returns the 
 The placeholder may be PNG or WebP; \texttt{BitmapFactory} decodes both.
 
 Returns \keyw{null} only if the placeholder is missing as well.
-It needs no card to be loaded, so the GUI can show pictures for every card in \RefFunc{CardList}.
+It needs no card to be loaded, so the GUI can show pictures for every card in \RefFunc{getCardList}.
 
 
 % ================================================================================================================= getName
@@ -670,7 +669,7 @@ It does not save the image.
 % ================================================================================================================= DeleteCheck
 \SubSubPrototype{protected abstract DeletePolicy}{DeleteCheck}{}
 
-Whether the card's image may be deleted: \texttt{OK}, \texttt{ASK} or \texttt{FORBID} (\RefFunc{Delete}).
+Whether the card's image may be deleted: \texttt{OK}, \texttt{ASK} or \texttt{FORBID} (\RefFunc{ImageDelete}).
 
 % ================================================================================================================= ITSO data
 \SubSubPrototype{protected abstract byte[]}{getShell}{}
@@ -772,7 +771,7 @@ Methods to determine the appropriate card image to use.
     \texttt{ImageNewest}                & Pick the newer shadow.                                       & \ref{sect:ImageNewest}            \\    \hline
     \texttt{ImagePeek}                  & Read just a card's name and title.                           & \ref{sect:ImagePeek}              \\    \hline
     \texttt{ImageImportJsonObject}      & Store a card from its decrypted JSON.                        & \ref{sect:ImageImportJsonObject}  \\    \hline
-    \texttt{ImageDelete}                & Remove a card's files and keys.                              & \ref{sect:ImageDelete}            \\    \hline
+    \texttt{ImageRemove}                & Remove a card's files and keys.                              & \ref{sect:ImageRemove}            \\    \hline
     \texttt{FileReadEncryptedBuffer}    & Read and decrypt one shadow.                                 & \ref{sect:FileReadEncryptedBuffer}  \\    \hline
     \texttt{FileWriteEncryptedBuffer}   & Encrypt and write one shadow.                                & \ref{sect:FileWriteEncryptedBuffer} \\    \hline
     \texttt{HexString}                  & A byte array as hex (card identifiers).                      & \ref{sect:HexString}              \\    \hline
@@ -802,20 +801,21 @@ Returns \keyw{null} if neither can be read.
 % ================================================================================================================= ImagePeek
 \SubSubPrototype{private static CardInfo}{ImagePeek}{\keyw{String} szCardId}
 
-Reads just a card's name and title, for \RefFunc{CardList}. The card's secrets are not parsed.
+Reads just a card's name and title, for \RefFunc{getCardList}. The card's secrets are not parsed.
 
 
 % ================================================================================================================= ImageImportJsonObject
 \SubSubPrototype{private static VCard}{ImageImportJsonObject}{\keyw{JSONObject} json, \keyw{String} szSourceName}
 
 The second half of \RefFunc{ImageImportP7m}, once the file has been decrypted and verified: builds the subclass, reads the base class members, lets the subclass parse the rest, then saves the new card.
-It refuses, before building anything, a JSON without \texttt{baUID} or one whose \gls{uid} names a card already stored: a stored card must be deleted with \RefFunc{Delete} before it can be replaced.
+It refuses, before building anything, a JSON without \texttt{baUID} or one whose \gls{uid} names a card already stored: a stored card must be deleted with \RefFunc{ImageDelete} before it can be replaced.
 A JSON with an \texttt{iAge} member is passed to \texttt{ImageUpdateJsonObject} instead, which loads the stored card, checks its age and \gls{shell}, merges the update with \RefFunc{JsonMerge} and saves it (\RefFunc{ImageImportP7m}).
 
-% ================================================================================================================= ImageDelete
-\SubSubPrototype{private void}{ImageDelete}{\keyw{DeleteUi} ui}
+% ================================================================================================================= ImageRemove
+\SubSubPrototype{private static void}{ImageRemove}{\keyw{String} szCardId}
 
-Carries out a deletion that \RefFunc{Delete} has allowed: removes the card's files, directory and image keys, promotes another card if this one was active, and tells \texttt{ui}.
+Carries out a deletion that \RefFunc{ImageDelete} has allowed: removes the card's files, directory and image keys, and promotes another card if this one was active.
+If the directory has already gone (say, while the user was being asked), it still removes the keys and promotes another card.
 
 % ================================================================================================================= FileReadEncryptedBuffer
 \SubSubPrototype{private static ByteBuffer}{FileReadEncryptedBuffer}{\keyw{Nvm} cardNvm, \keyw{short} AorB}
