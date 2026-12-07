@@ -124,8 +124,9 @@ It then reads the card's ITSO profile and prints the card's page in the log (sec
                    The log shows the MGF1 setting the host must use, e.g.\ \texttt{-keyopt rsa\_mgf1\_md:sha1}. \\    \hline
     Delete       & \RefFunc{getCardList}, \RefFunc{ImageDelete}
                  & Lists the stored cards, the active one marked, and deletes the one the user picks; \texttt{ImageDelete} judges it on its current stored image.
-                   A card that is not empty asks the user to confirm, in a dialog \texttt{ImageDelete} shows itself; a refusal is reported in a dialog from its exception.
-                   If the active card was deleted, the new active card, or a \texttt{Cmd0}, is loaded and shown; otherwise the stack just loses the deleted card.
+                   For a card that is not empty, \texttt{ImageDelete} returns a token; the GUI asks the user to confirm, warning that the deletion is final and cannot be undone, and on \textit{Delete} passes the token back to finish.
+                   A refusal is reported in a dialog from the exception's message.
+                   Afterwards the active card, which may now be another one, or a \texttt{Cmd0}, is loaded and shown.
                    Refused while a reader session is active (section \ref{sect:GuiSessions}). \\    \hline
     Swipe        & \RefFunc{setActiveCardId}, \RefFunc{FactoryImageLoad}
                  & Swiping the top card of the stack to either side selects the card it uncovers, the next in \RefFunc{getCardList} order; swiping again goes on round the stack, always the same way.
@@ -209,8 +210,8 @@ The GUI and the service share the main thread, so a swipe's selection and the re
 Import P7M and Delete each open a dialog, the file picker or the card picker, and a session can start while it is open.
 So the GUI checks when the button is tapped and again when the dialog is answered.
 Either way, a refused action changes nothing and says so in the log.
-Delete may open a second dialog, the confirmation for a card that is not empty; that one is \textbf{VCard}'s, so the GUI closes it when a session starts (\RefFunc{ImageDeleteCancel}), and the delete is reported as cancelled.
-It does the same when it leaves the foreground, since a session could then start unheard.
+Delete may open a second dialog, the confirmation for a card that is not empty, and the GUI checks again when that is answered.
+Even a session the GUI did not hear cannot slip through: the service's \textsc{Select} loads the card, which voids its delete token, so the delete is refused with the ``may have changed'' message (\RefFunc{ImageDelete}).
 
 When the session ends, all three work again.
 

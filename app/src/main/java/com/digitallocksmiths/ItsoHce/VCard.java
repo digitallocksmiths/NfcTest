@@ -2,7 +2,6 @@ package com.digitallocksmiths.ItsoHce;
 
 import static java.lang.System.arraycopy;
 
-import android.content.Context;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.graphics.BitmapFactory;
@@ -11,7 +10,6 @@ import android.util.Base64;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
-import androidx.appcompat.app.AlertDialog;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -22,6 +20,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.security.Key;
+import java.security.SecureRandom;
 import java.security.KeyFactory;
 import java.security.PrivateKey;
 import java.security.PublicKey;
@@ -532,6 +531,7 @@ public abstract class VCard {
     // ===============================================
     public static VCard FactoryImageLoad(String szCardId) throws VirtualCardException {             // power up card
         if (szCardId != null) {
+            DeleteTokenVoid(szCardId);                                                              // in use now (e.g. the service's SELECT): no pending delete
             File dir = new File(szImageRoot + szCardId);
             if (dir.isDirectory()) {                                                                // don't let Nvm create a directory for an unknown card
                 VCard vc = ImageLoad(new Nvm(dir.getPath()));
@@ -1233,24 +1233,25 @@ public abstract class VCard {
 
     // =============================================================================================
     // Card deletion
-    //      The subclass decides whether its image may be deleted (DeleteCheck);
-    //      VCard applies that decision, asking the user itself when the card
-    //      is not empty. A refusal throws; the outcome otherwise comes back
-    //      through DeleteResult, as the confirmation dialog does not block.
+    //      The subclass decides whether its image may be deleted (DeleteCheck).
+    //      ImageDelete(id) deletes an OK card at once (returns 0), refuses a
+    //      FORBID card (throws), and for an ASK card returns a token. The
+    //      caller asks the user, then calls ImageDelete(id, token) to finish.
+    //      Loading the card for use (FactoryImageLoad, as the service does on
+    //      SELECT) voids its token, so a card that may have changed while the
+    //      user was asked is not deleted.
     //
     public enum DeletePolicy {
         OK,                                                                                         // delete without asking
-        ASK,                                                                                        // not empty: the user must confirm
+        ASK,                                                                                        // not empty: the caller must confirm, with a token
         FORBID                                                                                      // never: ImageDelete throws
     }
 
-    public interface DeleteResult {
-        void Done(boolean fDeleted);                                                                // true: deleted; false: the user cancelled
-    }
+    private static final SecureRandom random = new SecureRandom();
+    private static String szDeleteCardId;                                                           // the card awaiting confirmation, if any
+    private static long   lDeleteToken;                                                             //      and its token; 0: none
 
-    private static AlertDialog dlgDeleteConfirm;                                                    // the open confirmation, if any
-
-    public static void ImageDelete(Context context, String szCardId, DeleteResult onDone) throws VirtualCardException {
+    public static synchronized long ImageDelete(String szCardId) throws VirtualCardException {      // 0: deleted; else a token: confirm, then ImageDelete(id, token)
         File dir = (szCardId == null) ? null : new File(szImageRoot + szCardId);                    // szCardId: a stored card's id, as getCardList gives
         if ((dir == null) || !dir.isDirectory()) {                                                  // no id (e.g. the CMD0 stand-in), or no such card
             throw new VirtualCardException("There is no stored card to delete.");
@@ -1264,26 +1265,36 @@ public abstract class VCard {
         card.Dispose();                                                                             // only the policy was needed: scrub the secrets now
         switch (policy) {
             case OK:
+                DeleteTokenVoid(szCardId);
                 ImageRemove(szCardId);
-                onDone.Done(true);
-                break;
-            case ASK:                                                                               // shown on context; the answer comes later
-                dlgDeleteConfirm = new AlertDialog.Builder(context)
-                        .setTitle(R.string.delete_title)
-                        .setMessage("Card " + szCard + " is not empty.\nPlease confirm you want to delete it: the card image cannot be recovered.")
-                        .setPositiveButton(R.string.delete_confirm, (dialog, which) -> { dlgDeleteConfirm = null; ImageRemove(szCardId); onDone.Done(true); })
-                        .setNegativeButton(android.R.string.cancel, (dialog, which) -> dialog.cancel())
-                        .setOnCancelListener(dialog -> { dlgDeleteConfirm = null; onDone.Done(false); })   // Cancel, Back, a tap outside, or ImageDeleteCancel
-                        .show();
-                break;
+                return 0;
+            case ASK:                                                                               // one confirmation pending at a time: a new one replaces it
+                long lToken;
+                do { lToken = random.nextLong(); } while (lToken == 0);                             // 0 means deleted, so never a token
+                szDeleteCardId = szCardId;
+                lDeleteToken   = lToken;
+                return lToken;
             case FORBID:
             default:
                 throw new VirtualCardException("Card " + szCard + " cannot be deleted.");
         }
     }
 
-    public static void ImageDeleteCancel() {                                                        // close an open confirmation, as if the user cancelled
-        if (dlgDeleteConfirm != null) { dlgDeleteConfirm.cancel(); }                                //      e.g. a reader session has started
+    public static synchronized void ImageDelete(String szCardId, long lToken) throws VirtualCardException {   // the user has confirmed: delete without reloading
+        boolean fValid = (lToken != 0) && (lToken == lDeleteToken) && (szCardId != null) && szCardId.equals(szDeleteCardId);
+        szDeleteCardId = null;                                                                      // a token is good for one try only
+        lDeleteToken   = 0;
+        if (!fValid) {                                                                              // wrong, used, or voided: the card may have changed
+            throw new VirtualCardException("Card " + szCardId + " cannot be deleted: it may have changed while waiting for confirmation.");
+        }
+        ImageRemove(szCardId);
+    }
+
+    private static synchronized void DeleteTokenVoid(String szCardId) {                             // the card is in use or gone: its pending delete may not finish
+        if ((szCardId != null) && szCardId.equals(szDeleteCardId)) {
+            szDeleteCardId = null;
+            lDeleteToken   = 0;
+        }
     }
 
     private static void ImageRemove(String szCardId) {                                              // remove the image files, the card's directory and its keys

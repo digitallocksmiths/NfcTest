@@ -460,7 +460,6 @@ public class MainActivity extends AppCompatActivity {
             bSessionActive = true;                                                                  // at once: a swipe ending now must see it
             Log.d(TAG, "Session start: card " + szCardId);
             uiHandler.post(() -> {
-                VCard.ImageDeleteCancel();                                                          // no deleting under the reader: close a pending confirmation
                 findViewById(R.id.cardTop).animate().cancel();                                      // stop a swipe in flight (its selection too)
                 ShowStack();                                                                        //      and put the card back where it was
                 SessionBorderShow(true);
@@ -500,7 +499,6 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onPause() {
         CardEmulationService.setSessionListener(null);
-        VCard.ImageDeleteCancel();                                                                  // a session could start unheard: no confirming a delete later
         bSessionActive = false;                                                                     // we will not hear the end: don't stay locked
         SessionBorderShow(false);
         CardEmulation cardEmulation = getCardEmulation();
@@ -735,43 +733,64 @@ public class MainActivity extends AppCompatActivity {
                 .setItems(names, (dialog, which) -> {
                     Log.d(TAG, "Selected card to delete is " + cards.get(which).szCardId);
                     if (SessionRefuses("Delete")) return;
-                    DeleteCard(cards.get(which).szCardId);
+                    DeleteCard(cards.get(which));
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
     }
 
-    private void DeleteCard(String szCardId) {
-        final String szShownCardId = VCard.getActiveCardId();                                       // the GUI shows the active card; deleting it promotes another
+    private void DeleteCard(VCard.CardInfo card) {
+        long lToken;
         try {
-            VCard.ImageDelete(this, szCardId, fDeleted -> {                                         // VCard asks the user itself if the card is not empty
-                if (!fDeleted) {
-                    Print("Delete cancelled\n");
-                    return;
-                }
-                Note("Deleted card " + szCardId + "\n");
-                if (szCardId.equals(szShownCardId)) {                                               // the loaded card has gone:
-                    if (vcard != null) {                                                            //      scrub its secrets
-                        vcard.Dispose();
-                        vcard = null;
-                    }
-                    try {
-                        vcard = VCard.FactoryImageLoad(VCard.getActiveCardId());                    //      the new default card, or CMD0 if none are left
-                    }
-                    catch (VCard.VirtualCardException e) {
-                        Note("VirtualCardException: " + e.getMessage() + "\n");
-                    }
-                }
-                ShowCard();                                                                         // the stack has one card fewer either way
-            });
+            lToken = VCard.ImageDelete(card.szCardId);                                              // 0: deleted already; else confirm first
         }
         catch (VCard.VirtualCardException e) {                                                      // refused: no such card, unreadable, or forbidden
-            new AlertDialog.Builder(this)
-                    .setTitle(R.string.delete_forbidden_title)
-                    .setMessage(e.getMessage())
-                    .setPositiveButton(android.R.string.ok, null)
-                    .show();
+            DeleteRefused(e);
+            return;
         }
+        if (lToken == 0) {
+            CardDeleted(card.szCardId);
+            return;
+        }
+        new AlertDialog.Builder(this)                                                               // the card is not empty: the user must confirm
+                .setTitle(R.string.delete_title)
+                .setMessage("Card " + card.szName + ": " + card.szTitle + " (" + card.szCardId + ") is not empty.\n"
+                          + "Deleting it is final and cannot be undone. Continue?")
+                .setPositiveButton(R.string.delete_confirm, (dialog, which) -> {
+                    if (SessionRefuses("Delete")) return;
+                    try {
+                        VCard.ImageDelete(card.szCardId, lToken);                                   // throws if the card was used meanwhile
+                        CardDeleted(card.szCardId);
+                    }
+                    catch (VCard.VirtualCardException e) {
+                        DeleteRefused(e);
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, (dialog, which) -> Print("Delete cancelled\n"))
+                .show();
+    }
+
+    private void CardDeleted(String szCardId) {
+        Note("Deleted card " + szCardId + "\n");
+        if (vcard != null) {                                                                        // the shown card may be the one deleted,
+            vcard.Dispose();                                                                        //      and the active card may have changed:
+            vcard = null;                                                                           //      reload whichever is active now
+        }
+        try {
+            vcard = VCard.FactoryImageLoad(VCard.getActiveCardId());                                // or CMD0 if none are left
+        }
+        catch (VCard.VirtualCardException e) {
+            Note("VirtualCardException: " + e.getMessage() + "\n");
+        }
+        ShowCard();
+    }
+
+    private void DeleteRefused(VCard.VirtualCardException e) {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.delete_forbidden_title)
+                .setMessage(e.getMessage())
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
     }
 
     public void ExportButton(View v) {

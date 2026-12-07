@@ -50,11 +50,10 @@ The public methods are in two groups: \keyw{static} methods, called on the class
     \texttt{Initialize}         & Set the image root, open the Keystore, make the app key.    & \ref{sect:Initialize}         \\    \hline
     \texttt{FactoryImageLoad}   & Load a stored card.                                         & \ref{sect:FactoryImageLoad}   \\    \hline
     \texttt{ImageImportP7m}     & Create and store a card from a signed, encrypted .p7m file. & \ref{sect:ImageImportP7m}     \\    \hline
+    \texttt{ImageDelete}        & Delete a stored card, if its subclass allows it.            & \ref{sect:ImageDelete}        \\    \hline
     \texttt{getCardList}        & List the stored cards.                                      & \ref{sect:getCardList}        \\    \hline
     \texttt{getActiveCardId}    & Which card the service presents.                            & \ref{sect:getActiveCardId}    \\    \hline
     \texttt{setActiveCardId}    & Choose the card the service presents.                       & \ref{sect:setActiveCardId}    \\    \hline
-    \texttt{ImageDelete}        & Delete a stored card, if its subclass allows it.            & \ref{sect:ImageDelete}        \\    \hline
-    \texttt{ImageDeleteCancel}  & Close an open delete confirmation.                          & \ref{sect:ImageDeleteCancel}  \\    \hline
     \texttt{getAppPublicKey}    & The application key's certificate (PEM).                    & \ref{sect:getAppPublicKey}    \\    \hline
     \texttt{getAppKeyMgf1}      & The MGF1 digest a \texttt{.p7m} for this phone must use.    & \ref{sect:getAppKeyMgf1}      \\    \hline
     \texttt{getHostPublicKey}   & The host's certificate, built into the app.                 & \ref{sect:getHostPublicKey}   \\    \hline
@@ -265,44 +264,51 @@ Throws \texttt{VirtualCardException} if the file cannot be written.
 
 
 % ================================================================================================================= ImageDelete
-\SubPrototype{public static void}{ImageDelete}{\keyw{Context} context, \keyw{String} szCardId, \keyw{DeleteResult} onDone}
+\SubPrototype{public static long}{ImageDelete}{\keyw{String} szCardId}
+\AlsoPrototype{public static void}{ImageDelete}{\keyw{String} szCardId, \keyw{long} lToken}
 
 
 Deletes the stored card \texttt{szCardId} (as \RefFunc{getCardList} or \RefFunc{getActiveCardId} gives it), if its subclass allows it.
-The decision is the subclass's, made by its \RefFunc{DeleteCheck} method, so \texttt{ImageDelete} loads the card from \gls{nvm} to ask it, then scrubs that copy (\RefFunc{Dispose}).
+The delete policy is obtained from the specific VCard's subclass.
+To do this, \texttt{ImageDelete} loads a copy of the indicated card from \gls{nvm}, invokes its \RefFunc{DeleteCheck} method, then scrubs that copy (\RefFunc{Dispose}).
 The caller need not have the card loaded, and a copy it does hold is not used: the decision is always made on the stored image.
+
+The first form, \texttt{ImageDelete(szCardId)}, acts on the policy:
 
 \begin{center}
 \small
 \begin{tabular}{|l|p{30em}|}
     \hline
-    \rowcolor[rgb]{ .863,  .902,  .945} \textbf{Outcome} & \textbf{Reported by} \\    \hline
-    Refused             & Throws \texttt{VirtualCardException}, with a message for the user, if \texttt{szCardId} is \texttt{null} or unknown, the card's image cannot be read, or its policy is \texttt{FORBID}. \\    \hline
-    Deleted             & \texttt{onDone.Done(true)}: at once if the policy is \texttt{OK}, or when the user confirms. \\    \hline
-    Cancelled           & \texttt{onDone.Done(false)}: the user pressed Cancel, Back or outside the dialog, or \RefFunc{ImageDeleteCancel} closed it. \\    \hline
+    \rowcolor[rgb]{ .863,  .902,  .945} \textbf{Policy} & \textbf{Result} \\    \hline
+    \texttt{OK}     & The card is empty: it is deleted at once, and \texttt{ImageDelete} returns \texttt{0}. \\    \hline
+    \texttt{ASK}    & The card is not empty: nothing is deleted yet. \texttt{ImageDelete} returns a non-zero random number, a \emph{token}. \\    \hline
+    \texttt{FORBID} & Nothing is deleted. \texttt{ImageDelete} throws \texttt{VirtualCardException}, with a message for the user. \\    \hline
 \end{tabular}
 \end{center}
 
-If the policy is \texttt{ASK}, that is, the card is not empty, \texttt{ImageDelete} itself shows a dialog on \texttt{context} asking the user to confirm.
-It returns at once; the answer comes later, through \texttt{onDone}.
-An Android dialog cannot block the thread it was called on: the dialog is drawn and answered on that same, main, thread, so a result cannot be returned.
-\texttt{context} must be an Activity with an AppCompat theme, and \texttt{onDone} is called on the main thread.
-\texttt{DeleteResult} has a single method:
+It also throws \texttt{VirtualCardException} if \texttt{szCardId} is \texttt{null} or unknown, or the card's image cannot be read.
 
-\begin{center} \fcolorbox{black}{lightgray}{\begin{minipage}{0.9\linewidth} \texttt \small \keyw{void}  \Func{Done} \textbf{(} \keyw{boolean} fDeleted \textbf{)}  \end{minipage}}\end{center}
+\textbf{Confirming with the token.}
+A non-zero token means the user must confirm.
+The caller shows its own dialog, warning that deleting the card is final and cannot be undone.
+If the user chooses to continue, the caller calls the second form, \texttt{ImageDelete(szCardId, lToken)}, with the token it was given.
+\textbf{VCard} checks the token is the one it gave for that card and, if so, deletes the card without loading it again.
+If the user cancels, the caller does nothing more; the token is simply never used.
+
+The second form throws the same \texttt{VirtualCardException} as \texttt{FORBID} if the token does not match.
+That happens if:
+\begin{itemize}
+    \item the card was loaded for use while the user was deciding, for example by the service when a reader selected it (\RefFunc{FactoryImageLoad} voids the card's token);
+    \item another \texttt{ImageDelete(szCardId)} has been asked since: only the latest token is valid;
+    \item the token has been used already: each token is good for one try only.
+\end{itemize}
+So this exception means the card may have changed while waiting for the user to confirm, and it has not been deleted.
+The user can start again.
 
 Deletion removes the image files, the card's picture, the card's directory and its image keys.
 The application key is not affected.
 If the deleted card was the active card, the first remaining card becomes active; if none remain, the \texttt{ActiveCard} file is removed.
 A caller holding the deleted card loaded should discard that instance.
-
-% ================================================================================================================= ImageDeleteCancel
-\SubPrototype{public static void}{ImageDeleteCancel}{}
-
-Closes an \RefFunc{ImageDelete} confirmation dialog that is still open, as if the user had pressed Cancel: its \texttt{onDone} gets \texttt{false} and nothing is deleted.
-It does nothing if no dialog is open.
-The GUI calls it when a reader session starts, so a card is never deleted under the reader, and when it pauses, since a session could then start unheard (section \ref{sect:GuiSessions}).
-
 
 % ================================================================================================================= getCardId
 \SubPrototype{public String}{getCardId}{}
