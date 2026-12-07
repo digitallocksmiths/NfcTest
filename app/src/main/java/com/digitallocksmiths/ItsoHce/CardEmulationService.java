@@ -28,7 +28,7 @@ public class CardEmulationService extends HostApduService {
 
     private static volatile SessionListener sessionListener;
 
-    public static void SessionListenerSet(SessionListener listener) {                               // null to stop listening
+    public static void setSessionListener(SessionListener listener) {                               // null to stop listening
         sessionListener = listener;
     }
 
@@ -37,23 +37,23 @@ public class CardEmulationService extends HostApduService {
     private static volatile String szSessionCardId;                                                 // the card a reader has now; null: no session
     private static volatile int    iSessionsEnded;                                                  // sessions ended since the process started
 
-    public static String SessionCardIdGet() { return szSessionCardId; }
-    public static int    SessionsEndedGet() { return iSessionsEnded;  }
+    public static String getSessionCardId() { return szSessionCardId; }
+    public static int    getSessionsEnded() { return iSessionsEnded;  }
 
 
     // =============================================================================================
     // File helpers
     //
-    private String GetAppPrivateDirectory() {
+    private String getAppPrivateDirectory() {
         return getFilesDir().getPath();
     }                                         // this is where secret files are stored.
 
-    private String GetAppPublicDirectory() {
+    private String getAppPublicDirectory() {
         return Objects.requireNonNull(getExternalFilesDir(null)).getPath();
     }     // this is where the json profiles are stored.
 
-    private String GetImageDirectory() {
-        return GetAppPrivateDirectory() + File.separator + "Image";
+    private String getImageDirectory() {
+        return getAppPrivateDirectory() + File.separator + "Image";
     }             // this is where the images are stored.
 
 
@@ -62,7 +62,7 @@ public class CardEmulationService extends HostApduService {
         super.onCreate();
         Log.d(TAG, "Service created");
         try {
-            VCard.Initialize(GetImageDirectory());                                                  // set up the classes NVM (once only)
+            VCard.Initialize(getImageDirectory());                                                  // set up the classes NVM (once only)
         } catch (VCard.InsecurePlatformException e) {                                               // no TEE: stay up, but refuse every APDU
             Log.d(TAG, "Service refused: " + e.getMessage());
             fPlatformRefused = true;
@@ -119,11 +119,11 @@ public class CardEmulationService extends HostApduService {
                         vcard.Dispose();                                                            //      scrub the current image
                         vcard = null;
                 }
-                vcard = VCard.FactoryImageLoad(VCard.ActiveCardIdGet());                            //      reload the active card's image
+                vcard = VCard.FactoryImageLoad(VCard.getActiveCardId());                            //      reload the active card's image
                 vcard.Reset();                                                                      //      and clear the 'RAM' variables
                 byte[] baFci    = vcard.Select(apdu.baRxData);                                      // Do the selection and get the FCI in response.
                 baResponse =  Apdu.BuildResponse(baFci, Apdu.SW.NO_ERROR);                          // return it with the happy message.
-                szSessionCardId = vcard.CardIdGet();
+                szSessionCardId = vcard.getCardId();
                 SessionListener listener = sessionListener;
                 if (listener != null) listener.SessionStart(szSessionCardId);
             }
@@ -148,7 +148,7 @@ public class CardEmulationService extends HostApduService {
                 baResponse =  Apdu.BuildResponse(Apdu.SW.UNKNOWN);                                       // This should not happen.
             }
             catch (Apdu.ExitException e) {
-                baResponse = e.GetResponse();
+                baResponse = e.getResponse();
             }
             catch (VCard.VCardIntegrityException e) {
                 throw new RuntimeException(e);

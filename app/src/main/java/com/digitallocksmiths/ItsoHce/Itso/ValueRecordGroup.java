@@ -13,7 +13,7 @@ import java.util.List;
 //
 // Some card types hold more than one stored VRG for an IPE. They make one ValueRecordGroup:
 // it keeps the first VRG's header; the value records of all of them are added with AddVr,
-// and each one's VGX (if any) with AddVgx. The VRGs come NEWEST FIRST (VCard.VrgGet's rule),
+// and each one's VGX (if any) with AddVgx. The VRGs come NEWEST FIRST (VCard.getVrg's rule),
 // so the header is the newest VRG's, and the records and VGXs are in newest-first order.
 public class ValueRecordGroup {
 

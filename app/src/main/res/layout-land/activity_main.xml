@@ -76,7 +76,7 @@
         app:layout_constraintStart_toStartOf="@+id/cardTop"
         app:layout_constraintTop_toTopOf="@+id/cardTop" />
 
-    <!-- The active card: its picture (VCard.GraphicGet), title overlaid along the bottom -->
+    <!-- The active card: its picture (VCard.getGraphic), title overlaid along the bottom -->
     <FrameLayout
         android:id="@+id/cardTop"
         android:layout_width="0dp"

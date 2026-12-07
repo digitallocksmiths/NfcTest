@@ -167,7 +167,7 @@ public class Apdu {
         private byte[]  baData;
         public ExitException() { super(); }
 
-        public byte[] GetResponse() {
+        public byte[] getResponse() {
             if (baData == null) { return Apdu.BuildResponse(sExcuse);         }
             else                { return Apdu.BuildResponse(baData, sExcuse); }
         }

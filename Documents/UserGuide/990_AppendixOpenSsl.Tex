@@ -2,7 +2,7 @@
 % Appendix: OpenSSL procedures for the host side of .p7m card import.
 %   1. The host key pair and certificate, and building the certificate into the application.
 %   2. Making a .p7m card file (moved from ImageImportP7m in 400_VCardApi.Tex).
-%   3. Making a card graphic file (signed WebP, for GraphicSet).
+%   3. Making a card graphic file (signed WebP, for setGraphic).
 %   4. Debugging a .p7m file (moved from the same place).
 
 A \texttt{.p7m} card file (\RefFunc{ImageImportP7m}) is signed by the host and encrypted to one phone's application key.
@@ -50,7 +50,7 @@ Keep it off shared drives and out of version control.
 To protect it with a pass phrase, add \texttt{-aes-256-cbc} to the \texttt{genpkey} command; OpenSSL then asks for the pass phrase whenever the key is used.
 
 \textbf{Building the certificate into the application.}
-The certificate is compiled into the application as the Java resource \texttt{/HostCert.Cer} (\RefFunc{HostPublicKeyGet}).
+The certificate is compiled into the application as the Java resource \texttt{/HostCert.Cer} (\RefFunc{getHostPublicKey}).
 There are two ways to supply it:
 \begin{itemize}
     \item Copy \texttt{HostCert.Cer} over \texttt{app/HostCert/HostCert.Cer} in the project, then build as usual.
@@ -89,7 +89,7 @@ unzip -p app/build/outputs/apk/debug/app-debug.apk HostCert.Cer \
 \section{Making a .p7m card file}                          \label{sect:AppxMakeP7m}
 
 A file is made for one phone.
-On that phone, press \textit{Export Cert}: it saves the phone's \texttt{AppCert.Cer} to the application's public folder, and its log line gives the MGF1 setting the file must use, \texttt{sha256} or \texttt{sha1} (\RefFunc{AppKeyMgf1Get}).
+On that phone, press \textit{Export Cert}: it saves the phone's \texttt{AppCert.Cer} to the application's public folder, and its log line gives the MGF1 setting the file must use, \texttt{sha256} or \texttt{sha1} (\RefFunc{getAppKeyMgf1}).
 Then, with OpenSSL, sign first, with the host key from section \ref{sect:AppxHostKey}, then encrypt:
 
 \begin{center}
@@ -157,7 +157,7 @@ The application refuses images over 1\,MB; a card face is normally tens of KB.
 
 \textbf{Signing it.}
 Sign with the host key from section \ref{sect:AppxHostKey}.
-Name the output after the card it is for, \texttt{<UID>.webp.p7m}, where \texttt{<UID>} is the card's identifier as hex (\RefFunc{CardIdGet}):
+Name the output after the card it is for, \texttt{<UID>.webp.p7m}, where \texttt{<UID>} is the card's identifier as hex (\RefFunc{getCardId}):
 \begin{center}
 \scriptsize
 \begin{minipage}{0.95\linewidth}
@@ -181,7 +181,7 @@ openssl cms -verify -binary -inform DER -in 0102030405060708.webp.p7m \
 \end{verbatim}
 \end{minipage}
 \end{center}
-On the phone, \RefFunc{GraphicSet} also checks that a card with that identifier is stored, and that the image is WebP and decodes.
+On the phone, \RefFunc{setGraphic} also checks that a card with that identifier is stored, and that the image is WebP and decodes.
 
 
 % =================================================================================================================

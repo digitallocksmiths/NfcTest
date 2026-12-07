@@ -122,7 +122,7 @@ public class Cmd11 extends VCard {
     // ========================================
     public Cmd11(byte[] baShell)  throws VCard.VirtualCardException {
         super(baShell);
-        NameSet("CMD 11");
+        setName("CMD 11");
 
         int iE = shell.getE();
 
@@ -152,11 +152,11 @@ public class Cmd11 extends VCard {
 
 
     // ========================================
-    // ImageGetSize()
+    // getImageSize()
     //    Return the size of the serialized image in bytes.
     // ========================================
-    protected int   ImageGetSize() {                                                                // subclasses indicate their own storage volume requirements
-        Log.d(TAG, "ImageGetSize");
+    protected int   getImageSize() {                                                                // subclasses indicate their own storage volume requirements
+        Log.d(TAG, "getImageSize");
         return  SerializeOverhead + baCSS.length +
                 4   /* sizeof(iTsn) */  +
                 SerializeOverhead + mAuthDesKeyA.length +
@@ -270,13 +270,13 @@ public class Cmd11 extends VCard {
             try                     { ipe = ipeList.getJSONObject(i); }
             catch (JSONException e) { ipe = null;                     }
             if (ipe != null && ipe.length() == 2) {
-                setIpe(iSector, DecodeJsonByteArray(ipe, "baIpe"));
-                setVrg(iSector, DecodeJsonByteArray(ipe, "baVrg"));
+                setIpeSector(iSector, DecodeJsonByteArray(ipe, "baIpe"));
+                setVrgSector(iSector, DecodeJsonByteArray(ipe, "baVrg"));
             }
             iSector++;
         }
 
-        setLog(DecodeJsonByteArray(jsonCardImage, "baLog"));                                  // Log into a sector
+        setLogSector(DecodeJsonByteArray(jsonCardImage, "baLog"));                                  // Log into a sector
         directory       = new Directory(shell, DecodeJsonByteArray(jsonCardImage, "baDir"));  // Dir into a sector
 
         JSONArray pwdList = jsonCardImage.getJSONArray("PasswordList");                       // Passwords into sectors
@@ -325,12 +325,12 @@ public class Cmd11 extends VCard {
             for (int i = 0; i < ipeList.length(); i++) {
                 JSONObject ipe = ipeList.optJSONObject(i);                                          // null: leave the slot alone
                 if (ipe == null) continue;
-                if ((ba = DecodeJsonByteArray(ipe, "baIpe")) != null) { setIpe(i + 1, ba); }
-                if ((ba = DecodeJsonByteArray(ipe, "baVrg")) != null) { setVrg(i + 1, ba); }
+                if ((ba = DecodeJsonByteArray(ipe, "baIpe")) != null) { setIpeSector(i + 1, ba); }
+                if ((ba = DecodeJsonByteArray(ipe, "baVrg")) != null) { setVrgSector(i + 1, ba); }
             }
         }
 
-        if ((ba = DecodeJsonByteArray(jsonCardImage, "baLog")) != null) { setLog(ba); }
+        if ((ba = DecodeJsonByteArray(jsonCardImage, "baLog")) != null) { setLogSector(ba); }
         if ((ba = DecodeJsonByteArray(jsonCardImage, "baDir")) != null) { directory = new Directory(shell, ba); }
 
         JSONArray pwdList = jsonCardImage.optJSONArray("PasswordList");                             // passwords: slot by slot
@@ -366,8 +366,8 @@ public class Cmd11 extends VCard {
         for (int i = 1; i < shell.getE(); i++) {
             if (!directory.E_Empty(i)) {                                                            // only occupied IPEs are exported
                 JSONObject ipe = new JSONObject();
-                EncodeJsonByteArray(ipe, "baIpe", getIpe(i));
-                EncodeJsonByteArray(ipe, "baVrg", getVrg(i));
+                EncodeJsonByteArray(ipe, "baIpe", getIpeSector(i));
+                EncodeJsonByteArray(ipe, "baVrg", getVrgSector(i));
                 ipeList.put(ipe);
             }
             else {
@@ -626,7 +626,7 @@ public class Cmd11 extends VCard {
         catch (Apdu.ExitException e) {                                                              // All handler responses caught here
             if (fAlreadyAuthenticated && (sfAuthenticated == sbool.True)) {                         // if we were, and still are, authenticated.
                 Hash.update(apdu.baApdu);                                                           // then, this exchange should be hashed.
-                Hash.update(e.GetResponse());                                                       //       Tx data including non-9000 SWs.
+                Hash.update(e.getResponse());                                                       //       Tx data including non-9000 SWs.
             }                                                                                       //
             throw e;                                                                                // rethrow so that VCard can deliver the reply.
         }
@@ -1261,15 +1261,15 @@ public class Cmd11 extends VCard {
     //public void   setDir(byte[] baV)              { directory.Set(baV);                         }   // Dir accessors
     //public void   getDir(byte[] baV)              { arrayCopy(directory.Get(), baV);            }
     //public byte[] getDir()                        { return directory.Get();                     }
-    public void   setLog(byte[] baV)              { TTLogSector.baBody = makeSector(baV);             }  // Log accessors
-    public void   getLog(byte[] baV)              { arrayCopy(TTLogSector.baBody, baV);               }
-    public byte[] getLog()                        { return TTLogSector.baBody;                        }
-    public void   setIpe(int iIndex, byte[] baV)  { aIpe[iIndex-1].baBody = makeSector(baV);    }  // Ipe  accessors
-    public void   getIpe(int iIndex, byte[] baV)  { arrayCopy(aIpe[iIndex-1].baBody, baV);      }
-    public byte[] getIpe(int iIndex)              { return aIpe[iIndex-1].baBody;               }
-    public void   setVrg(int iIndex, byte[] baV)  { aVrg[iIndex-1].baBody = makeSector(baV);    }  // VrgA accessors
-    public void   getVrg(int iIndex, byte[] baV)  { arrayCopy(aVrg[iIndex-1].baBody, baV);      }
-    public byte[] getVrg(int iIndex)              { return aVrg[iIndex-1].baBody;               }
+    public void   setLogSector(byte[] baV)              { TTLogSector.baBody = makeSector(baV);             }  // Log accessors
+    public void   getLogSector(byte[] baV)              { arrayCopy(TTLogSector.baBody, baV);               }
+    public byte[] getLogSector()                        { return TTLogSector.baBody;                        }
+    public void   setIpeSector(int iIndex, byte[] baV)  { aIpe[iIndex-1].baBody = makeSector(baV);    }  // Ipe  accessors
+    public void   getIpeSector(int iIndex, byte[] baV)  { arrayCopy(aIpe[iIndex-1].baBody, baV);      }
+    public byte[] getIpeSector(int iIndex)              { return aIpe[iIndex-1].baBody;               }
+    public void   setVrgSector(int iIndex, byte[] baV)  { aVrg[iIndex-1].baBody = makeSector(baV);    }  // VrgA accessors
+    public void   getVrgSector(int iIndex, byte[] baV)  { arrayCopy(aVrg[iIndex-1].baBody, baV);      }
+    public byte[] getVrgSector(int iIndex)              { return aVrg[iIndex-1].baBody;               }
     public void   setPwd(int i, byte[] baV)       { aPassword[i].baBody = baV;                  }
 
 
@@ -1284,21 +1284,21 @@ public class Cmd11 extends VCard {
     // ========================================
 
     @Override
-    protected byte[] ShellGet() {
+    protected byte[] getShell() {
         return (baShell == null) ? new byte[0] : baShell.clone();
     }
 
     @Override
-    protected byte[] DirectoryGet() {
+    protected byte[] getDirectory() {
         return (directory == null) ? new byte[0] : directory.Get().clone();
     }
 
     @Override
-    protected List<byte[]> IpeGet() {                                                               // one element per IPE slot, 1..E-1 in order:
+    protected List<byte[]> getIpe() {                                                               // one element per IPE slot, 1..E-1 in order:
         List<byte[]> ipes = new ArrayList<>();                                                      //      Entry :: Body (the whole stored sector),   
         if (aIpe == null || directory == null) return ipes;                                         //      or an empty byte[] if the directory says vacant
         for (int i = 1; i < shell.getE(); i++) {                                                    // the slots JsonExport walks
-            byte[] baBody = getIpe(i);
+            byte[] baBody = getIpeSector(i);
             if (directory.E_Empty(i) || baBody == null) {
                 ipes.add(new byte[0]);
                 continue;
@@ -1313,13 +1313,13 @@ public class Cmd11 extends VCard {
     }
 
     @Override
-    // (A card type with several VRGs per IPE must list them newest first: see VCard.VrgGet.)
-    protected List<List<byte[]>> VrgGet() {                                                         // one element per IPE slot, 1..E-1 in order:
+    // (A card type with several VRGs per IPE must list them newest first: see VCard.getVrg.)
+    protected List<List<byte[]>> getVrg() {                                                         // one element per IPE slot, 1..E-1 in order:
         List<List<byte[]>> vrgs = new ArrayList<>();                                                //      CMD11 holds at most one VRG per IPE, so a list
         if (aVrg == null || directory == null) return vrgs;                                         //      of its one stored sector, or an empty list if
         for (int i = 1; i < shell.getE(); i++) {                                                    //      the slot is vacant or has no VRG
             List<byte[]> stored = new ArrayList<>();
-            byte[] baVrg = getVrg(i);
+            byte[] baVrg = getVrgSector(i);
             if (!directory.E_Empty(i) && directory.HasVrg(i) && baVrg != null) {
                 stored.add(baVrg.clone());                                                          // a copy: callers cannot change the card
             }
@@ -1330,7 +1330,7 @@ public class Cmd11 extends VCard {
 
     @Override
     // first byte[] is the directory entry, then newest TTLog first
-    protected List<byte[]> LogGet() {                                                               // the TT log's records, newest first
+    protected List<byte[]> getLog() {                                                               // the TT log's records, newest first
         List<byte[]> records = new ArrayList<>();
         if (TTLogSector == null || TTLogSector.baBody == null) return records;
         records.add(directory.getEntry(shell.getE()));                                              // E is a clone so no need to clone again here.

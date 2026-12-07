@@ -32,9 +32,9 @@ CardEmulationService is a thin wrapper extending Android's HostApduService.
     \texttt{onDeactivated}                                                     & Called when the reader disconnects from the service prior to a call to OnDestroy. & \ref{sect:onDeactivated}          \\    \hline
     \texttt{onDestroy}                                                         & Called when the service is terminated                                             & \ref{sect:onDestroy}              \\    \hline
     \texttt{processCommandApdu}                                                & Called when the \gls{nfc} reader sends a command to this service.                 & \ref{sect:processCommandApdu}     \\    \hline
-    \texttt{SessionListenerSet}                                                & Lets the GUI hear when reader sessions start and end.                             & \ref{sect:SessionListenerSet}     \\    \hline
-    \texttt{SessionCardIdGet}                                                  & The card a reader has now, if any.                                                & \ref{sect:SessionCardIdGet}       \\    \hline
-    \texttt{SessionsEndedGet}                                                  & How many sessions have ended.                                                     & \ref{sect:SessionsEndedGet}       \\    \hline
+    \texttt{setSessionListener}                                                & Lets the GUI hear when reader sessions start and end.                             & \ref{sect:setSessionListener}     \\    \hline
+    \texttt{getSessionCardId}                                                  & The card a reader has now, if any.                                                & \ref{sect:getSessionCardId}       \\    \hline
+    \texttt{getSessionsEnded}                                                  & How many sessions have ended.                                                     & \ref{sect:getSessionsEnded}       \\    \hline
     \end{tabular}%
   \label{tab:addlabel}%
 \end{table}%
@@ -54,7 +54,7 @@ This entry point is used to tell the \textbf{VCard} that it should clean up all 
 In particular, erase all the keys and secret data in its memory and preserve any information that needs preserving between invocations of the service.
 
 The \textbf{VCard} ignores the reason code: link loss and deselection require the same behaviour from it.
-The code is passed on to the session listener, if there is one (section \ref{sect:SessionListenerSet}).
+The code is passed on to the session listener, if there is one (section \ref{sect:setSessionListener}).
 
 
 % ================================================================================================================= onDestroy
@@ -83,8 +83,8 @@ The latter call is responsible for generating the \textbf{VCard}'s \gls{fci} res
 All other well formed \glspl{apdu} are forwarded verbatim to the \textbf{VCard} and the responses are returned verbatim to the \gls{nfc} reader.
 
 
-% ================================================================================================================= SessionListenerSet
-\Prototype{public static void}{SessionListenerSet}{\keyw{SessionListener} listener}
+% ================================================================================================================= setSessionListener
+\Prototype{public static void}{setSessionListener}{\keyw{SessionListener} listener}
 
 Android does not tell an \gls{hce} service that a reader has arrived.
 In practice a reader session starts with the application \textsc{Select} and ends when the service is deactivated.
@@ -97,7 +97,7 @@ The listener implements \texttt{SessionListener}, an interface declared inside \
     \hline
     \rowcolor[rgb]{ .863,  .902,  .945} \textbf{Method} & \textbf{Called when} \\    \hline
     \texttt{SessionStart(szCardId)} & A \textsc{Select} has loaded the active card and built its \gls{fci}, just before the response goes to the reader.
-                                      \texttt{szCardId} is the card's identifier (\RefFunc{CardIdGet}).
+                                      \texttt{szCardId} is the card's identifier (\RefFunc{getCardId}).
                                       A failed \textsc{Select} is not reported.
                                       A reader that selects again mid-session, a warm reset, gives a second call. \\    \hline
     \texttt{SessionEnd(iReason)}    & \RefFunc{onDeactivated} has disposed of the card.
@@ -118,25 +118,25 @@ It must therefore return quickly.
 The GUI's listener does no work in the call: it posts its work, showing or removing the session border on the card and, at the end of a session, reloading the card, to run after the service has returned.
 
 
-% ================================================================================================================= SessionCardIdGet
-\Prototype{public static String}{SessionCardIdGet}{}
+% ================================================================================================================= getSessionCardId
+\Prototype{public static String}{getSessionCardId}{}
 
 Returns the identifier of the card a reader has now, or \keyw{null} if there is no session.
 
 A listener hears only the sessions that start and end while it is registered.
 The GUI is not registered while it is in the background, nor in the moment Android takes to rebuild it after the screen is rotated.
-So the service also keeps the session state, for the GUI to ask when it comes back (section \ref{sect:GuiSessions}): this function and \RefFunc{SessionsEndedGet}.
+So the service also keeps the session state, for the GUI to ask when it comes back (section \ref{sect:GuiSessions}): this function and \RefFunc{getSessionsEnded}.
 
 The identifier is set when a \textsc{Select} succeeds, at the same point as \texttt{SessionStart}, and cleared by \RefFunc{onDeactivated} or by a \textsc{Select} that fails.
 It is a static field, kept whether or not a listener is registered.
 It lives as long as the process: if Android kills the process, it starts again from \keyw{null}.
 
 
-% ================================================================================================================= SessionsEndedGet
-\Prototype{public static int}{SessionsEndedGet}{}
+% ================================================================================================================= getSessionsEnded
+\Prototype{public static int}{getSessionsEnded}{}
 
 Returns the number of sessions that have ended since the process started.
-It lets the GUI find out, together with \RefFunc{SessionCardIdGet}, what it missed while it had no listener registered.
+It lets the GUI find out, together with \RefFunc{getSessionCardId}, what it missed while it had no listener registered.
 
 The count goes up by one in \RefFunc{onDeactivated}, just before the listener hears of the end.
 The number means nothing on its own: a caller compares it with the value it saw earlier, and a difference means a session has ended since.

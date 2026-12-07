@@ -29,15 +29,15 @@ public class Cmd0 extends VCard {
     // ========================================
     public Cmd0() throws VCard.VirtualCardException {
         super(baCmd0Shell.clone());
-        NameSet("CMD 0");
+        setName("CMD 0");
     }
 
     // ========================================
-    // ImageGetSize()
+    // getImageSize()
     //    Return the size of the serialized image in bytes.
     // ========================================
-    protected int      ImageGetSize() {                                                                // subclasses indicate their own storage volume requirements
-        Log.d(TAG, "ImageGetSize");
+    protected int      getImageSize() {                                                                // subclasses indicate their own storage volume requirements
+        Log.d(TAG, "getImageSize");
         return 0;
     };
 
@@ -144,29 +144,29 @@ public class Cmd0 extends VCard {
     // ========================================
 
     @Override
-    protected byte[] ShellGet() {
+    protected byte[] getShell() {
         return new byte[0];
     }
 
     @Override
-    protected byte[] DirectoryGet() {
+    protected byte[] getDirectory() {
         return new byte[0];
     }
 
     @Override
-    protected List<byte[]> IpeGet() {
+    protected List<byte[]> getIpe() {
         return new ArrayList<>();
     }
 
     // When implemented: one element per IPE slot, each a list of that IPE's stored VRGs.
-    // If an IPE can have more than one VRG, list them NEWEST FIRST: see VCard.VrgGet.
+    // If an IPE can have more than one VRG, list them NEWEST FIRST: see VCard.getVrg.
     @Override
-    protected List<List<byte[]>> VrgGet() {
+    protected List<List<byte[]>> getVrg() {
         return new ArrayList<>();
     }
 
     @Override
-    protected List<byte[]> LogGet() {
+    protected List<byte[]> getLog() {
         return new ArrayList<>();
     }
 }

@@ -184,7 +184,7 @@ public abstract class VCard {
         return new File(cardNvm.szImageDir).getName();
     }
 
-    private static SecretKey KeyGet(String szAlias, boolean fCreate) throws VirtualCardException {  // null if absent and not created
+    private static SecretKey getKey(String szAlias, boolean fCreate) throws VirtualCardException {  // null if absent and not created
         try {
             SecretKey key = (SecretKey) keyStore.getKey(szAlias, null);
             if ((key == null) && fCreate) {
@@ -199,13 +199,13 @@ public abstract class VCard {
                     keyGen.generateKey();
                 });
                 key = (SecretKey) keyStore.getKey(szAlias, null);
-                Log.d(TAG, "KeyGet: created " + szAlias + " in " + KeySecurityLevel(key));
+                Log.d(TAG, "getKey: created " + szAlias + " in " + KeySecurityLevel(key));
                 RequireSecureHardware(szAlias);                                                     // TEE at least
             }
             return key;
         }
         catch (GeneralSecurityException | ProviderException e) {
-            Log.d(TAG, "KeyGet: " + szAlias + ": " + e.getMessage());
+            Log.d(TAG, "getKey: " + szAlias + ": " + e.getMessage());
             throw new VirtualCardException("VCard: key access failed: " + szAlias);
         }
     }
@@ -270,7 +270,7 @@ public abstract class VCard {
         throw new InsecurePlatformException();
     }
 
-    private static KeyInfo KeyInfoGet(Key key) throws GeneralSecurityException {                    // the Keystore's description of one of its keys
+    private static KeyInfo getKeyInfo(Key key) throws GeneralSecurityException {                    // the Keystore's description of one of its keys
         if (key instanceof SecretKey) {
             return (KeyInfo) SecretKeyFactory.getInstance(key.getAlgorithm(), szKeyStore).getKeySpec((SecretKey) key, KeyInfo.class);
         }
@@ -280,7 +280,7 @@ public abstract class VCard {
     @SuppressWarnings("deprecation")                                                                // isInsideSecureHardware(): the only test before Android 12
     private static boolean KeyIsHardwareBacked(Key key) {                                           // TEE or StrongBox. Unknown counts as no.
         try {
-            KeyInfo info = KeyInfoGet(key);
+            KeyInfo info = getKeyInfo(key);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 int iLevel = info.getSecurityLevel();
                 return (iLevel == KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT) ||
@@ -303,7 +303,7 @@ public abstract class VCard {
     @SuppressWarnings("deprecation")                                                                // isInsideSecureHardware(): the only test before Android 12
     private static String KeySecurityLevel(Key key) {                                               // where a Keystore key ended up, for the log
         try {
-            KeyInfo info = KeyInfoGet(key);
+            KeyInfo info = getKeyInfo(key);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 switch (info.getSecurityLevel()) {
                     case KeyProperties.SECURITY_LEVEL_STRONGBOX:           return "StrongBox";
@@ -389,37 +389,37 @@ public abstract class VCard {
     }
 
     // ===============================================
-    // AppPublicKeyGet:
+    // getAppPublicKey:
     //      the application key's certificate file
     //      (PEM text), which carries its public key.
     //      null if it cannot be read.
     // ===============================================
-    public static String AppPublicKeyGet() {
+    public static String getAppPublicKey() {
         File cert = new File(szImageRoot, szAppCertFile);
         try (Scanner scanner = new Scanner(cert, "US-ASCII")) {
             return scanner.useDelimiter("\\A").hasNext() ? scanner.next() : null;
         }
         catch (IOException e) {
-            Log.d(TAG, "AppPublicKeyGet: " + e.getMessage());
+            Log.d(TAG, "getAppPublicKey: " + e.getMessage());
             return null;
         }
     }
 
     // ===============================================
-    // AppKeyMgf1Get:
+    // getAppKeyMgf1:
     //      the MGF1 digest, as OpenSSL names it
     //      (sha256 or sha1), that a .p7m for this
     //      phone must use with RSA-OAEP. Fixed when
     //      the app key was made: SHA-256 needs
     //      Android 15 at that moment.
     // ===============================================
-    public static String AppKeyMgf1Get() {
+    public static String getAppKeyMgf1() {
         try (BufferedReader reader = new BufferedReader(new FileReader(new File(szImageRoot, szAppMgf1File)))) {
             String sz = reader.readLine();
             if ((sz != null) && !sz.trim().isEmpty()) { return sz.trim(); }
         }
         catch (IOException e) {
-            Log.d(TAG, "AppKeyMgf1Get: " + e.getMessage());
+            Log.d(TAG, "getAppKeyMgf1: " + e.getMessage());
         }
         return Mgf1ForNewKey();                                                                     // no record: what a key made now would accept
     }
@@ -449,7 +449,7 @@ public abstract class VCard {
     public VCard(byte[] baShell) throws VirtualCardException {                                // constructor invoked via subclass.
         this.baShell = baShell;
         this.shell   = new Shell(baShell);
-        TitleSet("Uninitialized Card Image");
+        setTitle("Uninitialized Card Image");
     }
 
     private static VCard Construct(byte[] baShell) throws VirtualCardException {                    // create the sub-class for this shell's FVC
@@ -467,12 +467,12 @@ public abstract class VCard {
     //      A card is identified by its UID as a hex
     //      string.
     // ===============================================
-    public String CardIdGet() {
-        //byte[] baUid = UidGet();
+    public String getCardId() {
+        //byte[] baUid = getUid();
         return HexString(baUID);
     }
 
-    public int ImageAgeGet() {                                                                      // the stored image's age: +1 on every save, 0 if never saved
+    public int getImageAge() {                                                                      // the stored image's age: +1 on every save, 0 if never saved
         return iAge;
     }
 
@@ -485,7 +485,7 @@ public abstract class VCard {
     // ===============================================
     static final String szHostCertResource = "/HostCert.Cer";
 
-    public static String HostPublicKeyGet() {                                                       // the certificate file's contents, null if absent
+    public static String getHostPublicKey() {                                                       // the certificate file's contents, null if absent
         try (InputStream in = VCard.class.getResourceAsStream(szHostCertResource)) {
             if (in == null) { return null; }
             ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -494,7 +494,7 @@ public abstract class VCard {
             return out.toString("US-ASCII");
         }
         catch (IOException e) {
-            Log.d(TAG, "HostPublicKeyGet: " + e.getMessage());
+            Log.d(TAG, "getHostPublicKey: " + e.getMessage());
             return null;
         }
     }
@@ -605,13 +605,13 @@ public abstract class VCard {
     //      CMD11 COMMIT), never on wake-up or close.
     // ===============================================
     protected void ImageSave() throws VirtualCardException {
-        if (nvm == null) { nvm = new Nvm(szImageRoot + CardIdGet()); }                              // first save: the card's directory is named by its UID
+        if (nvm == null) { nvm = new Nvm(szImageRoot + getCardId()); }                              // first save: the card's directory is named by its UID
         int iImageSize = 4 +                                                                        // iAge
                          SerializeOverhead + baShell.length +                                       // baShell
                          SerializeOverhead + baName.length +                                        // baName
                          SerializeOverhead + baTitle.length +                                       // baTitle
                          SerializeOverhead + baUID.length +                                         // baUID
-                         ImageGetSize();                                                            // CM specific image size
+                         getImageSize();                                                            // CM specific image size
         ByteBuffer buffer = ByteBuffer.allocate(iImageSize);                                        // accumulator for the saved image  super+sub+crc
         buffer.putInt(++iAge);                                                                      // Add super's elements first.  iAge +
         SerializeByteArray(buffer, baShell);                                                        //                              baShell.
@@ -651,13 +651,13 @@ public abstract class VCard {
         }
         try {
             VCard vc = Construct(DecodeJsonByteArray(jsonCardImage, "baShell"));                    // Create the appropriate sub-class
-            vc.NameSet(jsonCardImage.getString("szName"));
-            vc.TitleSet(jsonCardImage.getString("szTitle"));
+            vc.setName(jsonCardImage.getString("szName"));
+            vc.setTitle(jsonCardImage.getString("szTitle"));
             vc.baUID = DecodeJsonByteArray(jsonCardImage, "baUID");
             vc.JsonParse(jsonCardImage);                                                            // let it parse itself
 
-            vc.nvm = new Nvm(szImageRoot + vc.CardIdGet());                                         // parsing went well: create this UID's directory
-            KeysDelete(vc.CardIdGet());                                                             // any stray keys for this UID go: the new image gets fresh ones
+            vc.nvm = new Nvm(szImageRoot + vc.getCardId());                                         // parsing went well: create this UID's directory
+            KeysDelete(vc.getCardId());                                                             // any stray keys for this UID go: the new image gets fresh ones
             vc.ImageSave();                                                                         // Now save the new one.
 
             vc.szFilename = szSourceName;
@@ -732,8 +732,8 @@ public abstract class VCard {
                 vc.baShell = baShellUpdate;                                                         // accepted: the rest of the shell may change
                 vc.shell   = new Shell(baShellUpdate);
             }
-            if (jsonCardImage.has("szName"))  { vc.NameSet(jsonCardImage.getString("szName"));   }
-            if (jsonCardImage.has("szTitle")) { vc.TitleSet(jsonCardImage.getString("szTitle")); }
+            if (jsonCardImage.has("szName"))  { vc.setName(jsonCardImage.getString("szName"));   }
+            if (jsonCardImage.has("szTitle")) { vc.setTitle(jsonCardImage.getString("szTitle")); }
             vc.JsonMerge(jsonCardImage);                                                            // the subclass merges its members
 
             vc.ImageSave();                                                                         // age + 1, over the older shadow
@@ -853,7 +853,7 @@ public abstract class VCard {
     }
 
     // The file's OAEP digests against what the app key accepts: SHA-256 for OAEP itself,
-    // and the MGF1 digest recorded when the key was made (AppKeyMgf1Get).
+    // and the MGF1 digest recorded when the key was made (getAppKeyMgf1).
     private static void OaepCheck(org.bouncycastle.cms.RecipientInformation recipient, String szName) throws VirtualCardException {
         String szMd, szMgf1;
         try {
@@ -870,7 +870,7 @@ public abstract class VCard {
         if (!"sha256".equals(szMd)) {
             throw new VirtualCardException("RSA-OAEP digest is " + szMd + ", must be sha256 (-keyopt rsa_oaep_md:sha256): " + szName);
         }
-        String szNeeded = AppKeyMgf1Get();
+        String szNeeded = getAppKeyMgf1();
         if (!szNeeded.equals(szMgf1)) {
             throw new VirtualCardException("RSA-OAEP MGF1 digest is " + szMgf1 + ", but this phone's key needs " + szNeeded
                                          + ": make the file with -keyopt rsa_mgf1_md:" + szNeeded + ": " + szName);
@@ -977,7 +977,7 @@ public abstract class VCard {
     //      szDirectory. Returns the file's path.
     // ===============================================
     public String ImageExportP7m(String szDirectory) throws VirtualCardException {
-        String szName   = CardIdGet() + "_" + iAge + ".json.p7m";
+        String szName   = getCardId() + "_" + iAge + ".json.p7m";
         byte[] baJson   = null;
         byte[] baSigned = null;
         try {
@@ -985,8 +985,8 @@ public abstract class VCard {
             jsonCardImage.put ("iAge", iAge);                                                       // the age an update made from this must name
             EncodeJsonByteArray(jsonCardImage, "baUID", baUID);
             EncodeJsonByteArray(jsonCardImage, "baShell", baShell);
-            jsonCardImage.put ("szName", NameGet());
-            jsonCardImage.put ("szTitle", TitleGet());
+            jsonCardImage.put ("szName", getName());
+            jsonCardImage.put ("szTitle", getTitle());
             JsonExport(jsonCardImage);
             baJson = jsonCardImage.toString().getBytes(StandardCharsets.UTF_8);
         }
@@ -1085,12 +1085,12 @@ public abstract class VCard {
     static final int    iGraphicMaxSize      = 1024 * 1024;                  // a card face is tens of KB; refuse anything silly
 
     // ===============================================
-    // GraphicSet:
+    // setGraphic:
     //      verify a host-signed graphic and store it
     //      for the card its file name names.
     //      Returns that card's id.
     // ===============================================
-    public static String GraphicSet(String szSignedImageFilename) throws VirtualCardException {
+    public static String setGraphic(String szSignedImageFilename) throws VirtualCardException {
         File   file   = new File(szSignedImageFilename);
         String szName = file.getName();
         if (!szName.toLowerCase(Locale.ROOT).endsWith(szGraphicSuffix)) {
@@ -1126,19 +1126,19 @@ public abstract class VCard {
         if (!tmp.renameTo(new File(dir, szGraphicFile))) {
             throw new VirtualCardException("Error storing card graphic: " + szCardId);
         }
-        Log.d(TAG, "GraphicSet: " + szCardId + " " + options.outWidth + " x " + options.outHeight);
+        Log.d(TAG, "setGraphic: " + szCardId + " " + options.outWidth + " x " + options.outHeight);
         return szCardId;
     }
 
     // ===============================================
-    // GraphicGet:
+    // getGraphic:
     //      the card's picture, as image file bytes
     //      for BitmapFactory.decodeByteArray: its
     //      graphic if it has one, else the
     //      placeholder. null only if the placeholder
     //      resource is missing too.
     // ===============================================
-    public static byte[] GraphicGet(String szCardId) {
+    public static byte[] getGraphic(String szCardId) {
         if (szCardId != null) {
             File file = new File(szImageRoot + szCardId, szGraphicFile);
             if (file.isFile()) {
@@ -1146,7 +1146,7 @@ public abstract class VCard {
                     return StreamReadAll(in);
                 }
                 catch (IOException e) {
-                    Log.d(TAG, "GraphicGet: " + szCardId + ": " + e.getMessage());                  // fall back to the placeholder
+                    Log.d(TAG, "getGraphic: " + szCardId + ": " + e.getMessage());                  // fall back to the placeholder
                 }
             }
         }
@@ -1154,7 +1154,7 @@ public abstract class VCard {
             return (in == null) ? null : StreamReadAll(in);
         }
         catch (IOException e) {
-            Log.d(TAG, "GraphicGet: placeholder: " + e.getMessage());
+            Log.d(TAG, "getGraphic: placeholder: " + e.getMessage());
             return null;
         }
     }
@@ -1206,7 +1206,7 @@ public abstract class VCard {
         }
     }
 
-    public static String ActiveCardIdGet() {                                                        // null if none chosen yet
+    public static String getActiveCardId() {                                                        // null if none chosen yet
         try (BufferedReader reader = new BufferedReader(new FileReader(szImageRoot + szActiveCard))) {
             String szCardId = reader.readLine();
             return ((szCardId == null) || szCardId.trim().isEmpty()) ? null : szCardId.trim();
@@ -1216,7 +1216,7 @@ public abstract class VCard {
         }
     }
 
-    public static void ActiveCardIdSet(String szCardId) throws VirtualCardException {               // write then rename, so a reader never sees half a file
+    public static void setActiveCardId(String szCardId) throws VirtualCardException {               // write then rename, so a reader never sees half a file
         File tmp = new File(szImageRoot + szActiveCard + ".tmp");
         try (FileWriter writer = new FileWriter(tmp)) {
             writer.write(szCardId);
@@ -1251,7 +1251,7 @@ public abstract class VCard {
             ui.Forbid("There is no stored card to delete.");
             return;
         }
-        String szCard = NameGet() + ": " + TitleGet() + " (" + CardIdGet() + ")";
+        String szCard = getName() + ": " + getTitle() + " (" + getCardId() + ")";
         switch (DeleteCheck()) {
             case OK:
                 ImageDelete(ui);
@@ -1272,12 +1272,12 @@ public abstract class VCard {
         if (!new File(nvm.szImageDir).delete()) { Log.d(TAG, "ImageDelete: directory not removed"); }
         nvm = null;
         KeysDelete(szCardId);                                                                       // the image's keys go with it
-        if (szCardId.equals(ActiveCardIdGet())) {                                                   // the default card has gone: promote another, if any
+        if (szCardId.equals(getActiveCardId())) {                                                   // the default card has gone: promote another, if any
             ArrayList<CardInfo> cards = CardList();
             if (cards.isEmpty()) {
                 if (!new File(szImageRoot + szActiveCard).delete()) { Log.d(TAG, "ImageDelete: ActiveCard not removed"); }
             } else {
-                try                             { ActiveCardIdSet(cards.get(0).szCardId); }
+                try                             { setActiveCardId(cards.get(0).szCardId); }
                 catch (VirtualCardException e)  { Log.d(TAG, "ImageDelete: " + e.getMessage()); }
             }
         }
@@ -1285,7 +1285,7 @@ public abstract class VCard {
         ui.Deleted(szCardId);
     }
 
-    protected abstract int      ImageGetSize();                                                         // subclasses indicate their own storage volume requirements
+    protected abstract int      getImageSize();                                                         // subclasses indicate their own storage volume requirements
     protected abstract void     ImageDeserialize(ByteBuffer buffer)  throws VirtualCardException;       // subclasses populate their working variables here.
     protected abstract void     ImageSerialize(ByteBuffer buffer);                                      // subclasses serialize their variables here.
     protected abstract void     JsonParse(JSONObject jsonCardImage)  throws JSONException, VirtualCardException; // parse the JSON image into the CM Image
@@ -1297,35 +1297,35 @@ public abstract class VCard {
     protected abstract byte[]   Select(byte[] baAid) throws VCardIntegrityException;                    // build the FCI's A5 TLV.
     protected abstract void     Dispatch(Apdu apdu) throws Apdu.ExitException, VCardIntegrityException;  // Process the incoming APDU return via exception
 
-    protected abstract byte[]       ShellGet();                                                     // the ITSO shell; empty if the card has none
-    protected abstract byte[]       DirectoryGet();                                                 // the ITSO directory; empty if none
-    protected abstract List<byte[]> IpeGet();                                                       // the IPEs, one byte[] each; empty list if none
-    // VrgGet: one element per IPE slot, each a list of that IPE's stored VRGs (an empty list if none).
+    protected abstract byte[]       getShell();                                                     // the ITSO shell; empty if the card has none
+    protected abstract byte[]       getDirectory();                                                 // the ITSO directory; empty if none
+    protected abstract List<byte[]> getIpe();                                                       // the IPEs, one byte[] each; empty list if none
+    // getVrg: one element per IPE slot, each a list of that IPE's stored VRGs (an empty list if none).
     //      IMPORTANT: where an IPE has more than one VRG, the subclass MUST list them NEWEST FIRST.
-    //      ItsoVrgGet takes the group's header from the first, and adds the records in list order.
-    protected abstract List<List<byte[]>> VrgGet();
-    protected abstract List<byte[]> LogGet();                                                       // the log records; empty list if none
+    //      getItsoVrg takes the group's header from the first, and adds the records in list order.
+    protected abstract List<List<byte[]>> getVrg();
+    protected abstract List<byte[]> getLog();                                                       // the log records; empty list if none
 
     // ===============================================
     // ITSO data, decoded:
     //      the subclass's raw bytes as ITSO objects,
     //      or null if the card has none.
     // ===============================================
-    public Shell ItsoShellGet() {
-        byte[] baShell = ShellGet();
+    public Shell getItsoShell() {
+        byte[] baShell = getShell();
         return (baShell == null || baShell.length == 0) ? null : new Shell(baShell);
     }
 
-    public Directory ItsoDirectoryGet() {                                                           // a directory is read through its shell,
-        byte[] baDirectory = DirectoryGet();                                                        //      so no shell means no directory
+    public Directory getItsoDirectory() {                                                           // a directory is read through its shell,
+        byte[] baDirectory = getDirectory();                                                        //      so no shell means no directory
         if (baDirectory == null || baDirectory.length == 0) return null;
-        Shell shell = ItsoShellGet();
+        Shell shell = getItsoShell();
         return (shell == null) ? null : new Directory(shell, baDirectory);
     }
 
-    public List<Ipe> ItsoIpeGet() {                                                                 // one element per IPE slot, in order:
+    public List<Ipe> getItsoIpe() {                                                                 // one element per IPE slot, in order:
         List<Ipe> ipes = new ArrayList<>();                                                         //      an Ipe, or null for a vacant slot;
-        List<byte[]> records = IpeGet();                                                            //      empty list if the card has none
+        List<byte[]> records = getIpe();                                                            //      empty list if the card has none
         if (records == null) return ipes;
         for (byte[] baIpe : records) {                                                              // each is Entry[5] :: Body
             if (baIpe == null || baIpe.length < Directory.iENTRY_SIZE) {
@@ -1338,9 +1338,9 @@ public abstract class VCard {
         return ipes;
     }
 
-    public List<ValueRecordGroup> ItsoVrgGet() {                                                    // one element per IPE slot, in order:
+    public List<ValueRecordGroup> getItsoVrg() {                                                    // one element per IPE slot, in order:
         List<ValueRecordGroup> vrgs = new ArrayList<>();                                            //      a ValueRecordGroup, or null if the slot has
-        List<List<byte[]>> slots = VrgGet();                                                        //      none (or its first VRG cannot be parsed);
+        List<List<byte[]>> slots = getVrg();                                                        //      none (or its first VRG cannot be parsed);
         if (slots == null) return vrgs;                                                             //      empty list if none
         for (List<byte[]> stored : slots) {
             vrgs.add(VrgMerge(stored));                                                             // keep the slot's place
@@ -1348,7 +1348,7 @@ public abstract class VCard {
         return vrgs;
     }
 
-    // One IPE's stored VRGs into one ValueRecordGroup. VrgGet lists them NEWEST FIRST, so the
+    // One IPE's stored VRGs into one ValueRecordGroup. getVrg lists them NEWEST FIRST, so the
     // newest gives the group its header; the value records and VGXs of all of them are added in
     // that order, newest first. A bad extra VRG is skipped.
     private static ValueRecordGroup VrgMerge(List<byte[]> stored) {
@@ -1389,9 +1389,9 @@ public abstract class VCard {
         return true;
     }
 
-    public List<TTLog> ItsoLogGet() {                                                               // one TTLog per record; empty list if none
+    public List<TTLog> getItsoLog() {                                                               // one TTLog per record; empty list if none
         List<TTLog> logs = new ArrayList<>();
-        List<byte[]> records = LogGet();
+        List<byte[]> records = getLog();
         if (records == null) return logs;
         for (byte[] baLog : records) {
             if (baLog != null && baLog.length > 0) logs.add(new TTLog(baLog));
@@ -1461,10 +1461,10 @@ public abstract class VCard {
 
 
 
-    public void   TitleSet(String szTitle) { baTitle = Arrays.copyOf(szTitle.getBytes(), baTitle.length);   }  // Accessors for strings stored as fixed size byte arrays.
-    public String TitleGet()               { return new String(baTitle, StandardCharsets.UTF_8).trim();     }
-    public void   NameSet(String szName)   { baName = Arrays.copyOf(szName.getBytes(), baName.length);      }
-    public String NameGet()                { return new String(baName, StandardCharsets.UTF_8).trim();      }
+    public void   setTitle(String szTitle) { baTitle = Arrays.copyOf(szTitle.getBytes(), baTitle.length);   }  // Accessors for strings stored as fixed size byte arrays.
+    public String getTitle()               { return new String(baTitle, StandardCharsets.UTF_8).trim();     }
+    public void   setName(String szName)   { baName = Arrays.copyOf(szName.getBytes(), baName.length);      }
+    public String getName()                { return new String(baName, StandardCharsets.UTF_8).trim();      }
 
 
     // ===============================================
@@ -1491,7 +1491,7 @@ public abstract class VCard {
         }
         String szAlias = KeyAlias(KeyCardId(cardNvm), AorB);
         try {
-            key = KeyGet(szAlias, false);                                                           // reading never creates a key
+            key = getKey(szAlias, false);                                                           // reading never creates a key
         }
         catch (VirtualCardException e) {
             key = null;
@@ -1543,7 +1543,7 @@ public abstract class VCard {
             default:        throw new IllegalStateException("FileWriteEncryptedBuffer: Unexpected value: " + AorB);
         }
         String szAlias = KeyAlias(KeyCardId(cardNvm), AorB);
-        key = KeyGet(szAlias, true);                                                                // this card's key for this shadow, made on first save
+        key = getKey(szAlias, true);                                                                // this card's key for this shadow, made on first save
 
         byte[] baBlob = buffer.array();                                                             // construction is complete
         byte[] baFile;

@@ -51,13 +51,13 @@ The public methods are in two groups: \keyw{static} methods, called on the class
     \texttt{FactoryImageLoad}   & Load a stored card.                                         & \ref{sect:FactoryImageLoad}   \\    \hline
     \texttt{ImageImportP7m}     & Create and store a card from a signed, encrypted .p7m file. & \ref{sect:ImageImportP7m}     \\    \hline
     \texttt{CardList}           & List the stored cards.                                      & \ref{sect:CardList}           \\    \hline
-    \texttt{ActiveCardIdGet}    & Which card the service presents.                            & \ref{sect:ActiveCardIdGet}    \\    \hline
-    \texttt{ActiveCardIdSet}    & Choose the card the service presents.                       & \ref{sect:ActiveCardIdSet}    \\    \hline
-    \texttt{AppPublicKeyGet}    & The application key's certificate (PEM).                    & \ref{sect:AppPublicKeyGet}    \\    \hline
-    \texttt{AppKeyMgf1Get}      & The MGF1 digest a \texttt{.p7m} for this phone must use.    & \ref{sect:AppKeyMgf1Get}      \\    \hline
-    \texttt{HostPublicKeyGet}   & The host's certificate, built into the app.                 & \ref{sect:HostPublicKeyGet}   \\    \hline
-    \texttt{GraphicSet}         & Store a host-signed picture for a card.                     & \ref{sect:GraphicSet}         \\    \hline
-    \texttt{GraphicGet}         & A card's picture, or the placeholder.                       & \ref{sect:GraphicGet}         \\    \hline
+    \texttt{getActiveCardId}    & Which card the service presents.                            & \ref{sect:getActiveCardId}    \\    \hline
+    \texttt{setActiveCardId}    & Choose the card the service presents.                       & \ref{sect:setActiveCardId}    \\    \hline
+    \texttt{getAppPublicKey}    & The application key's certificate (PEM).                    & \ref{sect:getAppPublicKey}    \\    \hline
+    \texttt{getAppKeyMgf1}      & The MGF1 digest a \texttt{.p7m} for this phone must use.    & \ref{sect:getAppKeyMgf1}      \\    \hline
+    \texttt{getHostPublicKey}   & The host's certificate, built into the app.                 & \ref{sect:getHostPublicKey}   \\    \hline
+    \texttt{setGraphic}         & Store a host-signed picture for a card.                     & \ref{sect:setGraphic}         \\    \hline
+    \texttt{getGraphic}         & A card's picture, or the placeholder.                       & \ref{sect:getGraphic}         \\    \hline
     \end{tabular}%
   \label{tab:VCardApiStatic}%
 \end{table}%
@@ -71,15 +71,15 @@ The public methods are in two groups: \keyw{static} methods, called on the class
     \rowcolor[rgb]{ .863,  .902,  .945} \multicolumn{1}{|c|}{\textbf{Method}}  & \multicolumn{1}{c|}{\textbf{Purpose}}                      & \multicolumn{1}{c|}{\textbf{Ref}} \\    \hline
     \texttt{ImageExportP7m}     & Export the card for the host: signed, encrypted, with its age. & \ref{sect:ImageExportP7m}     \\    \hline
     \texttt{Delete}             & Delete the card, if its subclass allows it.                   & \ref{sect:Delete}             \\    \hline
-    \texttt{CardIdGet}          & The card's identifier.                                        & \ref{sect:CardIdGet}          \\    \hline
-    \texttt{ImageAgeGet}        & The card's image age.                                         & \ref{sect:ImageAgeGet}        \\    \hline
-    \texttt{NameGet}, \texttt{NameSet}   & The card's display name.                             & \ref{sect:NameGet}            \\    \hline
-    \texttt{TitleGet}, \texttt{TitleSet} & The card's display title.                            & \ref{sect:TitleGet}           \\    \hline
-    \texttt{ItsoShellGet}       & The card's ITSO shell, decoded; \texttt{null} if none.        & \ref{sect:ItsoShellGet}       \\    \hline
-    \texttt{ItsoDirectoryGet}   & The card's ITSO directory, decoded; \texttt{null} if none.    & \ref{sect:ItsoDirectoryGet}   \\    \hline
-    \texttt{ItsoIpeGet}         & The card's ITSO IPEs, by slot; \texttt{null} if vacant.       & \ref{sect:ItsoIpeGet}         \\    \hline
-    \texttt{ItsoVrgGet}         & The card's ITSO VRGs, by slot, parsed; \texttt{null} if none. & \ref{sect:ItsoVrgGet}         \\    \hline
-    \texttt{ItsoLogGet}         & The card's ITSO TT log records; an empty list if none.        & \ref{sect:ItsoLogGet}         \\    \hline
+    \texttt{getCardId}          & The card's identifier.                                        & \ref{sect:getCardId}          \\    \hline
+    \texttt{getImageAge}        & The card's image age.                                         & \ref{sect:getImageAge}        \\    \hline
+    \texttt{getName}, \texttt{setName}   & The card's display name.                             & \ref{sect:getName}            \\    \hline
+    \texttt{getTitle}, \texttt{setTitle} & The card's display title.                            & \ref{sect:getTitle}           \\    \hline
+    \texttt{getItsoShell}       & The card's ITSO shell, decoded; \texttt{null} if none.        & \ref{sect:getItsoShell}       \\    \hline
+    \texttt{getItsoDirectory}   & The card's ITSO directory, decoded; \texttt{null} if none.    & \ref{sect:getItsoDirectory}   \\    \hline
+    \texttt{getItsoIpe}         & The card's ITSO IPEs, by slot; \texttt{null} if vacant.       & \ref{sect:getItsoIpe}         \\    \hline
+    \texttt{getItsoVrg}         & The card's ITSO VRGs, by slot, parsed; \texttt{null} if none. & \ref{sect:getItsoVrg}         \\    \hline
+    \texttt{getItsoLog}         & The card's ITSO TT log records; an empty list if none.        & \ref{sect:getItsoLog}         \\    \hline
     \end{tabular}%
   \label{tab:VCardApiInstance}%
 \end{table}%
@@ -125,7 +125,7 @@ The host signs the JSON with its private key, then encrypts it to this applicati
     EnvelopedData (outer) & One recipient must be the application key (\texttt{AppCert.Cer}), identified by issuer and serial number.
                             Key transport must be RSA-OAEP with SHA-256 (MGF1 SHA-256 on Android 15 and later, SHA-1 earlier; section \ref{sect:VCardRsa}).
                             Content encryption: AES-CBC, e.g.\ \texttt{aes-256-cbc}. \\    \hline
-    SignedData (inner)    & Exactly one signer, which must be the host certificate built into the application (\texttt{HostCert.Cer}, section \ref{sect:HostPublicKeyGet}).
+    SignedData (inner)    & Exactly one signer, which must be the host certificate built into the application (\texttt{HostCert.Cer}, section \ref{sect:getHostPublicKey}).
                             The JSON must be encapsulated in the file, not detached. \\    \hline
     JSON                  & The card description (section \ref{sect:VCardImage}). \\    \hline
 \end{tabular}
@@ -138,7 +138,7 @@ The file must decrypt with the application key, the host signature must verify, 
 Only then is the card built, or the stored card updated, as below.
 If any step fails, \texttt{VirtualCardException} is thrown, saying which step, and nothing is stored.
 
-Before decrypting, the OAEP settings in the file are compared with what the application key accepts (\RefFunc{AppKeyMgf1Get}).
+Before decrypting, the OAEP settings in the file are compared with what the application key accepts (\RefFunc{getAppKeyMgf1}).
 A mismatch gives a message naming the setting that should have been used, such as \emph{make the file with -keyopt rsa\_mgf1\_md:sha1}.
 The decrypted JSON holds the card's secrets in clear, so its buffer is overwritten as soon as it has been parsed.
 
@@ -180,7 +180,7 @@ Two updates made for the same age cannot both be applied; the second must be rem
 
 The returned VCard object's \texttt{szFilename} holds the name of the \texttt{.p7m} file it came from.
 Its \texttt{fUpdate} is \keyw{true} if the file was an update, \keyw{false} if it was a new card.
-Importing does not make the card active; call \RefFunc{ActiveCardIdSet} for that\footnote{The GUI does so for a new card only: an update leaves the active card as it is.}.
+Importing does not make the card active; call \RefFunc{setActiveCardId} for that\footnote{The GUI does so for a new card only: an update leaves the active card as it is.}.
 
 \textbf{How the keys are used.}
 The RSA-OAEP step, which recovers the AES content key, runs inside the Android Keystore with the application's private key; the key never leaves it.
@@ -189,7 +189,7 @@ Parsing the CMS structures, decrypting the content with the recovered AES key, a
 \textbf{One Application Key per phone.}
 Each installation generates its own application key, so a file encrypted for one phone cannot be imported on another.
 The host needs the target phone's \texttt{AppCert.Cer} to make a file for it.
-The GUI's \textit{Export Cert} button saves it to the application's public folder (section \ref{sect:VCardGui}); in code it comes from \RefFunc{AppPublicKeyGet}.
+The GUI's \textit{Export Cert} button saves it to the application's public folder (section \ref{sect:VCardGui}); in code it comes from \RefFunc{getAppPublicKey}.
 
 \textbf{Making and checking files.}
 Appendix \ref{chap:AppendixOpenSsl} gives the OpenSSL commands for the host's side:
@@ -209,7 +209,7 @@ It is the close mirror of \RefFunc{ImageImportP7m}: the card's JSON description 
 \begin{tabular}{|l|p{26em}|}
     \hline
     \rowcolor[rgb]{ .863,  .902,  .945} \textbf{Layer} & \textbf{Content} \\    \hline
-    EnvelopedData (outer) & One recipient: the host certificate built into the application (\RefFunc{HostPublicKeyGet}), identified by issuer and serial number.
+    EnvelopedData (outer) & One recipient: the host certificate built into the application (\RefFunc{getHostPublicKey}), identified by issuer and serial number.
                             Key transport RSA-OAEP with SHA-256, and SHA-256 for MGF1 too: the host is not bound by the Keystore's MGF1 limits.
                             Content encryption AES-256-CBC. \\    \hline
     SignedData (inner)    & One signer, the application key (section \ref{sect:VCardRsa}), with SHA-256 and PKCS\#1 v1.5 padding.
@@ -220,7 +220,7 @@ It is the close mirror of \RefFunc{ImageImportP7m}: the card's JSON description 
 \end{center}
 
 \textbf{The file.}
-It is written, DER encoded, to \texttt{szDirectory} as \texttt{<UID>\_<iAge>.json.p7m}: the card's identifier (\RefFunc{CardIdGet}) and its image age.
+It is written, DER encoded, to \texttt{szDirectory} as \texttt{<UID>\_<iAge>.json.p7m}: the card's identifier (\RefFunc{getCardId}) and its image age.
 The age changes every time the card is saved, so each export of a changed card has a new name, and re-exporting an unchanged card replaces the earlier file.
 The GUI passes the application's public folder.
 
@@ -246,14 +246,14 @@ A \texttt{CardInfo} holds just what the GUI's card stack needs: \texttt{szCardId
 Only those fields are decoded; the card's secrets are not parsed.
 
 
-% ================================================================================================================= ActiveCardIdGet
-\SubPrototype{public static String}{ActiveCardIdGet}{}
+% ================================================================================================================= getActiveCardId
+\SubPrototype{public static String}{getActiveCardId}{}
 
 Returns the identifier of the active card, the one the service loads on \textsc{Select}, or \keyw{null} if none has been chosen.
 
 
-% ================================================================================================================= ActiveCardIdSet
-\SubPrototype{public static void}{ActiveCardIdSet}{\keyw{String} szCardId}
+% ================================================================================================================= setActiveCardId
+\SubPrototype{public static void}{setActiveCardId}{\keyw{String} szCardId}
 
 Makes \texttt{szCardId} the active card.
 It takes effect at the service's next \textsc{Select}; a session in progress keeps the card it has.
@@ -305,15 +305,15 @@ If the deleted card was the active card, the first remaining card becomes active
 After deletion the instance has no image and should be discarded.
 
 
-% ================================================================================================================= CardIdGet
-\SubPrototype{public String}{CardIdGet}{}
+% ================================================================================================================= getCardId
+\SubPrototype{public String}{getCardId}{}
 
 Returns the card's identifier: its \gls{uid} as upper case hex.
-This is the name of its directory in the store and the value \RefFunc{ActiveCardIdSet} takes.
+This is the name of its directory in the store and the value \RefFunc{setActiveCardId} takes.
 
 
-% ================================================================================================================= ImageAgeGet
-\SubPrototype{public int}{ImageAgeGet}{}
+% ================================================================================================================= getImageAge
+\SubPrototype{public int}{getImageAge}{}
 
 Returns the age of the card's image, as loaded (section \ref{sect:VCardImage}): it goes up by one each time the card is saved, and is 0 for a card never saved, such as a \texttt{Cmd0}.
 It is the value an update's \texttt{iAge} must match (\RefFunc{ImageImportP7m}), and the one \RefFunc{ImageExportP7m} writes.
@@ -321,8 +321,8 @@ It is the age when this instance was loaded or last saved.
 Since the background HostCardService may have saved the card since it was last loaded bu the GUI, reload the card for the current age.
 
 
-% ================================================================================================================= AppPublicKeyGet
-\SubPrototype{public static String}{AppPublicKeyGet}{}
+% ================================================================================================================= getAppPublicKey
+\SubPrototype{public static String}{getAppPublicKey}{}
 
 Returns the contents of \texttt{AppCert.Cer}: the PEM text of the self-signed X.509 certificate that carries the application key's public half (section \ref{sect:VCardRsa}).
 The text includes the "\texttt{-----BEGIN CERTIFICATE-----}" and "\texttt{-----END CERTIFICATE-----}" lines, so it can be saved or sent as it is in email.
@@ -331,8 +331,8 @@ It is the same for every card on an individual phone.
 Returns \keyw{null} if the certificate file cannot be read, for instance before \RefFunc{Initialize} has run.
 
 
-% ================================================================================================================= AppKeyMgf1Get
-\SubPrototype{public static String}{AppKeyMgf1Get}{}
+% ================================================================================================================= getAppKeyMgf1
+\SubPrototype{public static String}{getAppKeyMgf1}{}
 
 Returns the MGF1 digest that RSA-OAEP must use in a \texttt{.p7m} file for this phone, as OpenSSL names it: \texttt{sha256} or \texttt{sha1}.
 It is the value for openssl's \texttt{-keyopt rsa\_mgf1\_md:} parameter when making a \texttt{.p7m} file for \RefFunc{ImageImportP7m}.
@@ -342,8 +342,8 @@ When \RefFunc{Initialize} makes the key, it records the value in the file \textt
 If that file cannot be read, the method answers for a key made now: \texttt{sha256} on Android 15 and later, \texttt{sha1} before.
 
 
-% ================================================================================================================= HostPublicKeyGet
-\SubPrototype{public static String}{HostPublicKeyGet}{}
+% ================================================================================================================= getHostPublicKey
+\SubPrototype{public static String}{getHostPublicKey}{}
 
 Returns the contents of the host certificate file, \texttt{HostCert.Cer}, which carries the host's public key.
 Unlike a card's own key, the host key is the same for every phone using this application: the certificate is compiled into the app as the Java resource \texttt{/HostCert.Cer}.
@@ -360,13 +360,13 @@ The certificate is replaceable at build time:
 \end{itemize}
 
 
-% ================================================================================================================= GraphicSet
-\SubPrototype{public static String}{GraphicSet}{\keyw{String} szSignedImageFilename}
+% ================================================================================================================= setGraphic
+\SubPrototype{public static String}{setGraphic}{\keyw{String} szSignedImageFilename}
 
 Stores a picture for a card (section \ref{sect:VCardGraphic}), and returns the card's identifier.
 The file is a CMS SignedData file made by the host (Appendix \ref{sect:AppxGraphic}):
 \begin{itemize}
-    \item Its name must be \texttt{<UID>.webp.p7m}, where \texttt{<UID>} is the identifier of a card the phone holds (\RefFunc{CardIdGet}). Upper or lower case hex both work.
+    \item Its name must be \texttt{<UID>.webp.p7m}, where \texttt{<UID>} is the identifier of a card the phone holds (\RefFunc{getCardId}). Upper or lower case hex both work.
     \item It must have exactly one signer, the host who's certificate is built into the application.
             The same as for \RefFunc{ImageImportP7m}.
             It is not encrypted.
@@ -382,8 +382,8 @@ The picture is still the host's work, so the most this allows is showing the wro
 Throws \texttt{VirtualCardException}, saying why, if the name is wrong, there is no such card, the signature does not verify, or the content is not a usable WebP image.
 Nothing is changed in that case.
 
-% ================================================================================================================= GraphicGet
-\SubPrototype{public static byte[]}{GraphicGet}{\keyw{String} szCardId}
+% ================================================================================================================= getGraphic
+\SubPrototype{public static byte[]}{getGraphic}{\keyw{String} szCardId}
 
 Returns the picture for card \texttt{szCardId} as the bytes of an image file.
 The GUI turns them into a bitmap with Android's \texttt{BitmapFactory}.
@@ -394,49 +394,49 @@ Returns \keyw{null} only if the placeholder is missing as well.
 It needs no card to be loaded, so the GUI can show pictures for every card in \RefFunc{CardList}.
 
 
-% ================================================================================================================= NameGet
-\SubPrototype{public String}{NameGet}{}
+% ================================================================================================================= getName
+\SubPrototype{public String}{getName}{}
 \vspace{-1em}
-\begin{center} \fcolorbox{black}{lightgray}{\begin{minipage}{0.9\linewidth} \texttt \small \keyw{public void}  \Func{NameSet} \textbf{(} \keyw{String} szName \textbf{)}  \end{minipage}}\end{center}
+\begin{center} \fcolorbox{black}{lightgray}{\begin{minipage}{0.9\linewidth} \texttt \small \keyw{public void}  \Func{setName} \textbf{(} \keyw{String} szName \textbf{)}  \end{minipage}}\end{center}
 \vspace{1em}
 
 The card's display name.
-It is held as 32 bytes, so a longer name is truncated and a shorter one is padded; \texttt{NameGet} trims the padding.
+It is held as 32 bytes, so a longer name is truncated and a shorter one is padded; \texttt{getName} trims the padding.
 Setting it changes the instance only; it reaches the stored image the next time the card saves itself (\RefFunc{ImageSave}).
 
 
-% ================================================================================================================= TitleGet
-\SubPrototype{public String}{TitleGet}{}
+% ================================================================================================================= getTitle
+\SubPrototype{public String}{getTitle}{}
 \vspace{-1em}
-\begin{center} \fcolorbox{black}{lightgray}{\begin{minipage}{0.9\linewidth} \texttt \small \keyw{public void}  \Func{TitleSet} \textbf{(} \keyw{String} szTitle \textbf{)}  \end{minipage}}\end{center}
+\begin{center} \fcolorbox{black}{lightgray}{\begin{minipage}{0.9\linewidth} \texttt \small \keyw{public void}  \Func{setTitle} \textbf{(} \keyw{String} szTitle \textbf{)}  \end{minipage}}\end{center}
 \vspace{1em}
 
-As \RefFunc{NameGet}, for the card's display title.
+As \RefFunc{getName}, for the card's display title.
 
-% ================================================================================================================= ItsoShellGet
-\SubPrototype{public Shell}{ItsoShellGet}{}
+% ================================================================================================================= getItsoShell
+\SubPrototype{public Shell}{getItsoShell}{}
 
-The card's ITSO shell as a \texttt{Shell} object, decoded from the bytes the subclass's \RefFunc{ShellGet} returns.
+The card's ITSO shell as a \texttt{Shell} object, decoded from the bytes the subclass's \RefFunc{getShell} returns.
 \texttt{null} if the card has no shell (an empty array).
 
-% ================================================================================================================= ItsoDirectoryGet
-\SubPrototype{public Directory}{ItsoDirectoryGet}{}
+% ================================================================================================================= getItsoDirectory
+\SubPrototype{public Directory}{getItsoDirectory}{}
 
-The card's ITSO directory as a \texttt{Directory} object, decoded from \RefFunc{DirectoryGet}'s bytes.
+The card's ITSO directory as a \texttt{Directory} object, decoded from \RefFunc{getDirectory}'s bytes.
 A directory is read through its shell, so this is \texttt{null} if the card has no directory or no shell.
 
-% ================================================================================================================= ItsoIpeGet
-\SubPrototype{public List<Ipe>}{ItsoIpeGet}{}
+% ================================================================================================================= getItsoIpe
+\SubPrototype{public List<Ipe>}{getItsoIpe}{}
 
-The card's ITSO IPEs, one element for each IPE slot that \RefFunc{IpeGet} returns, in order: an \texttt{Ipe} object, or \texttt{null} for a vacant slot.
-Each \RefFunc{IpeGet} element is the IPE's 5-byte directory entry followed by its body; the two are split and passed separately to the \texttt{Ipe} constructor, which keeps them as \texttt{getEntry()} and \texttt{getBody()}.
+The card's ITSO IPEs, one element for each IPE slot that \RefFunc{getIpe} returns, in order: an \texttt{Ipe} object, or \texttt{null} for a vacant slot.
+Each \RefFunc{getIpe} element is the IPE's 5-byte directory entry followed by its body; the two are split and passed separately to the \texttt{Ipe} constructor, which keeps them as \texttt{getEntry()} and \texttt{getBody()}.
 Keeping vacant slots means an element's position within the list gives its directory entry number.
 
 
-% ================================================================================================================= ItsoVrgGet
-\SubPrototype{public List<ValueRecordGroup>}{ItsoVrgGet}{}
+% ================================================================================================================= getItsoVrg
+\SubPrototype{public List<ValueRecordGroup>}{getItsoVrg}{}
 
-The card's ITSO value record groups, one element for each IPE slot that \RefFunc{VrgGet} returns, in order: a \texttt{ValueRecordGroup}, or \texttt{null} if the slot has no VRG or its first VRG's header does not make sense.
+The card's ITSO value record groups, one element for each IPE slot that \RefFunc{getVrg} returns, in order: a \texttt{ValueRecordGroup}, or \texttt{null} if the slot has no VRG or its first VRG's header does not make sense.
 
 
 \textbf{VCard} parses each stored VRG, as Corrigendum~1 to version~2.1.4 has it (appendix \ref{chap:AppendixSpecIssues}):
@@ -456,14 +456,14 @@ A header with no records, or with records or a length that do not fit the VRG, i
 
 Some card types hold more than one stored VRG for an IPE.
 They still make only one \texttt{ValueRecordGroup}.
-\RefFunc{VrgGet} must list such VRGs \textbf{newest first}, so the first is the newest.
+\RefFunc{getVrg} must list such VRGs \textbf{newest first}, so the first is the newest.
 The first VRG's header and VGX go to its constructor, which also decodes the header's fields, and its value records are added in order with \texttt{AddVr}.
 Each further VRG adds its value records with \texttt{AddVr} and its VGX, if any, with \texttt{AddVgx}; its header is dropped.
 If the first VRG is bad the IPE has no group (\texttt{null}); a bad further VRG is skipped.
 So the group's header is the newest VRG's, and its value records and VGXs are in newest-first order.
 
-% ================================================================================================================= ItsoLogGet
-\SubPrototype{public List<TTLog>}{ItsoLogGet}{}
+% ================================================================================================================= getItsoLog
+\SubPrototype{public List<TTLog>}{getItsoLog}{}
 
 Returns the card's ITSO TT log records:
 First in the returned list is the five byte Log Entry from the directory.
@@ -540,7 +540,7 @@ Returns \keyw{null} if the Keystore cannot supply it.
 % ================================================================================================================= HostPublicKey
 \SubSubPrototype{protected static PublicKey}{HostPublicKey}{}
 
-The host's public key, from the certificate built into the application (\RefFunc{HostPublicKeyGet}).
+The host's public key, from the certificate built into the application (\RefFunc{getHostPublicKey}).
 Returns \keyw{null} if the certificate is missing or cannot be parsed.
 
 % ================================================================================================================= ConstructDesKey
@@ -583,7 +583,7 @@ Wraps an \texttt{A5} \gls{tlv} as a complete \gls{fci}: \texttt{6F}, its length,
 Write and read one byte array in a stored image (section \ref{sect:VCardImage}): a sentinel byte \texttt{A5}, a four byte length, then the bytes.
 \textbf{VCard} uses them for the base class fields.
 Subclasses use them for their own data, in \RefFunc{ImageSerialize} and \RefFunc{ImageDeserialize}.
-Each array costs \texttt{SerializeOverhead} (5) bytes on top of its length, which \RefFunc{ImageGetSize} must include.
+Each array costs \texttt{SerializeOverhead} (5) bytes on top of its length, which \RefFunc{getImageSize} must include.
 \texttt{DeserializeByteArray} throws \texttt{VirtualCardException} if the sentinel is missing, which means the image is corrupt.
 
 % ================================================================================================================= DecodeJsonByteArray
@@ -627,17 +627,17 @@ A byte array as upper case hex, or \texttt{<null>}, for log messages.
     \texttt{Dispatch}           & Process one \gls{apdu}.                                                       & \ref{sect:Dispatch}          \\    \hline
     \texttt{Dispose}            & Overwrite the card's secrets.                                                 & \ref{sect:Dispose}           \\    \hline
     \texttt{DeleteCheck}        & May this card be deleted?                                                     & \ref{sect:DeleteCheck}       \\    \hline
-    \texttt{ImageGetSize}       & Size of the subclass's image data.                                            & \ref{sect:ImageGetSize}      \\    \hline
+    \texttt{getImageSize}       & Size of the subclass's image data.                                            & \ref{sect:getImageSize}      \\    \hline
     \texttt{ImageSerialize}     & Write the subclass's image data.                                              & \ref{sect:ImageSerialize}    \\    \hline
     \texttt{ImageDeserialize}   & Read it back.                                                                 & \ref{sect:ImageDeserialize}  \\    \hline
     \texttt{JsonParse}          & Read the subclass's JSON members.                                             & \ref{sect:JsonParse}         \\    \hline
     \texttt{JsonMerge}          & Merge an update's members into a stored card.                                 & \ref{sect:JsonMerge}         \\    \hline
     \texttt{JsonExport}         & Write them.                                                                   & \ref{sect:JsonExport}        \\    \hline
-    \texttt{ShellGet}       & The card's ITSO shell.                                 & \ref{sect:ShellGet}      \\    \hline
-    \texttt{DirectoryGet}   & Its directory.                                                        & \ref{sect:DirectoryGet}  \\    \hline
-    \texttt{IpeGet}         & Its IPEs.                                           & \ref{sect:IpeGet}        \\    \hline
-    \texttt{VrgGet}         & Its value record groups.                                              & \ref{sect:VrgGet}        \\    \hline
-    \texttt{LogGet}         & Its log records.                                                      & \ref{sect:LogGet}        \\    \hline
+    \texttt{getShell}       & The card's ITSO shell.                                 & \ref{sect:getShell}      \\    \hline
+    \texttt{getDirectory}   & Its directory.                                                        & \ref{sect:getDirectory}  \\    \hline
+    \texttt{getIpe}         & Its IPEs.                                           & \ref{sect:getIpe}        \\    \hline
+    \texttt{getVrg}         & Its value record groups.                                              & \ref{sect:getVrg}        \\    \hline
+    \texttt{getLog}         & Its log records.                                                      & \ref{sect:getLog}        \\    \hline
     \end{tabular}%
   \label{tab:VCardAbstract}%
 \end{table}%
@@ -673,30 +673,30 @@ It does not save the image.
 Whether the card's image may be deleted: \texttt{OK}, \texttt{ASK} or \texttt{FORBID} (\RefFunc{Delete}).
 
 % ================================================================================================================= ITSO data
-\SubSubPrototype{protected abstract byte[]}{ShellGet}{}
-\AlsoPrototype{protected abstract byte[]}{DirectoryGet}{}          \label{sect:DirectoryGet}
-\AlsoPrototype{protected abstract List<byte[]>}{IpeGet}{}          \label{sect:IpeGet}
-\AlsoPrototype{protected abstract List<List<byte[]>>}{VrgGet}{}         \label{sect:VrgGet}
-\AlsoPrototype{protected abstract List<byte[]>}{LogGet}{}          \label{sect:LogGet}
+\SubSubPrototype{protected abstract byte[]}{getShell}{}
+\AlsoPrototype{protected abstract byte[]}{getDirectory}{}          \label{sect:getDirectory}
+\AlsoPrototype{protected abstract List<byte[]>}{getIpe}{}          \label{sect:getIpe}
+\AlsoPrototype{protected abstract List<List<byte[]>>}{getVrg}{}         \label{sect:getVrg}
+\AlsoPrototype{protected abstract List<byte[]>}{getLog}{}          \label{sect:getLog}
 
 The card's ITSO data: the shell and the directory as one \texttt{byte[]} each, the IPEs and log records as a list with one \texttt{byte[]} per entry, and the VRGs as a list with one element per IPE slot, each a list of that IPE's stored VRGs (some card types hold more than one).
 
 \begin{center}
 \fbox{\begin{minipage}{0.9\linewidth}
 \textbf{Important.}
-A subclass whose IPEs can have more than one VRG \textbf{must} return them from \RefFunc{VrgGet} sorted \textbf{newest first}.
-\RefFunc{ItsoVrgGet} relies on it: the first VRG in each list gives the group its header, and the value records are added in list order.
+A subclass whose IPEs can have more than one VRG \textbf{must} return them from \RefFunc{getVrg} sorted \textbf{newest first}.
+\RefFunc{getItsoVrg} relies on it: the first VRG in each list gives the group its header, and the value records are added in list order.
 \end{minipage}}
 \end{center}
 A card type with no such data returns an empty array or an empty list, never \texttt{null}.
 For now only \textbf{Cmd11} returns real data: its shell, directory, IPEs, VRGs and log, as copies so the live card cannot be changed through them.
 Its IPE list has one element per IPE slot, 1 to $E-1$ in order: the slot's 5-byte directory entry followed by its whole stored sector, or an empty \texttt{byte[]} for a slot the directory marks vacant.
-Its VRG list has the same slots; \textbf{Cmd11} holds at most one VRG per IPE, so each is a list of the slot's whole stored VRG sector, unparsed, or an empty list if the slot is vacant or its directory entry has no VRG; \RefFunc{ItsoVrgGet} does the parsing.
+Its VRG list has the same slots; \textbf{Cmd11} holds at most one VRG per IPE, so each is a list of the slot's whole stored VRG sector, unparsed, or an empty list if the slot is vacant or its directory entry has no VRG; \RefFunc{getItsoVrg} does the parsing.
 Its log is the five 48-byte records of the TT log, newest first, leaving out unused (all-zero) slots.
 Everything else returns empty results.
 
-% ================================================================================================================= ImageGetSize
-\SubSubPrototype{protected abstract int}{ImageGetSize}{}
+% ================================================================================================================= getImageSize
+\SubSubPrototype{protected abstract int}{getImageSize}{}
 
 The number of bytes \RefFunc{ImageSerialize} will write, so \RefFunc{ImageSave} can size its buffer.
 
@@ -851,13 +851,13 @@ Not accessible to subclasses or other classes.
     \hline
     \rowcolor[rgb]{ .863,  .902,  .945} \multicolumn{1}{|c|}{\textbf{Method}}  & \multicolumn{1}{c|}{\textbf{Purpose}}       & \multicolumn{1}{c|}{\textbf{Ref}} \\    \hline
     \texttt{KeyAlias}, \texttt{KeyCardId} & Image key aliases.                                         & \ref{sect:KeyAlias}               \\    \hline
-    \texttt{KeyGet}                     & Fetch, or create, an image key.                              & \ref{sect:KeyGet}                 \\    \hline
+    \texttt{getKey}                     & Fetch, or create, an image key.                              & \ref{sect:getKey}                 \\    \hline
     \texttt{KeyDelete}, \texttt{KeysDelete} & Delete keys.                                             & \ref{sect:KeyDelete}              \\    \hline
     \texttt{AppKeyEnsure}               & Make the application key and its certificate.                & \ref{sect:AppKeyEnsure}           \\    \hline
     \texttt{Mgf1ForNewKey}              & The MGF1 digest a key made now accepts.                      & \ref{sect:Mgf1ForNewKey}          \\    \hline
     \texttt{GenerateStrongest}          & Generate a key in the strongest storage.                     & \ref{sect:GenerateStrongest}      \\    \hline
     \texttt{RequireSecureHardware}      & Refuse a key that is software only.                          & \ref{sect:RequireSecureHardware}  \\    \hline
-    \texttt{KeyInfoGet}, \texttt{KeyIsHardwareBacked}, \texttt{KeySecurityLevel} & Where a key is stored. & \ref{sect:KeyInfoGet}  \\    \hline
+    \texttt{getKeyInfo}, \texttt{KeyIsHardwareBacked}, \texttt{KeySecurityLevel} & Where a key is stored. & \ref{sect:getKeyInfo}  \\    \hline
     \texttt{HostCertificate}            & The parsed host certificate.                                 & \ref{sect:HostCertificate}        \\    \hline
     \end{tabular}%
   \label{tab:VCardPrivateKeys}%
@@ -870,8 +870,8 @@ Not accessible to subclasses or other classes.
 \texttt{KeyAlias} gives the alias of a card's image key for one shadow, \texttt{<UID>.VCardImageA} or \texttt{B}.
 \texttt{KeyCardId} gives the card identifier from its directory's name.
 
-% ================================================================================================================= KeyGet
-\SubSubPrototype{private static SecretKey}{KeyGet}{\keyw{String} szAlias, \keyw{boolean} fCreate}
+% ================================================================================================================= getKey
+\SubSubPrototype{private static SecretKey}{getKey}{\keyw{String} szAlias, \keyw{boolean} fCreate}
 
 {\sloppy
 Fetches an image key.
@@ -912,12 +912,12 @@ Runs \texttt{maker} with StrongBox requested, and again without if that fails (s
 
 Deletes the key and throws \texttt{InsecurePlatformException} if it is not in secure hardware (section \ref{sect:VCardKeyStrength}).
 
-% ================================================================================================================= KeyInfoGet
-\SubSubPrototype{private static KeyInfo}{KeyInfoGet}{\keyw{Key} key}
+% ================================================================================================================= getKeyInfo
+\SubSubPrototype{private static KeyInfo}{getKeyInfo}{\keyw{Key} key}
 \AlsoPrototype{private static boolean}{KeyIsHardwareBacked}{\keyw{Key} key}
 \AlsoPrototype{private static String}{KeySecurityLevel}{\keyw{Key} key}
 
-\texttt{KeyInfoGet} asks the Keystore to describe one of its keys.
+\texttt{getKeyInfo} asks the Keystore to describe one of its keys.
 \texttt{KeyIsHardwareBacked} says whether it is in a TEE or StrongBox, and \texttt{KeySecurityLevel} names its storage for the log.
 
 % ================================================================================================================= HostCertificate
@@ -963,7 +963,7 @@ They use plain streams, which every supported Android version has; \texttt{java.
 \SubSubPrototype{private static boolean}{IsWebP}{\keyw{byte[]} ba}
 
 Whether the bytes start as a WebP file does: \texttt{RIFF}, a four byte size, then \texttt{WEBP}.
-\RefFunc{GraphicSet} also checks the image decodes.
+\RefFunc{setGraphic} also checks the image decodes.
 
 % ================================================================================================================= PemToDer
 \SubSubPrototype{private static byte[]}{PemToDer}{\keyw{byte[]} baFile}
@@ -982,7 +982,7 @@ The RSA-OAEP step is done by the private class \texttt{KeystoreOaepRecipient}, w
 \AlsoPrototype{private static String}{OpenSslDigestName}{\keyw{AlgorithmIdentifier} alg}
 
 \texttt{OaepCheck} reads the OAEP parameters from the file's recipient entry; absent parameters mean the defaults, SHA-1 throughout.
-It throws \texttt{VirtualCardException} if the OAEP digest is not SHA-256, or the MGF1 digest is not the one \RefFunc{AppKeyMgf1Get} reports, naming the \texttt{-keyopt} setting to use.
+It throws \texttt{VirtualCardException} if the OAEP digest is not SHA-256, or the MGF1 digest is not the one \RefFunc{getAppKeyMgf1} reports, naming the \texttt{-keyopt} setting to use.
 \texttt{OpenSslDigestName} gives a digest's OpenSSL name, \texttt{sha256} or \texttt{sha1}, for those messages.
 
 % ================================================================================================================= P7mVerify

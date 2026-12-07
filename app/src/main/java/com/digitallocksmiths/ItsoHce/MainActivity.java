@@ -81,7 +81,7 @@ public class MainActivity extends AppCompatActivity {
         tv.setMovementMethod(ScrollingMovementMethod.getInstance());
         tv.setMovementMethod(new ScrollingMovementMethod());
 
-        List<String> aids = GetDeclaredAids();
+        List<String> aids = getDeclaredAids();
 
         boolean bRestored = savedInstanceState != null && savedInstanceState.containsKey(LOG_TEXT_KEY);
         bLogRestored = bRestored;                                                                       // ShowCard: don't print the IPE table twice
@@ -100,8 +100,8 @@ public class MainActivity extends AppCompatActivity {
         }
 
         try {
-            VCard.Initialize(GetImageDirectory());                                                      // set up the classes NVM
-            vcard = VCard.FactoryImageLoad(VCard.ActiveCardIdGet());                                    // Load the active CM image
+            VCard.Initialize(getImageDirectory());                                                      // set up the classes NVM
+            vcard = VCard.FactoryImageLoad(VCard.getActiveCardId());                                    // Load the active CM image
         } catch (VCard.InsecurePlatformException e) {                                               // no TEE: explain, then close
             Log.d(TAG, "onCreate: " + e.getMessage());
             new AlertDialog.Builder(this)
@@ -129,11 +129,11 @@ public class MainActivity extends AppCompatActivity {
             tvName.setText(R.string.title_no_card);
             tvTitle.setText("");
         } else {
-            tvName.setText(vcard.NameGet());
-            tvTitle.setText(vcard.TitleGet());
+            tvName.setText(vcard.getName());
+            tvTitle.setText(vcard.getTitle());
         }
 
-        ivCard.setImageBitmap(CardBitmap((vcard == null) ? null : vcard.CardIdGet()));              // null: nothing shown, nothing broken
+        ivCard.setImageBitmap(CardBitmap((vcard == null) ? null : vcard.getCardId()));              // null: nothing shown, nothing broken
         ShowStack();
         ItsoProfileRead();
 
@@ -161,14 +161,14 @@ public class MainActivity extends AppCompatActivity {
     private void NoteLead(String szMsg) { sbLeadNotes.append(szMsg); }                             // for under the card, before the IPEs (import)
 
     private void CardPagePrint() {
-        iSessionsSeen = CardEmulationService.SessionsEndedGet();                                    // this page reflects every session ended so far
+        iSessionsSeen = CardEmulationService.getSessionsEnded();                                    // this page reflects every session ended so far
         PrintClear();
         if (vcard == null) {
             Print("No card\n");
         } else {
-            String szId = vcard.CardIdGet();
-            Print("Card ID: " + ((szId == null || szId.isEmpty()) ? "(none)" : szId) + ":" + vcard.ImageAgeGet() + "\n");
-            Print(vcard.NameGet() + ", " + vcard.TitleGet() + "\n\n");
+            String szId = vcard.getCardId();
+            Print("Card ID: " + ((szId == null || szId.isEmpty()) ? "(none)" : szId) + ":" + vcard.getImageAge() + "\n");
+            Print(vcard.getName() + ", " + vcard.getTitle() + "\n\n");
         }
         if (sbLeadNotes.length() > 0) {
             Print(sbLeadNotes + "\n");
@@ -247,15 +247,15 @@ public class MainActivity extends AppCompatActivity {
         itsoLogs      = new ArrayList<>();
         if (vcard == null) return;
 
-        itsoShell     = vcard.ItsoShellGet();
-        itsoDirectory = vcard.ItsoDirectoryGet();
-        itsoIpes      = vcard.ItsoIpeGet();
-        itsoVrgs      = vcard.ItsoVrgGet();
-        itsoLogs      = vcard.ItsoLogGet();
+        itsoShell     = vcard.getItsoShell();
+        itsoDirectory = vcard.getItsoDirectory();
+        itsoIpes      = vcard.getItsoIpe();
+        itsoVrgs      = vcard.getItsoVrg();
+        itsoLogs      = vcard.getItsoLog();
     }
 
     private static Bitmap CardBitmap(String szCardId) {                                             // the card's picture, or the placeholder
-        byte[] baImage = VCard.GraphicGet(szCardId);
+        byte[] baImage = VCard.getGraphic(szCardId);
         return (baImage == null) ? null : BitmapFactory.decodeByteArray(baImage, 0, baImage.length);
     }
 
@@ -309,7 +309,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private static int ActiveIndex(ArrayList<VCard.CardInfo> cards) {
-        String szActive = VCard.ActiveCardIdGet();
+        String szActive = VCard.getActiveCardId();
         for (int i = 0; i < cards.size(); i++) {
             if (cards.get(i).szCardId.equals(szActive)) return i;
         }
@@ -382,7 +382,7 @@ public class MainActivity extends AppCompatActivity {
         };
     }
 
-    private List<String> GetDeclaredAids() {
+    private List<String> getDeclaredAids() {
         List<String> aids = new ArrayList<>();
         try {
             XmlResourceParser p = getResources().getXml(R.xml.nfc_hce_service);
@@ -406,7 +406,7 @@ public class MainActivity extends AppCompatActivity {
     //      handler for its AIDs, so another app registering the ITSO AID
     //      cannot trigger the chooser or steal the tap.
     //
-    private CardEmulation GetCardEmulation() {                                                      // null if the device has no NFC
+    private CardEmulation getCardEmulation() {                                                      // null if the device has no NFC
         NfcAdapter adapter = NfcAdapter.getDefaultAdapter(this);
         return (adapter != null) ? CardEmulation.getInstance(adapter) : null;
     }
@@ -414,12 +414,12 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        CardEmulation cardEmulation = GetCardEmulation();
+        CardEmulation cardEmulation = getCardEmulation();
         if (cardEmulation != null) {
             boolean f = cardEmulation.setPreferredService(this, new ComponentName(this, CardEmulationService.class));
             Log.d(TAG, "setPreferredService: " + f);
         }
-        CardEmulationService.SessionListenerSet(sessionListener);                                   // show reader sessions while we are visible
+        CardEmulationService.setSessionListener(sessionListener);                                   // show reader sessions while we are visible
         SessionCatchUp();
     }
 
@@ -429,15 +429,15 @@ public class MainActivity extends AppCompatActivity {
     // for the end of a session in progress, which reloads anyway.
     private void SessionCatchUp() {
         if (!bCardReady) return;                                                                    // onCreate refused the phone: no card to show
-        bSessionActive = CardEmulationService.SessionCardIdGet() != null;
+        bSessionActive = CardEmulationService.getSessionCardId() != null;
         SessionBorderShow(bSessionActive);
-        if (!bSessionActive && iSessionsSeen != CardEmulationService.SessionsEndedGet()) {
+        if (!bSessionActive && iSessionsSeen != CardEmulationService.getSessionsEnded()) {
             Log.d(TAG, "SessionCatchUp: a session ended unheard, reloading");
             CardReload();
         }
     }
 
-    private int     iSessionsSeen = -1;                                                             // the service's SessionsEndedGet when the page was printed
+    private int     iSessionsSeen = -1;                                                             // the service's getSessionsEnded when the page was printed
     private boolean bCardReady;                                                                     // onCreate got as far as showing a card
 
     // =============================================================================================
@@ -488,7 +488,7 @@ public class MainActivity extends AppCompatActivity {
             vcard = null;
         }
         try {
-            vcard = VCard.FactoryImageLoad(VCard.ActiveCardIdGet());
+            vcard = VCard.FactoryImageLoad(VCard.getActiveCardId());
         }
         catch (VCard.VirtualCardException e) {
             Note("VirtualCardException: " + e.getMessage() + "\n");
@@ -498,10 +498,10 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
-        CardEmulationService.SessionListenerSet(null);
+        CardEmulationService.setSessionListener(null);
         bSessionActive = false;                                                                     // we will not hear the end: don't stay locked
         SessionBorderShow(false);
-        CardEmulation cardEmulation = GetCardEmulation();
+        CardEmulation cardEmulation = getCardEmulation();
         if (cardEmulation != null) {
             cardEmulation.unsetPreferredService(this);                                              // hand AID routing back to the system
         }
@@ -559,9 +559,9 @@ public class MainActivity extends AppCompatActivity {
     private VCard vcard;
 
 
-    private String GetAppPrivateDirectory() { return this.getFilesDir().getPath(); }
-    private String GetAppPublicDirectory()  { return Objects.requireNonNull(getExternalFilesDir(null)).getPath(); }
-    private String GetImageDirectory()      { return GetAppPrivateDirectory() + File.separator + "Image"; }     // card images: private storage
+    private String getAppPrivateDirectory() { return this.getFilesDir().getPath(); }
+    private String getAppPublicDirectory()  { return Objects.requireNonNull(getExternalFilesDir(null)).getPath(); }
+    private String getImageDirectory()      { return getAppPrivateDirectory() + File.separator + "Image"; }     // card images: private storage
 
 
     private void ImportImage(String szP7mFilename) {                                                // a signed and encrypted .p7m card file
@@ -571,21 +571,21 @@ public class MainActivity extends AppCompatActivity {
         }
         try {
             VCard imported = VCard.ImageImportP7m(szP7mFilename);
-            String szId = imported.CardIdGet();
+            String szId = imported.getCardId();
             if (imported.fUpdate) {                                                                 // an update: the active card stays as it is
-                NoteLead("Image update: " + imported.szFilename + " (card " + szId + ", now age " + imported.ImageAgeGet() + ")\n");
+                NoteLead("Image update: " + imported.szFilename + " (card " + szId + ", now age " + imported.getImageAge() + ")\n");
                 ImportGraphic(new File(szP7mFilename).getParentFile(), szId);
-                if (szId.equals(VCard.ActiveCardIdGet())) {
+                if (szId.equals(VCard.getActiveCardId())) {
                     vcard = imported;                                                               //      it updated the active card: show it
                 } else {
                     imported.Dispose();                                                             //      another card: show the active one
-                    vcard = VCard.FactoryImageLoad(VCard.ActiveCardIdGet());
+                    vcard = VCard.FactoryImageLoad(VCard.getActiveCardId());
                 }
                 ShowCard();
                 return;
             }
             vcard = imported;                                                                       // a new card becomes the default
-            VCard.ActiveCardIdSet(szId);
+            VCard.setActiveCardId(szId);
             NoteLead("Image import: " + vcard.szFilename + " (card " + szId + ")\n");
             ImportGraphic(new File(szP7mFilename).getParentFile(), szId);
             ShowCard();
@@ -602,7 +602,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     // After a card import: if the folder it came from holds <CardId>.webp.p7m (any letter case),
-    // deliver it with VCard.GraphicSet. No file is not an error; a bad one is reported, but the
+    // deliver it with VCard.setGraphic. No file is not an error; a bad one is reported, but the
     // card stays imported.
     private void ImportGraphic(File dir, String szCardId) {
         if (dir == null) return;
@@ -610,7 +610,7 @@ public class MainActivity extends AppCompatActivity {
         File[] found = dir.listFiles((d, name) -> name.toLowerCase(java.util.Locale.ROOT).equals(szWanted));
         if (found == null || found.length == 0) return;
         try {
-            VCard.GraphicSet(found[0].getAbsolutePath());
+            VCard.setGraphic(found[0].getAbsolutePath());
             NoteLead("Graphic import: " + found[0].getName() + "\n");
         }
         catch (Exception e) {
@@ -623,12 +623,12 @@ public class MainActivity extends AppCompatActivity {
             try {
                     vcard.Dispose();                                                                // the service may have updated the image since we
                     vcard = null;                                                                   //      loaded it, so export a fresh copy from NVM
-                    vcard = VCard.FactoryImageLoad(VCard.ActiveCardIdGet());
+                    vcard = VCard.FactoryImageLoad(VCard.getActiveCardId());
                     if (vcard instanceof Cmd0) {                                                    // nothing stored: nothing to export
                         Print("Export: no card to export\n");
                         return;
                     }
-                    String szFile = vcard.ImageExportP7m(GetAppPublicDirectory());                  // <UID>_<iAge>.json.p7m
+                    String szFile = vcard.ImageExportP7m(getAppPublicDirectory());                  // <UID>_<iAge>.json.p7m
                     Print("Export: " + szFile + "\n");
             }
             catch (Exception e) {
@@ -658,7 +658,7 @@ public class MainActivity extends AppCompatActivity {
         if (SessionRefuses("Import")) return;
         // The file picker library matches only the last extension (".p7m"), which would also
         // list card graphics (".webp.p7m"); so list the public directory ourselves.
-        File dir = new File(GetAppPublicDirectory());
+        File dir = new File(getAppPublicDirectory());
         File[] found = dir.listFiles((d, name) -> name.toLowerCase(java.util.Locale.ROOT).endsWith(".json.p7m"));
         if (found == null || found.length == 0) {
             Print("No .json.p7m card files in " + dir + "\n");
@@ -693,7 +693,7 @@ public class MainActivity extends AppCompatActivity {
             vcard = null;
         }
         try {
-            VCard.ActiveCardIdSet(card.szCardId);                                                   // the service picks it up on the next SELECT
+            VCard.setActiveCardId(card.szCardId);                                                   // the service picks it up on the next SELECT
             vcard = VCard.FactoryImageLoad(card.szCardId);
         }
         catch (VCard.VirtualCardException e) {
@@ -717,7 +717,7 @@ public class MainActivity extends AppCompatActivity {
             vcard = null;
         }
         try {
-            vcard = VCard.FactoryImageLoad(VCard.ActiveCardIdGet());
+            vcard = VCard.FactoryImageLoad(VCard.getActiveCardId());
         }
         catch (VCard.VirtualCardException e) {
             Note("VirtualCardException: " + e.getMessage() + "\n");
@@ -756,7 +756,7 @@ public class MainActivity extends AppCompatActivity {
                     vcard = null;
                 }
                 try {
-                    vcard = VCard.FactoryImageLoad(VCard.ActiveCardIdGet());                        // the new default card, or CMD0 if none are left
+                    vcard = VCard.FactoryImageLoad(VCard.getActiveCardId());                        // the new default card, or CMD0 if none are left
                 }
                 catch (VCard.VirtualCardException e) {
                     Note("VirtualCardException: " + e.getMessage() + "\n");
@@ -780,16 +780,16 @@ public class MainActivity extends AppCompatActivity {
     private static final String szAppCertExport = "AppCert.Cer";
 
     public void ExportCertButton(View v) {
-        String szPem = VCard.AppPublicKeyGet();
+        String szPem = VCard.getAppPublicKey();
         if (szPem == null) {
             Print("Export cert: application key certificate unavailable\n");
             return;
         }
-        File file = new File(GetAppPublicDirectory(), szAppCertExport);
+        File file = new File(getAppPublicDirectory(), szAppCertExport);
         try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {                  // replaces any earlier export
             out.write(szPem.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
             Print("Export cert: " + file.getPath() + "\n");
-            Print("Make .p7m files for this phone with -keyopt rsa_mgf1_md:" + VCard.AppKeyMgf1Get() + "\n");
+            Print("Make .p7m files for this phone with -keyopt rsa_mgf1_md:" + VCard.getAppKeyMgf1() + "\n");
         }
         catch (IOException e) {
             Print("Export cert failed: " + e.getMessage() + "\n");

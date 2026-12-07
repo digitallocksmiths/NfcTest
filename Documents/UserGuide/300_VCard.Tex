@@ -90,10 +90,10 @@ Each card has its own directory, named by its \gls{uid} as a hex string, which i
 
 A card can have a picture for the GUI to show, like the card art in a wallet application.
 It is a WebP image made by the host, which signs it so the application knows it is genuine (Appendix \ref{sect:AppxGraphic}).
-The signed file is named after the card it is for, \texttt{<UID>.webp.p7m}, and \RefFunc{GraphicSet} stores the image as \texttt{CardGraphic.webp} in that card's directory.
+The signed file is named after the card it is for, \texttt{<UID>.webp.p7m}, and \RefFunc{setGraphic} stores the image as \texttt{CardGraphic.webp} in that card's directory.
 The picture is not secret, so it is not encrypted, and it is kept apart from the card's image to reduce the image size and delays while decrypting the card contents.
 
-\RefFunc{GraphicGet} returns the picture for the GUI.
+\RefFunc{getGraphic} returns the picture for the GUI.
 A card without one gets a placeholder, a plain grey card marked ``No card image''.
 The placeholder is this file in the project:
 \begin{center}\small\texttt{app/src/main/resources/CardGraphicPlaceholder.png}\end{center}
@@ -147,7 +147,7 @@ The key pair is made for signing (SHA-256 with PKCS\#1 v1.5 or PSS padding) and 
 For OAEP, the mask generation function MGF1 also uses SHA-256 on Android 15 and later.
 Earlier versions of the Keystore only support SHA-1 for MGF1, so on those devices the key is created without the SHA-256 option and the sender must use SHA-1 for MGF1.
 These permissions are fixed when the key is generated: a phone updated to Android 15 later keeps a key that needs SHA-1.
-So the choice is recorded when the key is made, in \texttt{AppKeyMgf1.Txt} (\texttt{sha256} or \texttt{sha1}), and \RefFunc{AppKeyMgf1Get} reports it.
+So the choice is recorded when the key is made, in \texttt{AppKeyMgf1.Txt} (\texttt{sha256} or \texttt{sha1}), and \RefFunc{getAppKeyMgf1} reports it.
 When it is generated, the Keystore issues a self-signed X.509 certificate for the public key, with subject \texttt{CN=VCard Application Key} and a validity of 25 years.
 The certificate is exported in PEM format (Base64 text between \texttt{BEGIN CERTIFICATE} and \texttt{END CERTIFICATE} lines) to \texttt{AppCert.Cer} in the image root.
 If the file is missing, \RefFunc{Initialize} exports it again from the Keystore; the key pair is not regenerated.
@@ -248,7 +248,7 @@ The \textbf{CardEmulationService} (chapter \ref{chap:CardEmulationService}) hold
     \item \textbf{Service creation.} \RefFunc{Initialize} sets the image root and opens the Keystore.
     \item \textbf{Select.} The application \textsc{Select} is a warm reset.
           Any card already held is disposed of.
-          \RefFunc{ActiveCardIdGet} names the active card, and \RefFunc{FactoryImageLoad} loads it afresh.
+          \RefFunc{getActiveCardId} names the active card, and \RefFunc{FactoryImageLoad} loads it afresh.
           \RefFunc{Reset} clears the card's session state and \RefFunc{Select} builds its \gls{fci}.
     \item \textbf{Every other \gls{apdu}} is handed to \RefFunc{Dispatch}. The subclass saves its image with \RefFunc{ImageSave} when appropriate.
     \item \textbf{Deactivation.} \RefFunc{Dispose} scrubs the card's secrets and the service drops it.
