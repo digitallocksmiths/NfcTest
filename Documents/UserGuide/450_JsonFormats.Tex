@@ -1,9 +1,9 @@
 
 % JSON Card Image Formats.
-%   The JSON card descriptions: what ImageImportP7m reads and ImageExportP7m writes.
+%   The JSON card descriptions: what FactoryImageImportP7m reads and ImageExportP7m writes.
 %   Text to follow.
 
-JSON files are delivered to VCard via the  (\RefFunc{ImageImportP7m}) function.
+JSON files are delivered to VCard via the  (\RefFunc{FactoryImageImportP7m}) function.
 This same entry point is used to deliver a new card image and to update existing card images.
 
 Irrespective of the \gls{cmd} type being emulated, all VCard JSON images share some common tags.
@@ -50,7 +50,7 @@ It is expected that this type of image will be delivered once to VCard when a ne
 
 When this tag is \textbf{present}, the JSON file contains update records.
 The current card image must be at the same '\textsl{Age}' and is indicated here.
-\uline{If the Image and file indicate differing ages, the update is rejected}. See \RefFunc{ImageImportP7m} for details.
+\uline{If the Image and file indicate differing ages, the update is rejected}. See \RefFunc{FactoryImageImportP7m} for details.
 This mechanism prevents the replaying of historic updates.
 
 When updating a \gls{cmd} emulation, only the tag fields in need of update are required in the JSON description.
@@ -91,13 +91,18 @@ As per \texttt{szName}, a second protected string is provided for use by the GUI
   <Place holder for future capabilities expansion>.
 \end{center}
 
+\thought{
+Ask Stoyan about the existing CMD2 image.
 
+Aim to minimise the differences between this application's requirement (UID/Shell/Name/Title) and the image specific properties.
+
+}
 
 %=============================================================================================================== CMD11
 \section{Cmd11 JSON Tags} \label{sect:Cmd11JSONTags}
 
     This collection of Tags describes a \gls{cmd11} card image.
-    
+
     See ITSO's specification for the significance and role of these fields.
 
     \JsonSample[0.9]{CMD11 JSON}{fig:Cmd11Json}{CmdllTags.Json}

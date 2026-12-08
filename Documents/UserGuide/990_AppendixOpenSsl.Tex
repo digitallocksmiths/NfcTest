@@ -1,11 +1,11 @@
 
 % Appendix: OpenSSL procedures for the host side of .p7m card import.
 %   1. The host key pair and certificate, and building the certificate into the application.
-%   2. Making a .p7m card file (moved from ImageImportP7m in 400_VCardApi.Tex).
+%   2. Making a .p7m card file (moved from FactoryImageImportP7m in 400_VCardApi.Tex).
 %   3. Making a card graphic file (signed WebP, for setGraphic).
 %   4. Debugging a .p7m file (moved from the same place).
 
-A \texttt{.p7m} card file (\RefFunc{ImageImportP7m}) is signed by the host and encrypted to one phone's application key.
+A \texttt{.p7m} card file (\RefFunc{FactoryImageImportP7m}) is signed by the host and encrypted to one phone's application key.
 This appendix gives the OpenSSL commands for the host's side of that: making the host's key and building its certificate into the application, making a card file, making a card's picture, and finding out why a file is refused.
 The commands use OpenSSL 3.
 
@@ -216,7 +216,7 @@ The file is RSA-OAEP with SHA-256, MGF1 SHA-256 and AES-256-CBC, which OpenSSL r
 \texttt{card.json} has the card's image age as \texttt{iAge}, the number in its file name.
 Edit the members to change, leave \texttt{iAge} and \texttt{baUID} as they are, and remove members that should stay as they are, if wished.
 Then sign and encrypt it for the phone as any card file (section \ref{sect:AppxMakeP7m}).
-The phone applies it as an update only while the card is still at that age (\RefFunc{ImageImportP7m}): if a reader has used the card since the export, export it again and start from the new file.
+The phone applies it as an update only while the card is still at that age (\RefFunc{FactoryImageImportP7m}): if a reader has used the card since the export, export it again and start from the new file.
 
 
 % =================================================================================================================

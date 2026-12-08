@@ -1,27 +1,50 @@
 
 
+The Sodor Android application has been developed to demonstrate the Multi-card capable emulation of ITSO CMD11 media \cite{Itso:Part10}.
 
-CardEmulationService is a thin wrapper extending the HostApduService.
+The \gls{gui} within the application is a \uline{demonstrator}.
+Its purpose is to enable the user to exercise the internal features of the card emulation.
+Future, release versions, of applications using the VCard are expected to provide their own replacements for this component.
 
-
-VCard is a class that provides card emulation services to a HostApduService.
-
-
-
-
+\vspace{1em}
 
 
 
-Blah blah blah
 
-it's all about the \gls{nfc}.
-
-what bits do we have...
-How do they hang together?
 
 \input{Fig_Architecture.Tex}
 
 
+\section{VCard - short description}
+
+VCard is a Java class that provides card emulation services to a CardEmulationService and and applications MainActivity/GUI..
+
+VCard provides all the security and logic required to manage multiple card images.
+
+It provides the entry points for asynchronous access via the \gls{nfc} interface and for user friendly \gls{gui} based interaction with cards.
+
+VCard retains all its secrets within instances of itself and does not disclose them to the instance owners.
+
+
+
+\section{CardEmulationService - short description}
+
+CardEmulationService is a thin wrapper extending the Android's \gls{nfc} HostApduService\cite{alliance2014host}.
+
+It registers the NFC listener and the application's \gls{aid}.
+
+Upon activation by the reader, instantiates a VCard for the appropriate card image, then forwards all the \glspl{apdu} sent to it. 
+
+All card manipulation is performed by the VCard.
+
+
+\section{MainActivity - short description}
+
+Provides a human readable display of VCard's contents.
+
+The user can manually load, delete and select card images.
+
+The \gls{gui} also trackd the VCard use and maintains an up-to-date display of the currently selected card's contents.
 
 
 

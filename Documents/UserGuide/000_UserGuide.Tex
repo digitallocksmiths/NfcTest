@@ -27,16 +27,17 @@
 \newcommand{\DocumentCompany}{Digital Locksmiths Ltd.}
 
 \newcommand{\DocumentName}{Android CMD11 Emulation}
-\newcommand{\DocumentVersion}{1}
+\newcommand{\DocumentVersion}{2}
 
-\newcommand{\DocumentDay}{16}               % 1..31   no leading zeros.
-\newcommand{\DocumentMonth}{11}             % 1..12
+\newcommand{\DocumentDay}{7}                % 1..31   no leading zeros.
+\newcommand{\DocumentMonth}{12}             % 1..12
 \newcommand{\DocumentYear}{2026}            % four digits.
 
 
 % still need to manually fix the Change history.
 \newcommand{\DocHistory}{
  1  & 16/11/2026 & SK & Setup framework.             \\
+ 2  & 07/12/2026 & SK & First contents draft.        \\
 }
 
 %========================================================================================================================
@@ -158,16 +159,18 @@
 %\input{100_Reference.Tex}
 %
 \newpage
-\chapter{Glossary}                                       \label{chap:Glossary}
+\chapter{References}                                     \label{chap:References}
+
+\section{Glossary}                                       \label{sect:Glossary}
 %%%\printnoidxglossaries                      % without index
 \printglossary[title=, toctitle=]                        % needs makeglossaries between LaTeX runs: latexmkrc does it
 %%
-%\bibliographystyle{IEEEtran}
-%
-%\newpage
-%\section{Citations}
-%\patchcmd{\thebibliography}{\section*{\refname}}{}{}{}          % removes the "References" title
-%\bibliography{../CommonText/999_ItsoRefs}
+\bibliographystyle{IEEEtran}
+
+\newpage
+\section{Citations}                                      \label{sect:Citations}
+\patchcmd{\thebibliography}{\subsection{\refname}}{}{}{}        % removes the "References" title
+\bibliography{../Macros/SK_Refs}
 
 \label{LastPage}
 % that's all folks

@@ -570,7 +570,7 @@ public class MainActivity extends AppCompatActivity {
             vcard = null;
         }
         try {
-            VCard imported = VCard.ImageImportP7m(szP7mFilename);
+            VCard imported = VCard.FactoryImageImportP7m(szP7mFilename);
             String szId = imported.getCardId();
             if (imported.fUpdate) {                                                                 // an update: the active card stays as it is
                 NoteLead("Image update: " + imported.szFilename + " (card " + szId + ", now age " + imported.getImageAge() + ")\n");

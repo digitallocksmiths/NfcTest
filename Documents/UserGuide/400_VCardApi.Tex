@@ -49,7 +49,7 @@ The public methods are in two groups: \keyw{static} methods, called on the class
     \rowcolor[rgb]{ .863,  .902,  .945} \multicolumn{1}{|c|}{\textbf{Method}}  & \multicolumn{1}{c|}{\textbf{Purpose}}                      & \multicolumn{1}{c|}{\textbf{Ref}} \\    \hline
     \texttt{Initialize}         & Set the image root, open the Keystore, make the app key.    & \ref{sect:Initialize}         \\    \hline
     \texttt{FactoryImageLoad}   & Load a stored card.                                         & \ref{sect:FactoryImageLoad}   \\    \hline
-    \texttt{ImageImportP7m}     & Create and store a card from a signed, encrypted .p7m file. & \ref{sect:ImageImportP7m}     \\    \hline
+    \texttt{FactoryImageImportP7m}     & Create a new card, or update an existing card, from a signed, encrypted .p7m JSON file. & \ref{sect:FactoryImageImportP7m}     \\    \hline
     \texttt{ImageDelete}        & Delete a stored card, if its subclass allows it.            & \ref{sect:ImageDelete}        \\    \hline
     \texttt{getCardList}        & List the stored cards.                                      & \ref{sect:getCardList}        \\    \hline
     \texttt{getActiveCardId}    & Which card the service presents.                            & \ref{sect:getActiveCardId}    \\    \hline
@@ -109,8 +109,8 @@ If \texttt{szCardId} is \keyw{null}, names no stored card, or neither shadow can
 A \texttt{Cmd0} has nothing stored and cannot be saved or deleted.
 
 
-% ================================================================================================================= ImageImportP7m
-\SubPrototype{public static VCard}{ImageImportP7m}{\keyw{String} szP7mFilename}
+% ================================================================================================================= FactoryImageImportP7m
+\SubPrototype{public static VCard}{FactoryImageImportP7m}{\keyw{String} szP7mFilename}
 
 Imports a card.
 This is the only way a card reaches the phone: \uline{there is no raw JSON import}.
@@ -202,7 +202,7 @@ and finding out why a file is refused (section \ref{sect:AppxDebugP7m}).
 \SubPrototype{public String}{ImageExportP7m}{\keyw{String} szDirectory}
 
 Exports the card for the host's eyes only, and returns the path of the file it wrote.
-It is the close mirror of \RefFunc{ImageImportP7m}: the card's JSON description is signed by this application, then encrypted to the host, so only the host can read it, and the host can tell which phone it came from.
+It is the close mirror of \RefFunc{FactoryImageImportP7m}: the card's JSON description is signed by this application, then encrypted to the host, so only the host can read it, and the host can tell which phone it came from.
 
 \begin{center}
 \small
@@ -229,7 +229,7 @@ Appendix \ref{sect:AppxOpenExport} shows the OpenSSL commands required open it o
 \textbf{\texttt{iAge} and updates.}
 With \texttt{iAge} in it, the exported JSON is an update as it stands: it names the card and the age it was made for.
 The host may edit this and send it back to the phone suitably signed and encrypted.
-The GUI can apply the update via (\RefFunc{ImageImportP7m}); it applies only if the card has not been updated since the original export was generated.
+The GUI can apply the update via (\RefFunc{FactoryImageImportP7m}); it applies only if the card has not been updated since the original export was generated.
 
 The plain JSON exists only in memory, and its buffers are overwritten once the file is written.
 The exported file itself can be read only with the host's private key.
@@ -321,7 +321,7 @@ This is the name of its directory in the store and the value \RefFunc{setActiveC
 \SubPrototype{public int}{getImageAge}{}
 
 Returns the age of the card's image, as loaded (section \ref{sect:VCardImage}): it goes up by one each time the card is saved, and is 0 for a card never saved, such as a \texttt{Cmd0}.
-It is the value an update's \texttt{iAge} must match (\RefFunc{ImageImportP7m}), and the one \RefFunc{ImageExportP7m} writes.
+It is the value an update's \texttt{iAge} must match (\RefFunc{FactoryImageImportP7m}), and the one \RefFunc{ImageExportP7m} writes.
 It is the age when this instance was loaded or last saved.
 Since the background HostCardService may have saved the card since it was last loaded bu the GUI, reload the card for the current age.
 
@@ -340,7 +340,7 @@ Returns \keyw{null} if the certificate file cannot be read, for instance before 
 \SubPrototype{public static String}{getAppKeyMgf1}{}
 
 Returns the MGF1 digest that RSA-OAEP must use in a \texttt{.p7m} file for this phone, as OpenSSL names it: \texttt{sha256} or \texttt{sha1}.
-It is the value for openssl's \texttt{-keyopt rsa\_mgf1\_md:} parameter when making a \texttt{.p7m} file for \RefFunc{ImageImportP7m}.
+It is the value for openssl's \texttt{-keyopt rsa\_mgf1\_md:} parameter when making a \texttt{.p7m} file for \RefFunc{FactoryImageImportP7m}.
 
 The value depends on the Android version when the application key was made.
 When \RefFunc{Initialize} makes the key, it records the value in the file \texttt{AppKeyMgf1.Txt}.
@@ -373,7 +373,7 @@ The file is a CMS SignedData file made by the host (Appendix \ref{sect:AppxGraph
 \begin{itemize}
     \item Its name must be \texttt{<UID>.webp.p7m}, where \texttt{<UID>} is the identifier of a card the phone holds (\RefFunc{getCardId}). Upper or lower case hex both work.
     \item It must have exactly one signer, the host who's certificate is built into the application.
-            The same as for \RefFunc{ImageImportP7m}.
+            The same as for \RefFunc{FactoryImageImportP7m}.
             It is not encrypted.
     \item The signed content must be a WebP image that decodes, no larger than 1 MB.
 \end{itemize}
@@ -720,12 +720,12 @@ Throws \texttt{VirtualCardException} if the data is not valid.
 % ================================================================================================================= JsonParse
 \SubSubPrototype{protected abstract void}{JsonParse}{\keyw{JSONObject} json}
 
-Reads the subclass's members of a JSON card description, during \RefFunc{ImageImportP7m}, for a new card: one whose JSON has no \texttt{iAge}.
+Reads the subclass's members of a JSON card description, during \RefFunc{FactoryImageImportP7m}, for a new card: one whose JSON has no \texttt{iAge}.
 
 % ================================================================================================================= JsonMerge
 \SubSubPrototype{protected abstract void}{JsonMerge}{\keyw{JSONObject} json}
 
-Merges an update into a stored card, during \RefFunc{ImageImportP7m}, when the JSON has an \texttt{iAge}.
+Merges an update into a stored card, during \RefFunc{FactoryImageImportP7m}, when the JSON has an \texttt{iAge}.
 The card has been loaded from its image and the age checked; this method changes only what the JSON contains.
 A member present in the JSON replaces the card's, and an absent one is kept.
 It must not reset anything the JSON does not mention.
@@ -750,7 +750,7 @@ The other subclasses do not hold card data yet, so their \texttt{JsonMerge} does
 \SubSubPrototype{protected abstract void}{JsonExport}{\keyw{JSONObject} json}
 
 Writes the subclass's members into a JSON card description, during \RefFunc{ImageExportP7m}.
-The card's secrets are left out: for a CMD11 card, the four authentication keys (\texttt{mAuthDesKeyA}, \texttt{mAuthDesKeyB}, \texttt{mAuthPseudoKeyA}, \texttt{mAuthPseudoKeyB}) and \texttt{PasswordList}.
+The card's secrets are left out: for a CMD11 card, that is the authentication keys (\texttt{mAuthDesKeyA}, \texttt{mAuthDesKeyB}, \texttt{mAuthPseudoKeyA}, \texttt{mAuthPseudoKeyB}) and the \texttt{PasswordList}.
 
 
 % =================================================================================================================
@@ -813,9 +813,9 @@ Reads just a card's name and title, for \RefFunc{getCardList}. The card's secret
 % ================================================================================================================= ImageImportJsonObject
 \SubSubPrototype{private static VCard}{ImageImportJsonObject}{\keyw{JSONObject} json, \keyw{String} szSourceName}
 
-The second half of \RefFunc{ImageImportP7m}, once the file has been decrypted and verified: builds the subclass, reads the base class members, lets the subclass parse the rest, then saves the new card.
+The second half of \RefFunc{FactoryImageImportP7m}, once the file has been decrypted and verified: builds the subclass, reads the base class members, lets the subclass parse the rest, then saves the new card.
 It refuses, before building anything, a JSON without \texttt{baUID} or one whose \gls{uid} names a card already stored: a stored card must be deleted with \RefFunc{ImageDelete} before it can be replaced.
-A JSON with an \texttt{iAge} member is passed to \texttt{ImageUpdateJsonObject} instead, which loads the stored card, checks its age and \gls{shell}, merges the update with \RefFunc{JsonMerge} and saves it (\RefFunc{ImageImportP7m}).
+A JSON with an \texttt{iAge} member is passed to \texttt{ImageUpdateJsonObject} instead, which loads the stored card, checks its age and \gls{shell}, merges the update with \RefFunc{JsonMerge} and saves it (\RefFunc{FactoryImageImportP7m}).
 
 % ================================================================================================================= ImageRemove
 \SubSubPrototype{private static void}{ImageRemove}{\keyw{String} szCardId}

@@ -75,7 +75,7 @@ dependencies {
     implementation(libs.activity.ktx)
     implementation(libs.appcompat)
     implementation(libs.constraintlayout)
-    implementation(libs.bouncycastle.pkix)                  // CMS (.p7m) parsing for ImageImportP7m
+    implementation(libs.bouncycastle.pkix)                  // CMS (.p7m) parsing for FactoryImageImportP7m
     implementation(libs.material)
     testImplementation(libs.junit)
     androidTestImplementation(libs.espresso.core)

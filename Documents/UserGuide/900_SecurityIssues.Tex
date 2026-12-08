@@ -1,92 +1,56 @@
 
 
-\section{Key storage}
+\section{Key storage}                                     \label{sect:KeyStorageRisk}
 
-How safe are keys in the Android key store? What is the risk if a phone is rooted?
+The application's keys live in the Android key store, in the phone's secure hardware: a TEE or StrongBox (section \ref{sect:VCardKeyStrength}).
+On a normal phone this is about as safe as consumer devices get: the keys cannot be copied out, and other applications cannot use them.
 
-\thought{
-From Claude...
+A rooted phone changes that.
+Root still cannot copy a hardware-backed key, short of a rare flaw in the secure hardware itself, but it can run code as this application and so \emph{use} its keys: decrypt its card images, or sign on its behalf, while the attacker has the phone.
+A phone that keeps its keys in software only would be weaker still, which is why the application refuses to run on one.
 
-
-Where keys can live:
-
-StrongBox: a separate secure chip, such as the Titan M on Pixels or Samsung's secure element. This is the strongest option. Request it with .setIsStrongBoxBacked(true).
-TEE (Trusted Execution Environment): an isolated secure area of the main processor. Most modern phones use this by default.
-Software only: old or cheap devices and emulators. The key is encrypted on disk, but the protection is weak.
-
-You can check which one you got at runtime with KeyInfo.getSecurityLevel() on API 31+, or isInsideSecureHardware() on older versions.
-
-On a normal phone (not rooted), a hardware-backed key is very safe. The raw key never enters Android's memory, not even your app's. Other apps can't use your app's keys. A thief with the phone gets nothing out of it, especially if you also require user authentication.
-
-}
-
-\thought{
-
-On a rooted phone:
-
-Threat	Hardware-backed key	Software-only key
-Extracting the key (copying it off the device)	Very hard. Root controls Android but not the TEE or StrongBox. It would take a rare vulnerability in the secure hardware itself; such flaws have existed but are sophisticated and quickly patched.	Realistic. Root can read the encrypted key files and the keys protecting them.
-Using the key (getting it to sign things)	Realistic. Root can run code as your app or hook into it, then send signing requests. The key stays secret, but the attacker can sign anything while they control the phone.	Realistic
-
-So the main risk on a rooted phone is that the key gets used without permission. The attacker can't take it away, but they can sign with it while they're on the device.
-
-How to reduce the risk:
-
-Require the user for each use: .setUserAuthenticationRequired(true) combined with setUserAuthenticationParameters(...) or BiometricPrompt.
-The secure hardware itself enforces the fingerprint or PIN, so root can't skip it.
-This is the strongest protection against misuse.
-.setUnlockedDeviceRequired(true) (API 28+): the key works only while the phone is unlocked.
-StrongBox where available, for the strongest isolation.
-Key attestation, checked on the server. This matters most for your third party.
-The attestation chain, signed by Google's root certificate, reports:
-whether the key is in TEE, StrongBox or software, whether the bootloader is unlocked and whether the OS passed Verified Boot (rooting almost always means unlocking the bootloader), the OS patch level and which app created the key.
-
-The receiving side can then reject keys that aren't hardware-backed, or that come from unlocked or unverified devices. Root checks inside your app are easy to get around. Attestation is far more reliable because the secure hardware signs it, so the phone's operating system can't fake it.
-
-Play Integrity API is an extra check if you have a backend.
-Plan for compromise: keep certificates short-lived, have a way to revoke a device's certificate, and never treat one key as unlimited authority.
-
-In short: a hardware-backed key on a modern, unrooted phone is about as safe as consumer devices get. Root doesn't usually let an attacker steal it, but it can let them use it. Requiring user authentication per use limits that, and attestation lets the third party detect and refuse rooted or weak devices in the first place.
-
-}
+The ways to limit the risk:
+\begin{itemize}
+    \item \textbf{StrongBox} where the phone has it, for the strongest isolation (already tried first, section \ref{sect:VCardKeyStrength}).
+    \item \textbf{User authentication} or \textbf{unlocked-device} restrictions on a key, so the secure hardware refuses to use it without the owner; these need weighing against a card that must answer a reader quickly.
+    \item \textbf{Attestation}, checked by the host, to refuse rooted or weak phones in the first place (section \ref{sect:Attestation}).
+    \item \textbf{Limited trust} on the host: short-lived certificates, a way to revoke a phone, and no single key with unlimited authority.
+\end{itemize}
 
 
-\section{Attestation}
 
-Can an android application reliably detect whether it is on a rooted phone or a safe phone?
 
-\thought{
-from Claude...
-Not reliably, if the app checks by itself. A trustworthy result needs a check signed by the secure hardware and verified on a server, and even that isn't perfect.
 
-Why checks inside the app can't be trusted: typical checks look for an su binary, the Magisk app, test-keys builds, writable system folders and so on (libraries like RootBeer bundle these). The trouble is that root sits below your app. Current root tools (Magisk with Zygisk, DenyList and add-ons) specifically hide all of that from chosen apps, and an attacker can also hook your detection code so it always returns "safe". These checks catch casual users, but anyone determined gets past them easily.
 
-More reliable: checks signed by hardware and verified on a server.
 
-Play Integrity API: your app requests a verdict, Google signs it, and your server checks it. The device can't change the answer. The useful labels are:
-MEETS\_DEVICE\_INTEGRITY: a genuine, certified Android device that isn't obviously modified.
-MEETS\_STRONG\_INTEGRITY: also backed by hardware attestation and a recent security patch. This is the hardest one to fake.
-Key attestation (from the last answer): the attestation certificate chain for your key reports the bootloader lock state and the Verified Boot result, signed by keys inside the secure hardware. Your server checks that the chain ends in Google's root certificate and isn't on Google's revocation list.
-}
+\section{Attestation}                                     \label{sect:Attestation}
 
-\thought{
-Rooting almost always means unlocking the bootloader, and the secure hardware reports that whatever Android says. That makes these checks much stronger than anything done inside the app.
+The application cannot reliably tell by itself whether it is running on a rooted phone.
+Root sits below the application: current rooting tools hide themselves from chosen applications, and can change the result of any check the application makes.
+A rooted phone could then use the application's keys, or present its cards, while appearing genuine.
 
-Their limits:
+The dependable checks are those signed by the phone's secure hardware or by Google, and verified by the host rather than on the phone:
+\begin{itemize}
+    \item \textbf{Key attestation}\footnote{\url{https://developer.android.com/privacy-and-security/security-key-attestation}}: the certificate chain of a key made in the Android key store reports how the key is protected and whether the phone has been unlocked or modified.
+    \item \textbf{Play Integrity API}\footnote{\url{https://developer.android.com/google/play/integrity}}: a verdict, signed by Google, on whether the phone and the application are genuine.
+\end{itemize}
 
-Leaked attestation keys. Attackers sometimes obtain real device attestation keys from leaked firmware and use them to fake a "locked, verified" result on rooted phones. Google revokes those keys once they're found, so checking the revocation list matters. There can be a gap before revocation, though.
-Rare exploits in the secure hardware itself can defeat everything, but they're expensive and quickly patched.
-Some legitimate users fail: custom ROMs, phones without Google services, uncertified devices and very old phones.
-Timing: a phone can pass today and be rooted tomorrow. Check regularly, for example when you issue a certificate and before sensitive actions, not just once at install.
+Root-detection checks inside the application are only a quick filter, never a security boundary.
+Neither check above is perfect either, so the host should also limit what a compromised phone could do.
 
-Recommendation for your setup:
 
-Make the decision on the server, never in the app.
-Use key attestation when the third party accepts the device's certificate. Require a hardware-backed key, a locked bootloader and verified boot, and check revocation.
-Add Play Integrity (ideally requiring MEETS\_STRONG\_INTEGRITY) for sensitive actions.
-Add user authentication per key use, so a phone that slips through is still limited.
-Treat checks inside the app as a quick filter only, never as a security boundary.
 
-In short: no app can be sure by itself. Verdicts signed by the hardware and checked on your server make bypassing root detection hard and expensive. Design the system so that a phone that does get through can only do limited damage.
-}
+\section{Wallet applications and observe mode}            \label{sect:WalletObserveMode}
+
+On Android 15 and later the GUI notes at start up that background taps are blocked by the wallet application, and that the application should be kept open when tapping.
+
+Android 15 gives the phone's wallet application, such as Google Wallet, a privileged role, and adds an \gls{nfc} \emph{observe mode} in which the controller watches a reader's polling but does not answer it.
+Google Wallet turns observe mode on so that it decides when the phone answers a reader; only the wallet itself, or an application in the foreground that makes itself the preferred service, can turn it off.
+
+So, while this application is in the background, a reader may get no response from this application: the \gls{hce} service never receives the SELECT, and no error is reported anywhere, even though the \gls{aid} is registered correctly.
+
+When testing on Android 15 or later, keep the application open on the screen during a tap.
+Earlier Android versions are not affected.
+
+The behaviour comes from the platform and the wallet application, so it may differ between Android releases and phone makers.
 

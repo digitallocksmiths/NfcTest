@@ -130,7 +130,7 @@ public abstract class VCard {
     private           int         iAgeB = 0;                            // The age of Image B
 
     public            String      szFilename        = null;             // Name of the file we've read JSON stuff from.
-    public            boolean     fUpdate           = false;            // ImageImportP7m: true if the file updated a stored card (it had iAge)
+    public            boolean     fUpdate           = false;            // FactoryImageImportP7m: true if the file updated a stored card (it had iAge)
     public            Shell       shell;
 
     // ==================================================
@@ -628,7 +628,7 @@ public abstract class VCard {
     // ===============================================
     // ImageImportJsonObject:
     //      build, parse and store a card from its JSON
-    //      description, once ImageImportP7m has
+    //      description, once FactoryImageImportP7m has
     //      decrypted and verified it. Refused if a card
     //      with the same UID is already stored: it must
     //      be deleted first (Delete), so its DeletePolicy
@@ -757,7 +757,7 @@ public abstract class VCard {
 
 
     // ===============================================
-    // ImageImportP7m:
+    // FactoryImageImportP7m:
     //      import a card: its JSON description arrives
     //      in a CMS (.p7m) file, signed by the host key,
     //      then encrypted to the application key.
@@ -772,7 +772,7 @@ public abstract class VCard {
     //      the host signature verifies, and the JSON
     //      parses.
     // ===============================================
-    public static VCard ImageImportP7m(String szP7mFilename) throws VirtualCardException {
+    public static VCard FactoryImageImportP7m(String szP7mFilename) throws VirtualCardException {
         File   file   = new File(szP7mFilename);
         byte[] baFile = FileReadAll(file);
 
@@ -963,7 +963,7 @@ public abstract class VCard {
     // ===============================================
     // ImageExportP7m:
     //      export the card for the host: the mirror
-    //      of ImageImportP7m. Its JSON description,
+    //      of FactoryImageImportP7m. Its JSON description,
     //      with the image age as "iAge", is signed by
     //      the application key, then encrypted to the
     //      host key.

@@ -6,7 +6,7 @@
 The GUI is a single screen, \textbf{MainActivity}.
 It manages the store of cards held by the application, shows the active card and its ITSO data, and reports reader sessions as they happen.
 It does all of this through the public API of the \textbf{VCard} class (section \ref{sect:VCardApi}).
-It never sends \glspl{apdu} to a card: that is the \gls{hce} service's job (chapter \ref{chap:CardEmulationService}).
+It never sends \glspl{apdu} to a card: that is the \gls{hce} service's responsibility (chapter \ref{chap:CardEmulationService}).
 
 
 % =================================================================================================================
@@ -25,7 +25,7 @@ From top to bottom in portrait (figure \ref{fig:GuiScreen}):
           The card's \gls{isrn} is overlaid, centred, along the top (section \ref{sect:GuiItsoProfile}), and its title (\RefFunc{getTitle}) along the bottom.
           With more than one card stored, the picture is the top of a stack, with the next two cards peeking out behind it.
           While a reader session is active, the picture has a thick red border (section \ref{sect:GuiSessions}).
-    \item \textbf{Log.} A scrolling text box for messages and the card's \gls{ipe} table.
+    \item \textbf{Log Window.} A scrolling text box for messages and the card's \gls{ipe} table.
     \item \textbf{Buttons.} Import P7M, Export P7M, Export Cert, Delete and Close (section \ref{sect:VCardGui}).
 \end{itemize}
 \end{minipage}\hfill
@@ -37,6 +37,7 @@ From top to bottom in portrait (figure \ref{fig:GuiScreen}):
 \end{minipage}
 \medskip
 
+\pagebreak
 In landscape the picture sits above the buttons on one side, with the log beside them (figure \ref{fig:GuiScreenLandscape}).
 
 \begin{center}                                              % not a float: it stays straight after the text
@@ -46,7 +47,7 @@ In landscape the picture sits above the buttons on one side, with the log beside
 
 
 % =================================================================================================================
-\section{The card page}                                  \label{sect:GuiCardPage}
+\section{The Log Window}                                  \label{sect:GuiCardPage}
 
 Each time a card is shown, the log is cleared and starts afresh with that card's page:
 \begin{enumerate}
@@ -63,12 +64,34 @@ Each time a card is shown, the log is cleared and starts afresh with that card's
     \item \textbf{The \gls{ipe} list} (section \ref{sect:GuiItsoProfile}).
     \item \textbf{Notes.} Any other messages from the action that showed the card, after a blank line.
 \end{enumerate}
-The log is scrolled to the top, so the card is what the user sees first.
 
-A card is shown at start up, after an import, a swipe or a deletion, and after a reader session ends (section \ref{sect:GuiSessions}).
-The actions that show a card would lose their messages if they printed them before the page, as the log is cleared.
-So they hold them instead, and the page prints them in its place: an import's messages under the card, before the \gls{ipe} list, and the rest as notes at the foot, such as the identifier of a deleted card or an error loading a card.
-At start up, the notes are the service's \gls{aid} list and, on Android 15 and later, the warning about wallet applications.
+
+A fresh view of a card is shown at start up, after an import, a swipe or a deletion, and after a reader session ends (section \ref{sect:GuiSessions}).
+
+
+\begin{center}
+\fcolorbox{black}{yellow!20}{
+    \begin{minipage}{0.9\linewidth}
+
+    On Android 15 and later, a warning has been added regarding interaction with the wallet applications (section \ref{sect:WalletObserveMode}).
+
+    \begin{itemize}
+      \item Android 15 changes the rules: it gives the wallet app special status (the "wallet role") and adds observe mode. 
+        In observe mode the phone's NFC chip only watches a reader's polling and doesn't answer it. 
+        An app that wants to answer has to switch observe mode off.
+      \item Google Wallet uses observe mode: it turns it on so it can decide when the phone answers a reader. 
+        While it's on, a reader may get no response from the phone. 
+        Then CardEmulationService never receives the reader's commands, even if the ITSO AID is registered correctly.
+      \item A foreground app can get round it: an app on screen can make itself the preferred service and take the tap. 
+        Hence the advice to keep the app open.
+      \item Effect on testing: with the app in the background, taps on an Android 15+ phone with a wallet app can fail with no error anywhere.
+        It looks like an AID or emulation fault, but it isn't one. 
+        On Android 14 and earlier the note isn't shown.
+    \end{itemize}
+
+    \end{minipage}}
+\end{center}
+
 
 Messages from actions that do not show a card, such as Export P7M, Export Cert, a cancelled deletion or a refused action, are added to the end of the page as they happen.
 When the screen is rotated, Android rebuilds the activity and the GUI puts the old log back; the page is not printed a second time.
@@ -106,7 +129,7 @@ It then reads the card's ITSO profile and prints the card's page in the log (sec
 \begin{tabular}{|l|p{9em}|p{23em}|}
     \hline
     \rowcolor[rgb]{ .863,  .902,  .945} \textbf{Action} & \textbf{VCard calls} & \textbf{Notes} \\    \hline
-    Import P7M   & \RefFunc{ImageImportP7m}, \RefFunc{setActiveCardId}, \RefFunc{setGraphic}
+    Import P7M   & \RefFunc{FactoryImageImportP7m}, \RefFunc{setActiveCardId}, \RefFunc{setGraphic}
                  & The picker lists only the \texttt{.json.p7m} files in the application's public folder, so card graphic files (\texttt{.webp.p7m}) are not offered.
                    A new card becomes the active card.
                    An update (a file with \texttt{iAge}) does not change the active card: if it updated the active card, that card is shown with its changes; if it updated another card, the active card is shown as before, and the update reaches the other card's image only.
@@ -120,7 +143,7 @@ It then reads the card's ITSO profile and prints the card's page in the log (sec
                    With no card stored there is nothing to export, and the log says so. \\    \hline
     Export Cert  & \RefFunc{getAppPublicKey}, \RefFunc{getAppKeyMgf1}
                  & Writes the application key's certificate to \texttt{AppCert.Cer} in the public folder, replacing an earlier export.
-                   A host needs it to make \texttt{.p7m} files for this phone (\RefFunc{ImageImportP7m}).
+                   A host needs it to make \texttt{.p7m} files for this phone (\RefFunc{FactoryImageImportP7m}).
                    The log shows the MGF1 setting the host must use, e.g.\ \texttt{-keyopt rsa\_mgf1\_md:sha1}. \\    \hline
     Delete       & \RefFunc{getCardList}, \RefFunc{ImageDelete}
                  & Lists the stored cards, the active one marked, and deletes the one the user picks; \texttt{ImageDelete} judges it on its current stored image.
@@ -240,7 +263,7 @@ When it returns, in \texttt{onResume}, it re-registers with the service and coll
           The count is saved with the log when the screen is rotated, so the rebuilt GUI knows how old the restored page is.
     \item \textbf{Nothing missed.} Nothing happens: the page, with any messages added to it, stays as it is.
 \end{itemize}
-If a session ended unheard and another is now in progress, the GUI locks and waits for that session's end. 
+If a session ended unheard and another is now in progress, the GUI locks and waits for that session's end.
 At which point the card reloads regardless.
 
 
