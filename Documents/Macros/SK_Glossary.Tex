@@ -13,9 +13,18 @@
 \newcommand \Dotfill {\unskip\nobreak\cleaders \hb@xt@ .88em{\hss .\hss }\hskip 1.5em plus 1fill\nobreak}  % at least 1.5em of dots, and no line break before them or before the page number
 \makeatother
 
+% Page list layout:
+%   the dots and the page list stay on the line that ends the description (\Dotfill);
+%   a list too long for that line may break after a comma (\GlsNumberSep), at a cost, never inside a number or range;
+%   after such a break the rest of the list starts with fill glue, so it sits against the right margin
+%   (the -fill/+fill pair cancels out when there is no break; \null keeps the +fill from being dropped at the line start);
+%   when nothing fits, \emergencystretch lets the description's last lines space out rather than run into the margin.
+\newcommand \GlsNumberSep {,\penalty 5000 \hskip 0pt plus -1fill\null\nobreak\hskip 0pt plus 1fill\nobreak\ }
+
 \makeglossaries
 \renewcommand*\glspostdescription{\Dotfill}
-\renewcommand*\glossaryentrynumbers[1]{\mbox{#1}}                % keep the page list on one line: it never breaks after a comma
+\renewcommand*\glossaryentrynumbers[1]{\emergencystretch 3em\relax #1}
+\renewcommand*\delimN{\GlsNumberSep}
 
 %==============================================================================
 
