@@ -33,6 +33,7 @@ import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import java.security.cert.Certificate;
 import java.util.Calendar;
+import java.util.Collections;
 import javax.security.auth.x500.X500Principal;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStoreException;
@@ -101,8 +102,11 @@ public abstract class VCard {
 
     // Image Filenames/identifiers
     static final String szKeyStore   = "AndroidKeyStore";
-    static final String szFileNameA  = "VCardImageA";
-    static final String szFileNameB  = "VCardImageB";
+    static final String szFileNameA  = "VCardImageA";                   // the latest image
+    static final String szFileNameB  = "VCardImageB";                   // the one before: used only if A can't be read
+    static final String szFileNameTmp = "VCardImage.tmp";               // a save in progress: never read
+    static final String szImageKeyName = "VCardImage";                  // image key alias: <card id>.VCardImage.<age>: a new key every save
+    static final int    iImageHeaderSize = 4;                           // bytes of plain age at the start of an image file
     static final String szActiveCard = "ActiveCard";                    // file in the image root holding the active card's id
     static final String szImageCipher = "AES/GCM/NoPadding";            // image file encryption
     static final int    iGcmIvSize    = 12;                             // bytes of IV at the start of an image file
@@ -116,18 +120,17 @@ public abstract class VCard {
 
     // Key storage: try StrongBox first? (see GenerateStrongest)
     static final boolean fStrongBoxRsaKeys   = true;                    // application key: rarely used, so StrongBox's speed doesn't matter
-    static final boolean fStrongBoxImageKeys = true;                    // image keys: used on every SELECT and save. StrongBox is slow:
-                                                                        //      set false if transactions time out (keys then go to the TEE)
+    static final boolean fStrongBoxImageKeys = false;                   // image keys: used on every SELECT and save. StrongBox is too slow
+                                                                        //      for that (unacceptably so on a Pixel 8 Pro): they go to the TEE
 
 
     // Shared by all cards                                              // one key store and one image root per app
     private   static  String      szImageRoot;                          // each card lives in szImageRoot/<UID as hex>/
-    private   static  KeyStore    keyStore;                             // The key storage for the images: one key per card per shadow.
+    private   static  KeyStore    keyStore;                             // The key storage for the images: a new key per save; A's and B's live.
 
     // Image save/restore variables                                     // per card
     protected         Nvm         nvm;                                  // The memory storage for this card's image (null until first saved).
-    private           int         iAgeA = 0;                            // The age of Image A
-    private           int         iAgeB = 0;                            // The age of Image B
+    private           boolean     fImageAValid = false;                 // loaded from A: the next save may move A to B. Not if A was unreadable.
 
     public            String      szFilename        = null;             // Name of the file we've read JSON stuff from.
     public            boolean     fUpdate           = false;            // FactoryImageImportP7m: true if the file updated a stored card (it had iAge)
@@ -173,12 +176,22 @@ public abstract class VCard {
 
     // ===============================================
     // Image keys:
-    //      every card has its own key for each shadow,
-    //      held in the AndroidKeyStore under the alias
-    //      <card id>.VCardImageA|B
+    //      every save of a card makes a new key, held
+    //      in the AndroidKeyStore under the alias
+    //      <card id>.VCardImage.<age>
+    //      The age is in plain at the start of the
+    //      image file, so the file names its own key
+    //      wherever it is renamed to. A card has two
+    //      live keys, A's and B's; the save that makes
+    //      a new one deletes the others, so an old copy
+    //      of an image can never be decrypted again.
     // ===============================================
-    private static String KeyAlias(String szCardId, short AorB) {
-        return szCardId + "." + ((AorB == Shadow.A) ? szFileNameA : szFileNameB);
+    private static String KeyAlias(String szCardId, int iAge) {
+        return KeyAliasPrefix(szCardId) + iAge;
+    }
+
+    private static String KeyAliasPrefix(String szCardId) {                                         // all of a card's image keys start with this
+        return szCardId + "." + szImageKeyName + ".";
     }
 
     private static String KeyCardId(Nvm cardNvm) {                                                  // the card directory's name is the card id
@@ -220,9 +233,24 @@ public abstract class VCard {
         }
     }
 
-    private static void KeysDelete(String szCardId) {                                               // both shadows' keys
-        KeyDelete(KeyAlias(szCardId, Shadow.A));
-        KeyDelete(KeyAlias(szCardId, Shadow.B));
+    private static void ImageKeysPrune(String szCardId, int... aiKeep) {                            // delete the card's image keys, except those for the ages given
+        String szPrefix = KeyAliasPrefix(szCardId);
+        List<String> doomed = new ArrayList<>();
+        try {
+            for (String szAlias : Collections.list(keyStore.aliases())) {                           // collect first: don't delete while enumerating
+                if (!szAlias.startsWith(szPrefix)) { continue; }
+                boolean fKeep = false;
+                for (int iAge : aiKeep) { if (szAlias.equals(KeyAlias(szCardId, iAge))) { fKeep = true; } }
+                if (!fKeep) { doomed.add(szAlias); }
+            }
+        }
+        catch (KeyStoreException e) {
+            Log.d(TAG, "ImageKeysPrune: " + szCardId + ": " + e.getMessage());
+        }
+        for (String szAlias : doomed) {
+            KeyDelete(szAlias);
+            Log.d(TAG, "ImageKeysPrune: deleted " + szAlias);
+        }
     }
 
 
@@ -541,88 +569,106 @@ public abstract class VCard {
         return new Cmd0();
     }
 
-    private static VCard ImageLoad(Nvm cardNvm) {                                                   // null if neither shadow holds a valid image
-        int[]      aiAge  = new int[2];
-        ByteBuffer buffer = ImageNewest(cardNvm, aiAge);                                            // buffer will have has the four byte age extracted already
-        if (buffer != null) {
+    // ===============================================
+    // Image files:
+    //      A is the latest image, B the one before.
+    //      A load reads A, and B only if A is missing,
+    //      fails to decrypt or fails to parse.
+    //      A save writes the new image, under a new
+    //      key, to a temporary file, then renames A to
+    //      B and the temporary file to A, then deletes
+    //      the keys neither names (see
+    //      FileWriteEncryptedBuffer).
+    // ===============================================
+    private static final short[] aImageOrder = { Shadow.A, Shadow.B };                              // the order a load tries the files in
+
+    private static VCard ImageLoad(Nvm cardNvm) {                                                   // null if neither A nor B holds a valid image
+        int[] aiAge = new int[1];
+        for (short AorB : aImageOrder) {
+            ByteBuffer buffer = FileReadEncryptedBuffer(cardNvm, AorB, aiAge);
+            if (buffer == null) { continue; }
             try {
-                byte[] baShell = DeserializeByteArray(buffer);                                      // We need the Shell to know what version of VCard subclass to build.
-                VCard vc = Construct(baShell);                                                      //      the shell picks the subclass
+                int    iAgeFile = aiAge[0];                                                         // the image's age, from its file's header
+                byte[] baShell  = DeserializeByteArray(buffer);                                     // We need the Shell to know what version of VCard subclass to build.
+                VCard  vc       = Construct(baShell);                                               //      the shell picks the subclass
                 vc.baShell = baShell;                                                               //      now fill in its interesting stuff.
-                vc.baName  = DeserializeByteArray(buffer);                                          //                  Name;
-                vc.baTitle = DeserializeByteArray(buffer);                                          //                  Title;
-                vc.baUID = DeserializeByteArray(buffer);                                            //                  baUID;
-                vc.ImageDeserialize(buffer);                                                        //                  CM image data
-                vc.nvm   = cardNvm;
-                vc.iAgeA = aiAge[0];
-                vc.iAgeB = aiAge[1];
-                vc.iAge  = Math.max(aiAge[0], aiAge[1]);
+                vc.ImageParse(buffer);
+                vc.nvm          = cardNvm;
+                vc.iAge         = iAgeFile;
+                vc.fImageAValid = (AorB == Shadow.A);
                 return vc;
             }
             catch (Exception e) {
-                Log.d(TAG, "ImageLoad: parser failed");                                             // in development, we use 'get' exceptions to recognize faulty images
+                Log.d(TAG, "ImageLoad: image " + ImageFileName(AorB) + " parser failed");           // in development, we use 'get' exceptions to recognize faulty images
             }
         }
         return null;
     }
 
-    protected void ImageReload() {
-        int[]      aiAge  = new int[2];
-        ByteBuffer buffer = ImageNewest(nvm, aiAge);                                                // buffer will have has the four byte age extracted already
-        if (buffer != null) {
+    protected void ImageReload() {                                                                  // unchanged if neither A nor B can be read
+        int[] aiAge = new int[1];
+        for (short AorB : aImageOrder) {
+            ByteBuffer buffer = FileReadEncryptedBuffer(nvm, AorB, aiAge);
+            if (buffer == null) { continue; }
             try {
-                baShell = DeserializeByteArray(buffer);                                             //      now fill in its interesting stuff.
-                baName  = DeserializeByteArray(buffer);                                             //                  Name;
-                baTitle = DeserializeByteArray(buffer);                                             //                  Title;
-                baUID   = DeserializeByteArray(buffer);                                             //                  baUID;
-                ImageDeserialize(buffer);                                                           //                  CM image data
-                iAgeA   = aiAge[0];
-                iAgeB   = aiAge[1];
-                iAge    = Math.max(aiAge[0], aiAge[1]);
+                int iAgeFile = aiAge[0];                                                            // the image's age, from its file's header
+                baShell      = DeserializeByteArray(buffer);                                        //      now fill in its interesting stuff.
+                ImageParse(buffer);
+                iAge         = iAgeFile;
+                fImageAValid = (AorB == Shadow.A);
+                return;
             }
             catch (Exception e) {
-                Log.d(TAG, "ReloadImage: parser failed");                                             // in development, we use 'get' exceptions to recognize faulty images
+                Log.d(TAG, "ImageReload: image " + ImageFileName(AorB) + " parser failed");         // in development, we use 'get' exceptions to recognize faulty images
             }
         }
     }
 
+    private void ImageParse(ByteBuffer buffer) throws Exception {                                   // the rest of an image, after its age and shell
+        baName  = DeserializeByteArray(buffer);                                                     //                  Name;
+        baTitle = DeserializeByteArray(buffer);                                                     //                  Title;
+        baUID   = DeserializeByteArray(buffer);                                                     //                  baUID;
+        ImageDeserialize(buffer);                                                                   //                  CM image data
+    }
 
-    private static ByteBuffer ImageNewest(Nvm cardNvm, int[] aiAge) {                               // the newer of the A/B shadows, positioned after its age
-        ByteBuffer bufferA = FileReadEncryptedBuffer(cardNvm, Shadow.A);
-        ByteBuffer bufferB = FileReadEncryptedBuffer(cardNvm, Shadow.B);
-        aiAge[0] = aiAge[1] = 0;
-        if ((bufferA != null) && (bufferA.remaining() >= 4)) { aiAge[0] = bufferA.getInt();  }      // read the images Age (first 4 bytes)
-        if ((bufferB != null) && (bufferB.remaining() >= 4)) { aiAge[1] = bufferB.getInt();  }
-        if ((aiAge[0] == 0) && (aiAge[1] == 0)) { return null; }
-        return (aiAge[0] > aiAge[1]) ? bufferA : bufferB;
+    private static String ImageFileName(short AorB) {
+        switch (AorB) {
+            case Shadow.A:  return szFileNameA;
+            case Shadow.B:  return szFileNameB;
+            default:        throw new IllegalStateException("ImageFileName: Unexpected value: " + AorB);
+        }
     }
 
 
     // ===============================================
     // ImageSave:
     //      serialize the current image,
-    //      encrypt it and save it.
+    //      encrypt it under a new key and save it as A,
+    //      the previous A becoming B.
+    //      The new age is one more than any the card
+    //      has, in memory or in its files, so a new
+    //      key alias is never one already in use.
     //      For VCard and its subclasses only: a card
     //      saves when its data is final (e.g. a
     //      CMD11 COMMIT), never on wake-up or close.
     // ===============================================
     protected void ImageSave() throws VirtualCardException {
         if (nvm == null) { nvm = new Nvm(szImageRoot + getCardId()); }                              // first save: the card's directory is named by its UID
-        int iImageSize = 4 +                                                                        // iAge
-                         SerializeOverhead + baShell.length +                                       // baShell
+        int iAgeNew = Math.max(iAge, Math.max(FileAge(nvm, Shadow.A), FileAge(nvm, Shadow.B))) + 1;
+        int iImageSize = SerializeOverhead + baShell.length +                                       // baShell (the age is in the file header)
                          SerializeOverhead + baName.length +                                        // baName
                          SerializeOverhead + baTitle.length +                                       // baTitle
                          SerializeOverhead + baUID.length +                                         // baUID
                          getImageSize();                                                            // CM specific image size
         ByteBuffer buffer = ByteBuffer.allocate(iImageSize);                                        // accumulator for the saved image  super+sub+crc
-        buffer.putInt(++iAge);                                                                      // Add super's elements first.  iAge +
-        SerializeByteArray(buffer, baShell);                                                        //                              baShell.
+        SerializeByteArray(buffer, baShell);                                                        // Add super's elements first.  baShell.
         SerializeByteArray(buffer,baName);                                                          //                              baName.
         SerializeByteArray(buffer,baTitle);                                                         //                              baTitle.
         SerializeByteArray(buffer, baUID);                                                          //                              baUID.
         ImageSerialize(buffer);                                                                     // next let the subclass serialize its image
-        if (iAgeA > iAgeB) { iAgeB = iAge; FileWriteEncryptedBuffer(nvm, Shadow.B, buffer); }       // helper for encrypting and saving the image
-        else               { iAgeA = iAge; FileWriteEncryptedBuffer(nvm, Shadow.A, buffer); }
+        FileWriteEncryptedBuffer(nvm, buffer, iAgeNew, fImageAValid);                               // A goes to B only if it holds the image this card came from
+        iAge         = iAgeNew;
+        fImageAValid = true;
     }
 
     // ===============================================
@@ -659,7 +705,7 @@ public abstract class VCard {
             vc.JsonParse(jsonCardImage);                                                            // let it parse itself
 
             vc.nvm = new Nvm(szImageRoot + vc.getCardId());                                         // parsing went well: create this UID's directory
-            KeysDelete(vc.getCardId());                                                             // any stray keys for this UID go: the new image gets fresh ones
+            ImageKeysPrune(vc.getCardId());                                                         // any stray keys for this UID go: the new image gets a fresh one
             vc.ImageSave();                                                                         // Now save the new one.
 
             vc.szFilename = szSourceName;
@@ -702,8 +748,9 @@ public abstract class VCard {
     //              taken);
     //          the JSON does not parse.
     //      Members present in the JSON replace the card's;
-    //      absent ones are kept. The card keeps its image
-    //      keys, and the save makes it one age older.
+    //      absent ones are kept. The save makes it one
+    //      age older, under a new image key, as any
+    //      save does.
     // ===============================================
     private static VCard ImageUpdateJsonObject(JSONObject jsonCardImage, String szSourceName) throws VirtualCardException {
         byte[] baUid = DecodeJsonByteArray(jsonCardImage, "baUID");
@@ -738,7 +785,7 @@ public abstract class VCard {
             if (jsonCardImage.has("szTitle")) { vc.setTitle(jsonCardImage.getString("szTitle")); }
             vc.JsonMerge(jsonCardImage);                                                            // the subclass merges its members
 
-            vc.ImageSave();                                                                         // age + 1, over the older shadow
+            vc.ImageSave();                                                                         // age + 1, as A: the old A becomes B
             vc.szFilename = szSourceName;
             vc.fUpdate    = true;
             fDone = true;
@@ -1175,37 +1222,50 @@ public abstract class VCard {
     //
 
     public static class CardInfo {                                                                  // what the card stack needs
-        public final String szCardId;
-        public final String szName;
-        public final String szTitle;
-        CardInfo(String szCardId, String szName, String szTitle) { this.szCardId = szCardId; this.szName = szName; this.szTitle = szTitle; }
+        public final String  szCardId;
+        public final String  szName;
+        public final String  szTitle;
+        public final boolean fReadable;                                                             // false: neither A nor B can be read; name and title unknown
+        CardInfo(String szCardId, String szName, String szTitle, boolean fReadable) {
+            this.szCardId = szCardId; this.szName = szName; this.szTitle = szTitle; this.fReadable = fReadable;
+        }
     }
 
-    public static ArrayList<CardInfo> getCardList() {                                                  // all stored cards, in id order
+    public static ArrayList<CardInfo> getCardList() {                                               // the readable stored cards, in id order
+        return getCardList(false);
+    }
+
+    public static ArrayList<CardInfo> getCardList(boolean fUnreadable) {                            // fUnreadable: unreadable cards too, so they can be deleted
         ArrayList<CardInfo> cards = new ArrayList<>();
         File[] dirs = new File(szImageRoot).listFiles(File::isDirectory);
         if (dirs == null) { return cards; }
         Arrays.sort(dirs);
         for (File dir : dirs) {
             CardInfo info = ImagePeek(dir.getName());
-            if (info != null) { cards.add(info); }
+            if      (info != null) { cards.add(info); }
+            else if (fUnreadable)  { cards.add(new CardInfo(dir.getName(), "Unreadable card", "", false)); }
         }
         return cards;
     }
 
     private static CardInfo ImagePeek(String szCardId) {                                            // read just the name and title, no secrets
-        ByteBuffer buffer = ImageNewest(new Nvm(szImageRoot + szCardId), new int[2]);
-        if (buffer == null) { return null; }
-        try {
-            byte[] baShell = DeserializeByteArray(buffer);
-            byte[] baName  = DeserializeByteArray(buffer);
-            byte[] baTitle = DeserializeByteArray(buffer);
-            return new CardInfo(szCardId, new String(baName,  StandardCharsets.UTF_8).trim(),
-                                          new String(baTitle, StandardCharsets.UTF_8).trim());
+        Nvm cardNvm = new Nvm(szImageRoot + szCardId);
+        int[] aiAge = new int[1];
+        for (short AorB : aImageOrder) {                                                            // A, or B if A can't be read
+            ByteBuffer buffer = FileReadEncryptedBuffer(cardNvm, AorB, aiAge);
+            if (buffer == null) { continue; }
+            try {
+                DeserializeByteArray(buffer);                                                       // the shell
+                byte[] baName  = DeserializeByteArray(buffer);
+                byte[] baTitle = DeserializeByteArray(buffer);
+                return new CardInfo(szCardId, new String(baName,  StandardCharsets.UTF_8).trim(),
+                                              new String(baTitle, StandardCharsets.UTF_8).trim(), true);
+            }
+            catch (Exception e) {
+                Log.d(TAG, "ImagePeek: image " + ImageFileName(AorB) + " parser failed");
+            }
         }
-        catch (Exception e) {
-            return null;
-        }
+        return null;
     }
 
     public static String getActiveCardId() {                                                        // null if none chosen yet
@@ -1240,6 +1300,11 @@ public abstract class VCard {
     //      Loading the card for use (FactoryImageLoad, as the service does on
     //      SELECT) voids its token, so a card that may have changed while the
     //      user was asked is not deleted.
+    //      A card that cannot be read (neither A nor B decrypts and parses,
+    //      e.g. its key is lost) has no policy to ask, and could otherwise
+    //      never be deleted, nor its UID imported again. It is treated as ASK:
+    //      the user always confirms. Anyone able to make a card unreadable can
+    //      already delete its files, so this opens nothing new.
     //
     public enum DeletePolicy {
         OK,                                                                                         // delete without asking
@@ -1256,13 +1321,17 @@ public abstract class VCard {
         if ((dir == null) || !dir.isDirectory()) {                                                  // no id (e.g. the CMD0 stand-in), or no such card
             throw new VirtualCardException("There is no stored card to delete.");
         }
-        VCard card = ImageLoad(new Nvm(dir.getPath()));                                             // the subclass decides, so load the card to ask it
-        if (card == null) {                                                                         // its policy cannot be read, so it cannot be honoured
-            throw new VirtualCardException("Card " + szCardId + " cannot be read, so it cannot be deleted.");
+        VCard        card = ImageLoad(new Nvm(dir.getPath()));                                      // the subclass decides, so load the card to ask it
+        String       szCard;
+        DeletePolicy policy;
+        if (card == null) {                                                                         // unreadable: no policy to ask, so the user decides
+            szCard = szCardId;
+            policy = DeletePolicy.ASK;
+        } else {
+            szCard = card.getName() + ": " + card.getTitle() + " (" + szCardId + ")";
+            policy = card.DeleteCheck();
+            card.Dispose();                                                                         // only the policy was needed: scrub the secrets now
         }
-        String       szCard = card.getName() + ": " + card.getTitle() + " (" + szCardId + ")";
-        DeletePolicy policy = card.DeleteCheck();
-        card.Dispose();                                                                             // only the policy was needed: scrub the secrets now
         switch (policy) {
             case OK:
                 DeleteTokenVoid(szCardId);
@@ -1303,7 +1372,7 @@ public abstract class VCard {
             new Nvm(dir.getPath()).WipeDirectory();                                                 //      don't let Nvm recreate it, just tidy up below
             if (!dir.delete()) { Log.d(TAG, "ImageRemove: directory not removed"); }
         }
-        KeysDelete(szCardId);                                                                       // the image's keys go with it
+        ImageKeysPrune(szCardId);                                                                   // the image's keys go with it
         if (szCardId.equals(getActiveCardId())) {                                                   // the default card has gone: promote another, if any
             ArrayList<CardInfo> cards = getCardList();
             if (cards.isEmpty()) {
@@ -1500,27 +1569,32 @@ public abstract class VCard {
 
     // ===============================================
     // FileReadEncryptedBuffer:
-    //      Read an image file with the appropriate key.
-    //      decrypt it and convert it to a ByteBuffer.
+    //      Read image file A or B, decrypt it with the
+    //      key its header names and convert it to a
+    //      ByteBuffer. aiAge[0] gets the image's age.
+    //      null if it is missing or doesn't decrypt.
+    //      File = age(4) : IV(12) : ciphertext : tag(16)
     // ===============================================
-    private static ByteBuffer FileReadEncryptedBuffer(Nvm cardNvm, short AorB)  {
+    private static ByteBuffer FileReadEncryptedBuffer(Nvm cardNvm, short AorB, int[] aiAge)  {
 
         byte[]      baBuffer;
         SecretKey   key;
 
-        switch (AorB) {
-            case Shadow.A:  baBuffer = cardNvm.Read(szFileNameA);                                              // Read the encrypted file
-                break;
-            case Shadow.B:  baBuffer = cardNvm.Read(szFileNameB);
-                break;
-            default:        throw new IllegalStateException("FileReadEncryptedBuffer: Unexpected value: " + AorB);
-        }
-
+        baBuffer = cardNvm.Read(ImageFileName(AorB));                                               // Read the encrypted file
         if (baBuffer == null) {
-            Log.d(TAG, "FileReadEncryptedBuffer: File not found");
+            Log.d(TAG, "FileReadEncryptedBuffer: File not found: " + ImageFileName(AorB));
             return null;
         }
-        String szAlias = KeyAlias(KeyCardId(cardNvm), AorB);
+        if (baBuffer.length < iImageHeaderSize + iGcmIvSize + iGcmTagSize) {
+            Log.d(TAG, "FileReadEncryptedBuffer: File too short: " + ImageFileName(AorB));
+            return null;
+        }
+        int iAgeFile = ByteBuffer.wrap(baBuffer, 0, iImageHeaderSize).getInt();                     // plain, but authenticated: it is in the AAD
+        if (iAgeFile <= 0) {
+            Log.d(TAG, "FileReadEncryptedBuffer: Bad age: " + ImageFileName(AorB));
+            return null;
+        }
+        String szAlias = KeyAlias(KeyCardId(cardNvm), iAgeFile);                                    // the key this file was saved with
         try {
             key = getKey(szAlias, false);                                                           // reading never creates a key
         }
@@ -1528,53 +1602,66 @@ public abstract class VCard {
             key = null;
         }
         if (key == null) {                                                                          // no key: the image cannot be decrypted
-            Log.d(TAG, "FileReadEncryptedBuffer: Key not found");
+            Log.d(TAG, "FileReadEncryptedBuffer: Key not found: " + szAlias);
             return null;
         }
 
-        if (baBuffer.length < iGcmIvSize + iGcmTagSize) {
-            Log.d(TAG, "FileReadEncryptedBuffer: File too short");
-            return null;
-        }
-        try {                                                                                       // file = IV : ciphertext : tag
+        try {
             Cipher cipher = Cipher.getInstance(szImageCipher);
-            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(iGcmTagSize * 8, baBuffer, 0, iGcmIvSize));
-            cipher.updateAAD(szAlias.getBytes(StandardCharsets.UTF_8));                             // the file must belong to this card and shadow
-            baBuffer = cipher.doFinal(baBuffer, iGcmIvSize, baBuffer.length - iGcmIvSize);          // decrypted image; a bad tag throws
+            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(iGcmTagSize * 8, baBuffer, iImageHeaderSize, iGcmIvSize));
+            cipher.updateAAD(szAlias.getBytes(StandardCharsets.UTF_8));                             // the file must belong to this card, at this age
+            int iOffset = iImageHeaderSize + iGcmIvSize;
+            baBuffer = cipher.doFinal(baBuffer, iOffset, baBuffer.length - iOffset);                // decrypted image; a bad tag throws
         }
         catch (GeneralSecurityException | ProviderException e) {
-            Log.d(TAG, "FileReadEncryptedBuffer: Decrypt failed: " + e.getMessage());
+            Log.d(TAG, "FileReadEncryptedBuffer: Decrypt failed: " + ImageFileName(AorB) + ": " + e.getMessage());
             return null;
         }
 
+        aiAge[0] = iAgeFile;
         return ByteBuffer.wrap(baBuffer);
+    }
+
+    // FileAge: the age in image file A's or B's header, without decrypting it. 0 if none.
+    private static int FileAge(Nvm cardNvm, short AorB) {
+        byte[] baFile = cardNvm.Read(ImageFileName(AorB));
+        if ((baFile == null) || (baFile.length < iImageHeaderSize)) { return 0; }
+        return Math.max(0, ByteBuffer.wrap(baFile, 0, iImageHeaderSize).getInt());
     }
 
     // ===============================================
     // FileWriteEncryptedBuffer:
-    //      append the checksum and encrypt the buffer.
-    //      Then save it to the appropriate file.
+    //      encrypt the buffer under a new key and save
+    //      it as image A, at age iAge.
     //
-    //      AES-GCM with the card's key for this shadow.
-    //      The Keystore picks a fresh random IV for
-    //      every save, so the key can be reused safely.
-    //      The key alias is the AAD, binding the file
-    //      to its card and shadow.
-    //      File = IV(12) : ciphertext : tag(16)
+    //      AES-GCM with a key made for this save alone,
+    //      alias <card id>.VCardImage.<iAge>. The alias
+    //      is the AAD, binding the file to its card and
+    //      age. The age goes in plain at the start of
+    //      the file, so a load can find the key.
+    //      File = age(4) : IV(12) : ciphertext : tag(16)
+    //
+    //      The new image is written to a temporary file
+    //      and synced to storage, then A is renamed to
+    //      B and the temporary file to A. Each rename
+    //      replaces its target in one atomic step, so
+    //      a crash leaves A, or no A and the last
+    //      image as B: never a half-written A or B.
+    //      fRotateA false (A missing or unreadable when
+    //      the card was loaded): A is replaced and B,
+    //      the last good image, is kept.
+    //      Last, every key of the card's that neither
+    //      A nor B names is deleted: the old B's, and
+    //      any left by a save that failed part way.
+    //      Only then is an old image beyond recovery.
     // ===============================================
-    private static void FileWriteEncryptedBuffer(Nvm cardNvm, short AorB, ByteBuffer buffer) throws VirtualCardException {
-        String      szFilename;
+    private static void FileWriteEncryptedBuffer(Nvm cardNvm, ByteBuffer buffer, int iAge, boolean fRotateA) throws VirtualCardException {
         SecretKey   key;
 
-        switch (AorB) {
-            case Shadow.A: szFilename = szFileNameA;                                              // Write the encrypted file
-                break;
-            case Shadow.B: szFilename = szFileNameB;
-                break;
-            default:        throw new IllegalStateException("FileWriteEncryptedBuffer: Unexpected value: " + AorB);
-        }
-        String szAlias = KeyAlias(KeyCardId(cardNvm), AorB);
-        key = getKey(szAlias, true);                                                                // this card's key for this shadow, made on first save
+        String szCardId = KeyCardId(cardNvm);
+        String szAlias  = KeyAlias(szCardId, iAge);
+        KeyDelete(szAlias);                                                                         // left by a save that failed? Never reuse it
+        key = getKey(szAlias, true);                                                                // a new key, for this save alone
 
         byte[] baBlob = buffer.array();                                                             // construction is complete
         byte[] baFile;
@@ -1584,9 +1671,11 @@ public abstract class VCard {
             cipher.updateAAD(szAlias.getBytes(StandardCharsets.UTF_8));
             byte[] baIv     = cipher.getIV();
             byte[] baCipher = cipher.doFinal(baBlob);                                               // ciphertext : tag
-            baFile = new byte[baIv.length + baCipher.length];
-            arraycopy(baIv,     0, baFile, 0,           baIv.length);
-            arraycopy(baCipher, 0, baFile, baIv.length, baCipher.length);
+            baFile = ByteBuffer.allocate(iImageHeaderSize + baIv.length + baCipher.length)
+                               .putInt(iAge)                                                        // age : IV : ciphertext : tag
+                               .put(baIv)
+                               .put(baCipher)
+                               .array();
         }
         catch (GeneralSecurityException | ProviderException e) {
             Log.d(TAG, "FileWriteEncryptedBuffer: Encrypt failed: " + e.getMessage());
@@ -1595,7 +1684,12 @@ public abstract class VCard {
         finally {
             Scrub(baBlob);                                                                          // don't leave the plain image to the GC
         }
-        cardNvm.Write(szFilename, baFile);                                                          // Write the encrypted file
+        cardNvm.Write(szFileNameTmp, baFile);                                                       // the new image, synced to storage
+        if (fRotateA && cardNvm.Exists(szFileNameA)) {
+            cardNvm.Rename(szFileNameA, szFileNameB);                                               // the latest becomes the one before
+        }
+        cardNvm.Rename(szFileNameTmp, szFileNameA);                                                 // the new image is the latest
+        ImageKeysPrune(szCardId, FileAge(cardNvm, Shadow.A), FileAge(cardNvm, Shadow.B));           // only A's and B's keys survive
     }
 
     protected static final byte SerializeOverhead = (byte)5;                                     // sentinel (1) + length (4) per serialised array

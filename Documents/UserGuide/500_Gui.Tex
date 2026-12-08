@@ -147,7 +147,8 @@ It then reads the card's ITSO profile and prints the card's page in the log (sec
                    The log shows the MGF1 setting the host must use, e.g.\ \texttt{-keyopt rsa\_mgf1\_md:sha1}. \\    \hline
     Delete       & \RefFunc{getCardList}, \RefFunc{ImageDelete}
                  & Lists the stored cards, the active one marked, and deletes the one the user picks; \texttt{ImageDelete} judges it on its current stored image.
-                   For a card that is not empty, \texttt{ImageDelete} returns a token; the GUI asks the user to confirm, warning that the deletion is final and cannot be undone, and on \textit{Delete} passes the token back to finish.
+                   Cards that cannot be read are listed too, as \texttt{<UID> (unreadable)}, so they can be removed.
+                   For a card that is not empty, or cannot be read, \texttt{ImageDelete} returns a token; the GUI asks the user to confirm, warning that the deletion is final and cannot be undone, and on \textit{Delete} passes the token back to finish.
                    A refusal is reported in a dialog from the exception's message.
                    Afterwards the active card, which may now be another one, or a \texttt{Cmd0}, is loaded and shown.
                    Refused while a reader session is active (section \ref{sect:GuiSessions}). \\    \hline

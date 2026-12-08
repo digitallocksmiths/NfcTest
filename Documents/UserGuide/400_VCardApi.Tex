@@ -102,10 +102,10 @@ Throws \texttt{VirtualCardException} if the Keystore cannot be opened or the app
 % ================================================================================================================= FactoryImageLoad
 \SubPrototype{public static VCard}{FactoryImageLoad}{\keyw{String} szCardId}
 
-Loads the newer valid shadow copy of the card \texttt{szCardId} and returns an instance of the subclass its \gls{shell} specifies.
+Loads the card \texttt{szCardId}, from image A, or from B if A cannot be read (section \ref{sect:VCardImageFiles}), and returns an instance of the subclass its \gls{shell} specifies.
 
 It never fails for want of a card.
-If \texttt{szCardId} is \keyw{null}, names no stored card, or neither shadow can be decrypted and parsed, it returns a \texttt{Cmd0}, a dummy substitute card.
+If \texttt{szCardId} is \keyw{null}, names no stored card, or neither image can be decrypted and parsed, it returns a \texttt{Cmd0}, a dummy substitute card.
 A \texttt{Cmd0} has nothing stored and cannot be saved or deleted.
 
 
@@ -201,8 +201,11 @@ and finding out why a file is refused (section \ref{sect:AppxDebugP7m}).
 % ================================================================================================================= ImageExportP7m
 \SubPrototype{public String}{ImageExportP7m}{\keyw{String} szDirectory}
 
-Exports the card for the host's eyes only, and returns the path of the file it wrote.
+Exports relevant details from the card for the host's eyes only, and returns the path of the file it wrote.
 It is the close mirror of \RefFunc{FactoryImageImportP7m}: the card's JSON description is signed by this application, then encrypted to the host, so only the host can read it, and the host can tell which phone it came from.
+
+The Authentication keys and the sector passwords are not included in the exported card image.
+
 
 \begin{center}
 \small
@@ -222,7 +225,7 @@ It is the close mirror of \RefFunc{FactoryImageImportP7m}: the card's JSON descr
 \textbf{The file.}
 It is written, DER encoded, to \texttt{szDirectory} as \texttt{<UID>\_<iAge>.json.p7m}: the card's identifier (\RefFunc{getCardId}) and its image age.
 The age changes every time the card is saved, so each export of a changed card has a new name, and re-exporting an unchanged card replaces the earlier file.
-The GUI passes the application's public folder.
+The GUI provides the application's public folder, \texttt{szDirectory}.
 
 Appendix \ref{sect:AppxOpenExport} shows the OpenSSL commands required open it on the host.
 
@@ -231,19 +234,20 @@ With \texttt{iAge} in it, the exported JSON is an update as it stands: it names 
 The host may edit this and send it back to the phone suitably signed and encrypted.
 The GUI can apply the update via (\RefFunc{FactoryImageImportP7m}); it applies only if the card has not been updated since the original export was generated.
 
-The plain JSON exists only in memory, and its buffers are overwritten once the file is written.
-The exported file itself can be read only with the host's private key.
-However the decrypted JSON contains no secrets so the \uline{host need take no special precautions to protect the extracted JSON}.
-
 Throws \texttt{VirtualCardException} if the JSON cannot be built, the application key or the host certificate is missing, signing or encryption fails, or the file cannot be written.
 
 
 % ================================================================================================================= getCardList
 \SubPrototype{public static ArrayList<CardInfo>}{getCardList}{}
+\AlsoPrototype{public static ArrayList<CardInfo>}{getCardList}{\keyw{boolean} fUnreadable}
 
 Returns one \texttt{CardInfo} for each stored card with a readable image, in identifier order.
-A \texttt{CardInfo} holds just what the GUI's card stack needs: \texttt{szCardId}, \texttt{szName} and \texttt{szTitle}.
+A \texttt{CardInfo} holds just what the GUI needs: \texttt{szCardId}, \texttt{szName}, \texttt{szTitle} and \texttt{fReadable}.
 Only those fields are decoded; the card's secrets are not parsed.
+
+With \texttt{fUnreadable} set, cards that cannot be read are listed too, with \texttt{fReadable} false, the name ``Unreadable card'' and an empty title.
+That is for deleting them (\RefFunc{ImageDelete}): an unreadable card can be neither used nor replaced until it is deleted.
+The first form leaves them out, so the card stack, and the choice of a new active card after a deletion, only ever see cards that can be loaded.
 
 
 % ================================================================================================================= getActiveCardId
@@ -286,7 +290,12 @@ The first form, \texttt{ImageDelete(szCardId)}, acts on the policy:
 \end{tabular}
 \end{center}
 
-It also throws \texttt{VirtualCardException} if \texttt{szCardId} is \texttt{null} or unknown, or the card's image cannot be read.
+It also throws \texttt{VirtualCardException} if \texttt{szCardId} is \texttt{null} or unknown.
+
+\textbf{A card that cannot be read}, neither image A nor B (for example, because its key has been lost), has no policy to ask.
+It is treated as \texttt{ASK}: the user always confirms.
+Without this, such a card could never be deleted, and its \gls{uid} could never be imported again.
+It opens nothing new: anyone able to make a card unreadable can already delete its files.
 
 \textbf{Confirming with the token.}
 A non-zero token means the user must confirm.
@@ -518,8 +527,9 @@ That is how \textbf{CardEmulationService} calls \RefFunc{Reset}, \RefFunc{Select
 % ================================================================================================================= ImageSave
 \SubSubPrototype{protected void}{ImageSave}{}
 
-Serialises the card, base class fields then the subclass's, encrypts it and writes it over the older shadow (section \ref{sect:VCardImage}).
-The first save of a new card creates its directory and its image keys.
+Serialises the card, base class fields then the subclass's, encrypts it under a new image key and saves it as image A, the previous A becoming B (sections \ref{sect:VCardImageFiles} and \ref{sect:VCardEncryption}).
+The new age is one more than the highest the card has, in memory or in either file.
+The first save of a new card creates its directory.
 The plain text buffer is scrubbed once it has been encrypted.
 
 A card saves only when its data is final: for \gls{cmd11}, at the end of a successful \textsc{Commit}.
@@ -531,9 +541,9 @@ Throws \texttt{VirtualCardException} if the image cannot be encrypted or written
 % ================================================================================================================= ImageReload
 \SubSubPrototype{protected void}{ImageReload}{}
 
-Reloads the newer valid shadow into this instance, discarding any changes made since the last save.
+Reloads image A, or B if A cannot be read, into this instance, discarding any changes made since the last save.
 \gls{cmd11} uses it when a \textsc{Commit} fails, so that a rejected session leaves no trace.
-If neither shadow can be read, the instance is left unchanged.
+If neither image can be read, the instance is left unchanged.
 
 % ================================================================================================================= AppPrivateKey
 \SubSubPrototype{protected static PrivateKey}{AppPrivateKey}{}
@@ -774,12 +784,13 @@ Methods to determine the appropriate card image to use.
     \rowcolor[rgb]{ .863,  .902,  .945} \multicolumn{1}{|c|}{\textbf{Method}}  & \multicolumn{1}{c|}{\textbf{Purpose}}       & \multicolumn{1}{c|}{\textbf{Ref}} \\    \hline
     \texttt{Construct}                 & Build the subclass for a \gls{shell}.                        & \ref{sect:Construct}              \\    \hline
     \texttt{ImageLoad}                  & Load a card from its directory.                              & \ref{sect:ImageLoad}              \\    \hline
-    \texttt{ImageNewest}                & Pick the newer shadow.                                       & \ref{sect:ImageNewest}            \\    \hline
+    \texttt{ImageParse}, \texttt{ImageFileName} & Image helpers.                                       & \ref{sect:ImageParse}             \\    \hline
     \texttt{ImagePeek}                  & Read just a card's name and title.                           & \ref{sect:ImagePeek}              \\    \hline
     \texttt{ImageImportJsonObject}      & Store a card from its decrypted JSON.                        & \ref{sect:ImageImportJsonObject}  \\    \hline
     \texttt{ImageRemove}                & Remove a card's files and keys.                              & \ref{sect:ImageRemove}            \\    \hline
-    \texttt{FileReadEncryptedBuffer}    & Read and decrypt one shadow.                                 & \ref{sect:FileReadEncryptedBuffer}  \\    \hline
-    \texttt{FileWriteEncryptedBuffer}   & Encrypt and write one shadow.                                & \ref{sect:FileWriteEncryptedBuffer} \\    \hline
+    \texttt{FileReadEncryptedBuffer}    & Read and decrypt image A or B.                               & \ref{sect:FileReadEncryptedBuffer}  \\    \hline
+    \texttt{FileAge}                    & An image file's age, without decrypting it.                  & \ref{sect:FileAge}                \\    \hline
+    \texttt{FileWriteEncryptedBuffer}   & Encrypt and save a new image A.                              & \ref{sect:FileWriteEncryptedBuffer} \\    \hline
     \texttt{HexString}                  & A byte array as hex (card identifiers).                      & \ref{sect:HexString}              \\    \hline
     \end{tabular}%
   \label{tab:VCardPrivate}%
@@ -794,20 +805,23 @@ Builds the subclass the \gls{shell}'s \gls{fvc} calls for (table \ref{tab:VCardS
 % ================================================================================================================= ImageLoad
 \SubSubPrototype{private static VCard}{ImageLoad}{\keyw{Nvm} cardNvm}
 
-Loads a card from its directory: picks the newer shadow with \RefFunc{ImageNewest}, builds the subclass from its \gls{shell}, then reads the base class fields and lets the subclass read the rest.
-Returns \keyw{null} if neither shadow holds a valid image.
+Loads a card from its directory: decrypts image A, builds the subclass from its \gls{shell}, then reads the base class fields and lets the subclass read the rest.
+If A is missing, does not decrypt or does not parse, it does the same with B (section \ref{sect:VCardImageFiles}).
+It notes which image it used, so that the next save keeps B if A was bad.
+Returns \keyw{null} if neither holds a valid image.
 
-% ================================================================================================================= ImageNewest
-\SubSubPrototype{private static ByteBuffer}{ImageNewest}{\keyw{Nvm} cardNvm, \keyw{int[]} aiAge}
+% ================================================================================================================= ImageParse
+\SubSubPrototype{private void}{ImageParse}{\keyw{ByteBuffer} buffer}
+\AlsoPrototype{private static String}{ImageFileName}{\keyw{short} AorB}
 
-Decrypts both shadows and returns the one with the greater age, positioned just after its age.
-The two ages are returned in \texttt{aiAge}; a shadow that cannot be read counts as age 0.
-Returns \keyw{null} if neither can be read.
+\texttt{ImageParse} reads the rest of a decrypted image, after its \gls{shell}: name, title, \gls{uid}, then the subclass's data (\RefFunc{ImageDeserialize}).
+\texttt{ImageFileName} gives the file name of image A or B.
 
 % ================================================================================================================= ImagePeek
 \SubSubPrototype{private static CardInfo}{ImagePeek}{\keyw{String} szCardId}
 
-Reads just a card's name and title, for \RefFunc{getCardList}. The card's secrets are not parsed.
+Reads just a card's name and title, from A or else B, for \RefFunc{getCardList}. The card's secrets are not parsed.
+Returns \keyw{null} if neither image can be read.
 
 
 % ================================================================================================================= ImageImportJsonObject
@@ -824,18 +838,32 @@ Carries out a deletion that \RefFunc{ImageDelete} has allowed: removes the card'
 If the directory has already gone (say, while the user was being asked), it still removes the keys and promotes another card.
 
 % ================================================================================================================= FileReadEncryptedBuffer
-\SubSubPrototype{private static ByteBuffer}{FileReadEncryptedBuffer}{\keyw{Nvm} cardNvm, \keyw{short} AorB}
+\SubSubPrototype{private static ByteBuffer}{FileReadEncryptedBuffer}{\keyw{Nvm} cardNvm, \keyw{short} AorB, \keyw{int[]} aiAge}
 
-Reads one shadow and decrypts it with that shadow's image key (section \ref{sect:VCardImage}).
-Returns \keyw{null} if the file or the key is missing, or the GCM tag does not verify.
+Reads image A or B, and decrypts it with the key its age names, \texttt{<UID>.VCardImage.<age>} (section \ref{sect:VCardEncryption}).
+The age goes in \texttt{aiAge[0]}.
+Returns \keyw{null} if the file or the key is missing, the age is not positive, or the GCM tag does not verify.
 It never creates a key.
 
-% ================================================================================================================= FileWriteEncryptedBuffer
-\SubSubPrototype{private static void}{FileWriteEncryptedBuffer}{\keyw{Nvm} cardNvm, \keyw{short} AorB, \keyw{ByteBuffer} buffer}
+% ================================================================================================================= FileAge
+\SubSubPrototype{private static int}{FileAge}{\keyw{Nvm} cardNvm, \keyw{short} AorB}
 
-Encrypts the image with the shadow's key, creating the key on first use, and writes \texttt{\gls{iv} : ciphertext : tag}.
+The age at the start of image A or B, read without decrypting it; 0 if the file is missing or too short.
+\RefFunc{ImageSave} uses it to choose the next age, and \RefFunc{FileWriteEncryptedBuffer} to know which keys to keep.
+
+% ================================================================================================================= FileWriteEncryptedBuffer
+\SubSubPrototype{private static void}{FileWriteEncryptedBuffer}{\keyw{Nvm} cardNvm, \keyw{ByteBuffer} buffer, \keyw{int} iAge, \keyw{boolean} fRotateA}
+
+Saves a new image A, as section \ref{sect:VCardImageFiles} describes:
+\begin{enumerate}
+    \item deletes any key already named \texttt{<UID>.VCardImage.<iAge>}, left by a failed save, and makes a new one (\RefFunc{getKey});
+    \item encrypts the image and writes \texttt{age : \gls{iv} : ciphertext : tag} to \texttt{VCardImage.tmp}, synced to storage;
+    \item renames A to B, if \texttt{fRotateA} is set and A exists, then the temporary file to A;
+    \item deletes every key of the card's that neither A nor B names (\texttt{ImageKeysPrune}, section \ref{sect:KeyDelete}).
+\end{enumerate}
+\texttt{fRotateA} is clear when the card was loaded from B because A could not be read: A is then replaced and B kept.
 The plain text buffer is scrubbed.
-Throws \texttt{VirtualCardException} if encryption or the write fails.
+Throws \texttt{VirtualCardException} if encryption, the write or a rename fails.
 
 % ================================================================================================================= HexString
 \SubSubPrototype{private static String}{HexString}{\keyw{byte[]} ba}
@@ -856,9 +884,9 @@ Not accessible to subclasses or other classes.
     \begin{tabular}{|p{15em}|p{16em}|l|}
     \hline
     \rowcolor[rgb]{ .863,  .902,  .945} \multicolumn{1}{|c|}{\textbf{Method}}  & \multicolumn{1}{c|}{\textbf{Purpose}}       & \multicolumn{1}{c|}{\textbf{Ref}} \\    \hline
-    \texttt{KeyAlias}, \texttt{KeyCardId} & Image key aliases.                                         & \ref{sect:KeyAlias}               \\    \hline
+    \texttt{KeyAlias}, \texttt{KeyAliasPrefix}, \texttt{KeyCardId} & Image key aliases.                & \ref{sect:KeyAlias}               \\    \hline
     \texttt{getKey}                     & Fetch, or create, an image key.                              & \ref{sect:getKey}                 \\    \hline
-    \texttt{KeyDelete}, \texttt{KeysDelete} & Delete keys.                                             & \ref{sect:KeyDelete}              \\    \hline
+    \texttt{KeyDelete}, \texttt{ImageKeysPrune} & Delete keys.                                         & \ref{sect:KeyDelete}              \\    \hline
     \texttt{AppKeyEnsure}               & Make the application key and its certificate.                & \ref{sect:AppKeyEnsure}           \\    \hline
     \texttt{Mgf1ForNewKey}              & The MGF1 digest a key made now accepts.                      & \ref{sect:Mgf1ForNewKey}          \\    \hline
     \texttt{GenerateStrongest}          & Generate a key in the strongest storage.                     & \ref{sect:GenerateStrongest}      \\    \hline
@@ -870,10 +898,12 @@ Not accessible to subclasses or other classes.
 \end{table}%
 
 % ================================================================================================================= KeyAlias
-\SubSubPrototype{private static String}{KeyAlias}{\keyw{String} szCardId, \keyw{short} AorB}
+\SubSubPrototype{private static String}{KeyAlias}{\keyw{String} szCardId, \keyw{int} iAge}
+\AlsoPrototype{private static String}{KeyAliasPrefix}{\keyw{String} szCardId}
 \AlsoPrototype{private static String}{KeyCardId}{\keyw{Nvm} cardNvm}
 
-\texttt{KeyAlias} gives the alias of a card's image key for one shadow, \texttt{<UID>.VCardImageA} or \texttt{B}.
+\texttt{KeyAlias} gives the alias of the key for a card's image of one age, \texttt{<UID>.VCardImage.<age>}.
+\texttt{KeyAliasPrefix} gives \texttt{<UID>.VCardImage.}, which all of a card's image keys start with.
 \texttt{KeyCardId} gives the card identifier from its directory's name.
 
 % ================================================================================================================= getKey
@@ -889,9 +919,11 @@ Returns \keyw{null} if the key is missing and not created.
 
 % ================================================================================================================= KeyDelete
 \SubSubPrototype{private static void}{KeyDelete}{\keyw{String} szAlias}
-\AlsoPrototype{private static void}{KeysDelete}{\keyw{String} szCardId}
+\AlsoPrototype{private static void}{ImageKeysPrune}{\keyw{String} szCardId, \keyw{int...} aiKeep}
 
-Delete one Keystore entry, or both of a card's image keys.
+\texttt{KeyDelete} deletes one Keystore entry.
+\texttt{ImageKeysPrune} deletes all of a card's image keys except those for the ages in \texttt{aiKeep}.
+A save keeps A's and B's; deleting or re-importing a card keeps none.
 
 % ================================================================================================================= AppKeyEnsure
 \SubSubPrototype{private static void}{AppKeyEnsure}{}

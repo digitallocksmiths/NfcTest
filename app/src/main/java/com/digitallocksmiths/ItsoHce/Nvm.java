@@ -5,8 +5,8 @@ import android.util.Log;
 
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.FileReader;
-import java.io.FileWriter;
 import java.io.IOException;
 
 // NvmFile.java
@@ -42,18 +42,26 @@ public class Nvm {
         Log.d(TAG, "Write: " + szFilename);
 
         byte[] data = (baFileContents != null) ? baFileContents : new byte[0];
-        String base64Str = Base64.encodeToString(data, Base64.NO_WRAP);
+        byte[] baBase64 = Base64.encode(data, Base64.NO_WRAP);
 
-        File file = new File(szImageDir + szFilename);
-        try {
-            file.createNewFile();
-            FileWriter writer = new FileWriter(file);
-            writer.write(base64Str);
-            writer.close();
+        try (FileOutputStream stream = new FileOutputStream(szImageDir + szFilename)) {          // creates or truncates
+            stream.write(baBase64);
+            stream.getFD().sync();                                                                  // on the flash before anyone renames it
         } catch (IOException e) {
             throw new VCard.VirtualCardException("Error writing file: " + szFilename);
         }
+    }
 
+    // Rename: replaces any existing szTo, in one atomic step (rename(2) on the same file system).
+    public void Rename(String szFrom, String szTo) throws VCard.VirtualCardException {
+        Log.d(TAG, "Rename: " + szFrom + " -> " + szTo);
+        if (!new File(szImageDir + szFrom).renameTo(new File(szImageDir + szTo))) {
+            throw new VCard.VirtualCardException("Error renaming file: " + szFrom + " to " + szTo);
+        }
+    }
+
+    public boolean Exists(String szFilename) {
+        return new File(szImageDir + szFilename).isFile();
     }
 
     public byte[] Read(String szFilename)  {                                                        // Load from file

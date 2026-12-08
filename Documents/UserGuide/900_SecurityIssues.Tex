@@ -1,5 +1,8 @@
 
 
+Issues that a non-demo version of the card application needs to consider.
+
+
 \section{Key storage}                                     \label{sect:KeyStorageRisk}
 
 The application's keys live in the Android key store, in the phone's secure hardware: a TEE or StrongBox (section \ref{sect:VCardKeyStrength}).
@@ -11,7 +14,8 @@ A phone that keeps its keys in software only would be weaker still, which is why
 
 The ways to limit the risk:
 \begin{itemize}
-    \item \textbf{StrongBox} where the phone has it, for the strongest isolation (already tried first, section \ref{sect:VCardKeyStrength}).
+    \item \textbf{StrongBox} where the phone has it, for the strongest isolation. The application key uses it already; the image keys use the TEE, as StrongBox is too slow for them (section \ref{sect:VCardKeyStrength}).
+    \item \textbf{A new image key for every save}, with the old keys deleted, so a copy of a card's files cannot be decrypted or put back later (section \ref{sect:VCardEncryption}). This is already done.
     \item \textbf{User authentication} or \textbf{unlocked-device} restrictions on a key, so the secure hardware refuses to use it without the owner; these need weighing against a card that must answer a reader quickly.
     \item \textbf{Attestation}, checked by the host, to refuse rooted or weak phones in the first place (section \ref{sect:Attestation}).
     \item \textbf{Limited trust} on the host: short-lived certificates, a way to revoke a phone, and no single key with unlimited authority.

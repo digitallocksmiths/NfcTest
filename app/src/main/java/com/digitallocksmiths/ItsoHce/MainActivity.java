@@ -715,7 +715,7 @@ public class MainActivity extends AppCompatActivity {
     public void DeleteButton(View v) {
         Log.d(TAG, "BUTTONS: User tapped the DeleteButton");
         if (SessionRefuses("Delete")) return;
-        ArrayList<VCard.CardInfo> cards = VCard.getCardList();
+        ArrayList<VCard.CardInfo> cards = VCard.getCardList(true);                                  // unreadable cards too: only Delete can remove them
         if (cards.isEmpty()) {
             Print("No stored cards to delete\n");
             return;
@@ -723,9 +723,7 @@ public class MainActivity extends AppCompatActivity {
         String   szActive = VCard.getActiveCardId();
         String[] names    = new String[cards.size()];
         for (int i = 0; i < names.length; i++) {
-            VCard.CardInfo card = cards.get(i);
-            names[i] = card.szName + ": " + card.szTitle + " (" + card.szCardId + ")"
-                     + (card.szCardId.equals(szActive) ? " - active" : "");
+            names[i] = CardLabel(cards.get(i)) + (cards.get(i).szCardId.equals(szActive) ? " - active" : "");
         }
 
         new AlertDialog.Builder(this)
@@ -744,7 +742,7 @@ public class MainActivity extends AppCompatActivity {
         try {
             lToken = VCard.ImageDelete(card.szCardId);                                              // 0: deleted already; else confirm first
         }
-        catch (VCard.VirtualCardException e) {                                                      // refused: no such card, unreadable, or forbidden
+        catch (VCard.VirtualCardException e) {                                                      // refused: no such card, or forbidden
             DeleteRefused(e);
             return;
         }
@@ -752,9 +750,11 @@ public class MainActivity extends AppCompatActivity {
             CardDeleted(card.szCardId);
             return;
         }
-        new AlertDialog.Builder(this)                                                               // the card is not empty: the user must confirm
+        String szWhy = card.fReadable ? " is not empty.\n"                                          // not empty, or unreadable: the user must confirm
+                                      : " cannot be read: its contents are unknown.\n";
+        new AlertDialog.Builder(this)
                 .setTitle(R.string.delete_title)
-                .setMessage("Card " + card.szName + ": " + card.szTitle + " (" + card.szCardId + ") is not empty.\n"
+                .setMessage("Card " + CardLabel(card) + szWhy
                           + "Deleting it is final and cannot be undone. Continue?")
                 .setPositiveButton(R.string.delete_confirm, (dialog, which) -> {
                     if (SessionRefuses("Delete")) return;
@@ -768,6 +768,11 @@ public class MainActivity extends AppCompatActivity {
                 })
                 .setNegativeButton(android.R.string.cancel, (dialog, which) -> Print("Delete cancelled\n"))
                 .show();
+    }
+
+    private static String CardLabel(VCard.CardInfo card) {                                          // as the delete list and its confirmation show it
+        return card.fReadable ? card.szName + ": " + card.szTitle + " (" + card.szCardId + ")"
+                              : card.szCardId + " (unreadable)";
     }
 
     private void CardDeleted(String szCardId) {
