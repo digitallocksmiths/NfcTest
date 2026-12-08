@@ -28,7 +28,7 @@ From top to bottom in portrait (figure \ref{fig:GuiScreen}):
     \item \textbf{Log Window.} A scrolling text box for messages and the card's \gls{ipe} table.
     \item \textbf{Buttons.} Import P7M, Export P7M, Export Cert, Delete and Close (section \ref{sect:VCardGui}).
 \end{itemize}
-\end{minipage}\hfill
+\end{minipage}\hfill                                        % no blank line here: it would end the paragraph and drop the picture below the text
 \begin{minipage}[t]{\GuiScreenWidth\textwidth}
 \vspace{0pt}
     \centering
@@ -76,16 +76,16 @@ A fresh view of a card is shown at start up, after an import, a swipe or a delet
     On Android 15 and later, a warning has been added regarding interaction with the wallet applications (section \ref{sect:WalletObserveMode}).
 
     \begin{itemize}
-      \item Android 15 changes the rules: it gives the wallet app special status (the "wallet role") and adds observe mode. 
-        In observe mode the phone's NFC chip only watches a reader's polling and doesn't answer it. 
+      \item Android 15 changes the rules: it gives the wallet app special status (the "wallet role") and adds observe mode.
+        In observe mode the phone's NFC chip only watches a reader's polling and doesn't answer it.
         An app that wants to answer has to switch observe mode off.
-      \item Google Wallet uses observe mode: it turns it on so it can decide when the phone answers a reader. 
-        While it's on, a reader may get no response from the phone. 
+      \item Google Wallet uses observe mode: it turns it on so it can decide when the phone answers a reader.
+        While it's on, a reader may get no response from the phone.
         Then CardEmulationService never receives the reader's commands, even if the ITSO AID is registered correctly.
-      \item A foreground app can get round it: an app on screen can make itself the preferred service and take the tap. 
+      \item A foreground app can get round it: an app on screen can make itself the preferred service and take the tap.
         Hence the advice to keep the app open.
       \item Effect on testing: with the app in the background, taps on an Android 15+ phone with a wallet app can fail with no error anywhere.
-        It looks like an AID or emulation fault, but it isn't one. 
+        It looks like an AID or emulation fault, but it isn't one.
         On Android 14 and earlier the note isn't shown.
     \end{itemize}
 
