@@ -10,11 +10,12 @@
 %
 
 \makeatletter
-\newcommand \Dotfill {\leavevmode \cleaders \hb@xt@ .88em{\hss .\hss }\hfill \kern \z@}
+\newcommand \Dotfill {\unskip\nobreak\cleaders \hb@xt@ .88em{\hss .\hss }\hskip 1.5em plus 1fill\nobreak}  % at least 1.5em of dots, and no line break before them or before the page number
 \makeatother
 
 \makeglossaries
 \renewcommand*\glspostdescription{\Dotfill}
+\renewcommand*\glossaryentrynumbers[1]{\mbox{#1}}                % keep the page list on one line: it never breaks after a comma
 
 %==============================================================================
 
@@ -162,7 +163,7 @@
 \newglossaryentry{cmd} {
     name={CMD},
     description={- Customer Media Definition. \\
-                   The prescription for data storage, security settings and rules for accessing a specific types of media.},
+                   The prescription for data storage, security settings and rules for accessing a specific type of media.},
     first={Customer Media Definition (CMD)},
     text={CMD},
     firstplural={Customer Media Definitions (CMDs)},
@@ -233,7 +234,7 @@
 \newglossaryentry{cmd11} {
     name={CMD11},
     sort={CMD11},
-    description={- Intellegent Media - Customer Media Definition for programmable media such as JavaCard, \textsc{Multos} and 'bare metal' Silicon.}
+    description={- Intelligent Media - Customer Media Definition for programmable media such as JavaCard, \textsc{Multos} and 'bare metal' Silicon.}
 }
 
 \newglossaryentry{cmd12} {
@@ -792,7 +793,7 @@ and ISAM can be uniquely identified. },
 \newglossaryentry{nvm} {
     name={NVM},
     description={- Non-Volatile Memory. \\
-                   Memory that retains its contents when the Media's prower has ben removed.
+                   Memory that retains its contents when the Media's power has been removed.
                    As opposed to RAM that forgets its contents in the absence of a power supply.},
     first={Non-Volatile Memory (NVM)},
     text={NVM},
