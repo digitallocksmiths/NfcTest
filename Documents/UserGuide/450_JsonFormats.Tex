@@ -32,6 +32,7 @@ This collection of tags are includedin card images irrespecyive of the specific 
     \rowcolor[rgb]{ .863,  .902,  .945} \multicolumn{1}{|c|}{\textbf{Tag}} & \multicolumn{1}{c|}{\textbf{Description}} & \multicolumn{1}{c|}{\textbf{Ref}} \\    \hline
     \texttt{iAge}    & Decimal integer.                      &  \ref{subsect:iAge}    \\    \hline
     \texttt{baUID}   & \textbf{Mandatory}, Base64 byte[]     &  \ref{subsect:baUID}   \\    \hline
+    \texttt{baAid}   & Base64 byte[], or null                &  \ref{subsect:baAid}   \\    \hline
     \texttt{baShell} & \textbf{Mandatory}, base64 byte[]     &  \ref{subsect:baShell} \\    \hline
     \texttt{szName}  & Ascii String                          &  \ref{subsect:szName}  \\    \hline
     \texttt{szTitle} & Ascii String                          &  \ref{subsect:szTitle} \\    \hline
@@ -63,6 +64,13 @@ This tag is \textbf{Mandatory}.
 
 \gls{uid} identifies the card image that the file describes.
 In applications supporting multiple cards this field is the key to identifying the \gls{cmd} image being accessed.
+
+
+\subsection{baAid}          \label{subsect:baAid}
+The \gls{aid} the host personalised the card with, or null if it has none.
+
+VCard stores it with the card and returns it in an export; it does not use it.
+In an update, a \texttt{baAid} replaces the stored one, and null clears it.
 
 
 \subsection{baShell}        \label{subsect:baShell}

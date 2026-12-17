@@ -145,7 +145,7 @@ public abstract class VCard {
     protected       byte[]      baName  = new byte[32];                 // space for the name of the card.
     protected       byte[]      baTitle = new byte[32];                 // space for the title of the card.
     protected       byte[]      baUID   = new byte[8];                  // the true UID of the card
-    //protected       byte[]      _baAid   = new byte[32];                 // Our AID needed for FCI regeneration
+    protected       byte[]      baAid   = new byte[0];                  // the ITSO AID, as delivered; empty if the import had none
 
     // private static final int    iShellSize    = 24;                     // size of baShell in the image.
     // private final   int         iNvmSizeSuper = 92;                     // size of the above savable data.
@@ -628,7 +628,8 @@ public abstract class VCard {
         baName  = DeserializeByteArray(buffer);                                                     //                  Name;
         baTitle = DeserializeByteArray(buffer);                                                     //                  Title;
         baUID   = DeserializeByteArray(buffer);                                                     //                  baUID;
-        ImageDeserialize(buffer);                                                                   //                  CM image data
+        baAid   = DeserializeByteArray(buffer);                                                     //                  baAid;
+        ImageDeserialize(buffer);                                                                //                  CM image data
     }
 
     private static String ImageFileName(short AorB) {
@@ -659,13 +660,15 @@ public abstract class VCard {
                          SerializeOverhead + baName.length +                                        // baName
                          SerializeOverhead + baTitle.length +                                       // baTitle
                          SerializeOverhead + baUID.length +                                         // baUID
-                         getImageSize();                                                            // CM specific image size
+                         SerializeOverhead + baAid.length +                                         // baAid
+                         getImageSize();                                                           // CM specific image size
         ByteBuffer buffer = ByteBuffer.allocate(iImageSize);                                        // accumulator for the saved image  super+sub+crc
         SerializeByteArray(buffer, baShell);                                                        // Add super's elements first.  baShell.
         SerializeByteArray(buffer,baName);                                                          //                              baName.
         SerializeByteArray(buffer,baTitle);                                                         //                              baTitle.
         SerializeByteArray(buffer, baUID);                                                          //                              baUID.
-        ImageSerialize(buffer);                                                                     // next let the subclass serialize its image
+        SerializeByteArray(buffer, baAid);                                                          //                              baAid.
+        ImageSerialize(buffer);                                                                    // next let the subclass serialize its image
         FileWriteEncryptedBuffer(nvm, buffer, iAgeNew, fImageAValid);                               // A goes to B only if it holds the image this card came from
         iAge         = iAgeNew;
         fImageAValid = true;
@@ -702,7 +705,9 @@ public abstract class VCard {
             vc.setName(jsonCardImage.getString("szName"));
             vc.setTitle(jsonCardImage.getString("szTitle"));
             vc.baUID = DecodeJsonByteArray(jsonCardImage, "baUID");
-            vc.JsonParse(jsonCardImage);                                                            // let it parse itself
+            byte[] baAid = DecodeJsonByteArray(jsonCardImage, "baAid");                             // optional: null, or absent, means none
+            vc.baAid = (baAid != null) ? baAid : new byte[0];
+            vc.JsonParse(jsonCardImage);                                                           // let it parse itself
 
             vc.nvm = new Nvm(szImageRoot + vc.getCardId());                                         // parsing went well: create this UID's directory
             ImageKeysPrune(vc.getCardId());                                                         // any stray keys for this UID go: the new image gets a fresh one
@@ -783,7 +788,8 @@ public abstract class VCard {
             }
             if (jsonCardImage.has("szName"))  { vc.setName(jsonCardImage.getString("szName"));   }
             if (jsonCardImage.has("szTitle")) { vc.setTitle(jsonCardImage.getString("szTitle")); }
-            vc.JsonMerge(jsonCardImage);                                                            // the subclass merges its members
+            if (jsonCardImage.has("baAid"))   { vc.baAid = DecodeJsonByteArray(jsonCardImage, "baAid"); }   // null clears it
+            vc.JsonMerge(jsonCardImage);                                                           // the subclass merges its members
 
             vc.ImageSave();                                                                         // age + 1, as A: the old A becomes B
             vc.szFilename = szSourceName;
@@ -1030,13 +1036,14 @@ public abstract class VCard {
         byte[] baJson   = null;
         byte[] baSigned = null;
         try {
-            JSONObject jsonCardImage = new JSONObject();
-            jsonCardImage.put ("iAge", iAge);                                                       // the age an update made from this must name
-            EncodeJsonByteArray(jsonCardImage, "baUID", baUID);
-            EncodeJsonByteArray(jsonCardImage, "baShell", baShell);
-            jsonCardImage.put ("szName", getName());
+            JSONObject jsonCardImage = new JSONObject();                                            // Android's JSONObject keeps insertion order: the
+            jsonCardImage.put ("iAge", iAge);                                                       //      members are put in the import files' order.
+            jsonCardImage.put ("szName", getName());                                                // iAge (export only) the age an update made from this must name
             jsonCardImage.put ("szTitle", getTitle());
-            JsonExport(jsonCardImage);
+            EncodeJsonByteArray(jsonCardImage, "baUID", baUID);
+            EncodeJsonByteArray(jsonCardImage, "baAid", baAid);                                     // null if the card has none
+            EncodeJsonByteArray(jsonCardImage, "baShell", baShell);
+            JsonExport(jsonCardImage);                                                              // then the subclass's, in its import order
             baJson = jsonCardImage.toString().getBytes(StandardCharsets.UTF_8);
         }
         catch (JSONException e) {

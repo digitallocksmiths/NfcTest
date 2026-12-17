@@ -348,19 +348,25 @@ public class Cmd11 extends VCard {
 
     // ========================================
     // JsonExport()
-    //      Add the CM image to the JSON export.
-    //      The card's secrets stay on the phone:
+    //      Add the CM image to the JSON export:
+    //      the whole image, as JsonParse reads it,
     //      the four authentication keys and the
-    //      passwords are not exported.
+    //      passwords included. The export is
+    //      encrypted for the host.
     // ========================================
     protected void  JsonExport(JSONObject jsonCardImage) throws JSONException {                     // Add data to the JSON object.
         Log.d(TAG, "JsonExport");
 
-        EncodeJsonByteArray(jsonCardImage, "baPseudoShell",   baPseudoShell);
-        EncodeJsonByteArray(jsonCardImage, "baPseudoUID",     baPseudoUID);
+        // in the import files' order
         EncodeJsonByteArray(jsonCardImage, "baCapabillities", baCapabillities);
         EncodeJsonByteArray(jsonCardImage, "baAuthKasParams", baAuthKasParams);
-        EncodeJsonByteArray(jsonCardImage, "baDir",           directory.Get());
+        EncodeJsonByteArray(jsonCardImage, "mAuthDesKeyA",    mAuthDesKeyA);
+        EncodeJsonByteArray(jsonCardImage, "mAuthDesKeyB",    mAuthDesKeyB);
+        EncodeJsonByteArray(jsonCardImage, "baPseudoUID",     baPseudoUID);
+        EncodeJsonByteArray(jsonCardImage, "baPseudoShell",   baPseudoShell);
+        EncodeJsonByteArray(jsonCardImage, "mAuthPseudoKeyA", mAuthPseudoKeyA);
+        EncodeJsonByteArray(jsonCardImage, "mAuthPseudoKeyB", mAuthPseudoKeyB);
+        EncodeJsonByteArray(jsonCardImage, "baDir",          directory.Get());
         EncodeJsonByteArray(jsonCardImage, "baLog",           TTLogSector.baBody);
         JSONArray ipeList = new JSONArray();
         for (int i = 1; i < shell.getE(); i++) {
@@ -375,6 +381,12 @@ public class Cmd11 extends VCard {
             }
         }
         jsonCardImage.put("IpeList", ipeList);
+
+        JSONArray pwdList = new JSONArray();                                                        // passwords, slot by slot, as JsonParse reads them
+        for (Password password : aPassword) {
+            pwdList.put(EncodeByteArrayToString(password.baBody));
+        }
+        jsonCardImage.put("PasswordList", pwdList);
     }
 
 

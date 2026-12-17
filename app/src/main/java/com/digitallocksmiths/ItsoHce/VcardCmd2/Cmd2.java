@@ -7,6 +7,7 @@ import android.util.Log;
 import com.digitallocksmiths.ItsoHce.Apdu;
 import com.digitallocksmiths.ItsoHce.VCard;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -16,28 +17,77 @@ import java.nio.ByteBuffer;
 public class Cmd2 extends VCard {
     private static final String TAG = "Cmd2";
 
+    // CONSTANTS
+    private static final int    iKEY_SIZE       = 16;                                               // 2K3DES mutual authentication keys
+    private static final int    iPASSWORD_SIZE  =  8;                                               // one password per sector
+
+    private static class Sector {                                                                   // Sector is a storage unit: its password and its data
+        byte[] baPwd;                                                                               //      iPASSWORD_SIZE bytes
+        byte[] baData;                                                                              //      up to B bytes (the directory sectors are shorter)
+    }
+
+    // ==========================================================================
+    // NV variables
+    //      This is the stuff we preserve. In a card it would be in NVM.
+    //      Delivered by JsonParse, thereafter ImageSerialize/ImageDeserialize.
+    //
+
+    private byte[]   baFci;                                                                         // the complete FCI (6F ... A5 ...), as delivered
+    private byte[]   baAuthDesKeyA;                                                                 // mutual authentication key A
+    private byte[]   baAuthDesKeyB;                                                                 // mutual authentication key B
+    private final Sector[] aSector;                                                                 // 0..S-1: 0 the shell, S-2 and S-1 the directory
+
+    // ========================================
     // Constructor
+    //      Sectors are allocated from the
+    //      shell's S, and populated later.
+    // ========================================
     public Cmd2(byte[] baShell)  throws VCard.VirtualCardException {
         super(baShell);
         setName("CMD 2");
+
+        aSector = new Sector[shell.getS() & 0xFF];
+        for (int i = 0; i < aSector.length; i++) {
+            aSector[i] = new Sector();
+        }
     }
 
     // ========================================
     // getImageSize()
     //    Return the size of the serialized image in bytes.
     // ========================================
-    public int      getImageSize() {                                                                // subclasses indicate their own storage volume requirements
+    protected int   getImageSize() {                                                                // subclasses indicate their own storage volume requirements
         Log.d(TAG, "getImageSize");
-        return 0;
-    };
+        int iSize = SerializeOverhead + baFci.length +
+                    SerializeOverhead + baAuthDesKeyA.length +
+                    SerializeOverhead + baAuthDesKeyB.length;
+        for (Sector sector : aSector) {
+            iSize += SerializeOverhead + sector.baPwd.length +
+                     SerializeOverhead + sector.baData.length;
+        }
+        return iSize;
+    }
 
     // ========================================
     // ImageDeserialize()
     //      Make a new VCard from NVM store.
+    //      The order is ImageSerialize's.
     // ========================================
-    protected void  ImageDeserialize(ByteBuffer buffer) {                                           // subclasses populate their working variables here.
+    protected void  ImageDeserialize(ByteBuffer buffer) throws VirtualCardException {               // subclasses populate their working variables here.
         Log.d(TAG, "ImageDeserialize");
-        // ToDo: Read the files into the subclass's image variables.
+        try {
+            baFci         = DeserializeByteArray(buffer);
+            baAuthDesKeyA = DeserializeByteArray(buffer);
+            baAuthDesKeyB = DeserializeByteArray(buffer);
+            for (Sector sector : aSector) {                                                         // S of them, from the shell
+                sector.baPwd  = DeserializeByteArray(buffer);
+                sector.baData = DeserializeByteArray(buffer);
+            }
+        }
+        catch (VirtualCardException e) {
+            Log.d(TAG, "ImageDeserialize: Corrupt Image file");
+            throw e;
+        }
     }
 
     // ========================================
@@ -47,17 +97,61 @@ public class Cmd2 extends VCard {
     // ========================================
     protected void  ImageSerialize(ByteBuffer buffer) {                                             // subclasses serialize their variables here.
         Log.d(TAG, "ImageSerialize");
-        // ToDo: Serialize the image here.
+        SerializeByteArray(buffer, baFci);
+        SerializeByteArray(buffer, baAuthDesKeyA);
+        SerializeByteArray(buffer, baAuthDesKeyB);
+        for (Sector sector : aSector) {
+            SerializeByteArray(buffer, sector.baPwd);
+            SerializeByteArray(buffer, sector.baData);
+        }
     }
 
     // ========================================
     // JsonParse(JSONObject szJsonCardImage)
-    //      populate the VCARD from the JSON
-    //      input.
+    //      Make a new VCard from the JSON image.
+    //      Every member is required, and the
+    //      sectors must fit the shell's geometry:
+    //      S of them, each no more than B bytes.
+    //      Sector data is kept as delivered: it
+    //      is not padded to B.
     // ========================================
     protected void  JsonParse(JSONObject jsonCardImage) throws JSONException, VirtualCardException {  // parse the JSON image into the CM Image.
         Log.d(TAG, "JsonParse");
-        // ToDo: Read the Json image here.
+
+        // shell was read and parsed by the caller.
+        int iB = shell.getB() & 0xFF;                                                               // sector size in bytes
+
+        baFci         = JsonRequired(jsonCardImage, "baFci");
+        baAuthDesKeyA = JsonRequired(jsonCardImage, "baAuthDesKeyA");
+        baAuthDesKeyB = JsonRequired(jsonCardImage, "baAuthDesKeyB");
+        if (baAuthDesKeyA.length != iKEY_SIZE) { Fail("baAuthDesKeyA is " + baAuthDesKeyA.length + " bytes, must be " + iKEY_SIZE); }
+        if (baAuthDesKeyB.length != iKEY_SIZE) { Fail("baAuthDesKeyB is " + baAuthDesKeyB.length + " bytes, must be " + iKEY_SIZE); }
+
+        JSONArray sectorList = jsonCardImage.getJSONArray("SectorList");
+        if (sectorList.length() != aSector.length) {
+            Fail("SectorList has " + sectorList.length() + " sectors, the shell's S is " + aSector.length);
+        }
+        for (int i = 0; i < aSector.length; i++) {
+            JSONObject sector = sectorList.getJSONObject(i);
+            byte[] baPwd  = JsonRequired(sector, "baPwd");
+            byte[] baData = JsonRequired(sector, "baData");
+            if (baPwd.length != iPASSWORD_SIZE) { Fail("sector " + i + ": baPwd is " + baPwd.length + " bytes, must be " + iPASSWORD_SIZE); }
+            if (baData.length > iB)             { Fail("sector " + i + ": baData is " + baData.length + " bytes, B is " + iB); }
+            aSector[i].baPwd  = baPwd;
+            aSector[i].baData = baData;
+        }
+        // If we are successful the caller will save the image.
+    }
+
+    private static byte[] JsonRequired(JSONObject json, String szKey) throws VirtualCardException { // a member that must be present and not null
+        byte[] ba = DecodeJsonByteArray(json, szKey);
+        if (ba == null || ba.length == 0) { Fail(szKey + " is missing"); }
+        return ba;
+    }
+
+    private static void Fail(String szWhy) throws VirtualCardException {                            // the import's catch hides the message, so log it too
+        Log.d(TAG, "JsonParse: " + szWhy);
+        throw new VirtualCardException("Cmd2: " + szWhy);
     }
 
     // ========================================
@@ -71,11 +165,25 @@ public class Cmd2 extends VCard {
 
     // ========================================
     // JsonExport()
-    //      Add the CM image to the JSON export.
+    //      Add the CM image to the JSON export:
+    //      the whole image, as JsonParse reads it,
+    //      keys and passwords included. The export
+    //      is encrypted for the host.
     // ========================================
-    protected void  JsonExport(JSONObject jsonCardImage) {                                          // Add data to the JSON object.
+    protected void  JsonExport(JSONObject jsonCardImage) throws JSONException {                     // Add data to the JSON object.
         Log.d(TAG, "JsonExport");
-        // ToDo: create the Json file contents here.
+
+        EncodeJsonByteArray(jsonCardImage, "baFci",         baFci);
+        EncodeJsonByteArray(jsonCardImage, "baAuthDesKeyA", baAuthDesKeyA);
+        EncodeJsonByteArray(jsonCardImage, "baAuthDesKeyB", baAuthDesKeyB);
+        JSONArray sectorList = new JSONArray();
+        for (Sector sector : aSector) {
+            JSONObject json = new JSONObject();
+            EncodeJsonByteArray(json, "baPwd",  sector.baPwd);
+            EncodeJsonByteArray(json, "baData", sector.baData);
+            sectorList.put(json);
+        }
+        jsonCardImage.put("SectorList", sectorList);
     }
 
     // ========================================
@@ -95,7 +203,14 @@ public class Cmd2 extends VCard {
     // ========================================
     public void Dispose() {                                                                         // Card disposal
         Log.d(TAG, "Dispose");
-        // ToDo: Overwrite keys and other secrets here.
+
+        Scrub(baAuthDesKeyA);                                                                       // Raw key material
+        Scrub(baAuthDesKeyB);                                                                       //
+        baAuthDesKeyA = baAuthDesKeyB = null;                                                       //
+
+        for (Sector sector : aSector) {                                                             // Passwords
+            Scrub(sector.baPwd);                                                                    //
+        }                                                                                           //
     }
 
     // ========================================

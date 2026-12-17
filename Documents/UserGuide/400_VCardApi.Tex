@@ -201,10 +201,11 @@ and finding out why a file is refused (section \ref{sect:AppxDebugP7m}).
 % ================================================================================================================= ImageExportP7m
 \SubPrototype{public String}{ImageExportP7m}{\keyw{String} szDirectory}
 
-Exports relevant details from the card for the host's eyes only, and returns the path of the file it wrote.
+Exports the card's complete image for the host's eyes only, and returns the path of the file it wrote.
 It is the close mirror of \RefFunc{FactoryImageImportP7m}: the card's JSON description is signed by this application, then encrypted to the host, so only the host can read it, and the host can tell which phone it came from.
 
-The Authentication keys and the sector passwords are not included in the exported card image.
+The exported card image is complete, including the authentication keys and the sector passwords.
+Only the encryption to the host protects them.
 
 
 \begin{center}
@@ -218,7 +219,7 @@ The Authentication keys and the sector passwords are not included in the exporte
     SignedData (inner)    & One signer, the application key (section \ref{sect:VCardRsa}), with SHA-256 and PKCS\#1 v1.5 padding.
                             The signature is made inside the Keystore; the key never leaves it.
                             The application's certificate is included, and the JSON is encapsulated. \\    \hline
-    JSON                  & The card description (section \ref{sect:VCardImage}), base class members first and then the subclass's (\RefFunc{JsonExport}), with the card's image age as \texttt{iAge}. \\    \hline
+    JSON                  & The card description (section \ref{sect:VCardImage}), base class members first and then the subclass's (\RefFunc{JsonExport}), in the same order as the import files, with the card's image age as \texttt{iAge} at the start. \\    \hline
 \end{tabular}
 \end{center}
 

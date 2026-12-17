@@ -86,9 +86,9 @@ var Directory;
 
 
 
-@Print("Isam Password");
-Resp = @ReaderB.Apdu(90 18 00 00  10  @Itso.PwdI2F);
-@Assert(Resp[¬1..] == 9000, "Isam password OK?");
+// @Print("Isam Password");
+// Resp = @ReaderB.Apdu(90 18 00 00  10  @Itso.PwdI2F);
+// @Assert(Resp[¬1..] == 9000, "Isam password OK?");
 
 for(;;) {
     @Print("Present a card");
