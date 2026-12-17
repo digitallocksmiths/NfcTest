@@ -121,7 +121,6 @@ public class Cmd2 extends VCard {
         // shell was read and parsed by the caller.
         int iB = shell.getB() & 0xFF;                                                               // sector size in bytes
 
-        baFci         = JsonRequired(jsonCardImage, "baFci");
         baAuthDesKeyA = JsonRequired(jsonCardImage, "baAuthDesKeyA");
         baAuthDesKeyB = JsonRequired(jsonCardImage, "baAuthDesKeyB");
         if (baAuthDesKeyA.length != iKEY_SIZE) { Fail("baAuthDesKeyA is " + baAuthDesKeyA.length + " bytes, must be " + iKEY_SIZE); }
@@ -141,7 +140,35 @@ public class Cmd2 extends VCard {
             aSector[i].baData = baData;
         }
         // If we are successful the caller will save the image.
+
+        baDirSize[0] = (byte)(aSector[aSector.length -1].baData.length);                            // size of the directory file
+
+        ArrayList<byte[]> efParams = new ArrayList<>();                                             // the E0 contents:
+        efParams.add(TlvBuild((byte)0xC1, baMutualAuth));                                           //      Mutual authentication algorithm support
+        efParams.add(TlvBuild((byte)0xC2, baVerifyCmd));                                            //      Verify command parameter
+        efParams.add(TlvBuild((byte)0xC3, baEFShortId));                                            //      Storage EF short file ID
+        efParams.add(TlvBuild((byte)0xC4, baDirSize));                                              //      Directory size
+        efParams.add(TlvBuild((byte)0xC5, baAntiTear));                                             //      Anti-tear mechanism
+        efParams.add(TlvBuild((byte)0xC7, baITSOPath));                                             //      ITSO DF path
+        baEfParams = TlvList(efParams);
+
+        ArrayList<byte[]> a5 = new ArrayList<>();                                                   // 6F { 84 <AID>, A5 { C0 <baShell>, E0 <baEfParams> } }
+        a5.add(TlvBuild((byte)0xC0, baShell));                                                      //      the shell
+        a5.add(TlvBuild((byte)0xE0, baEfParams));                                                  //      the EF parameters
+        baFci = WrapAsFci((baAid.length > 0) ? baAid : null, TlvBuild((byte)0xA5, a5));             // no AID imported: no 84
     }
+
+    private       byte[] baEfParams;
+    private final byte[] baMutualAuth = { 0x03, 0x00, 0x00, 0x00 };                                  // Mutual authentication algorithm support
+    private final byte[] baVerifyCmd  = { 0x00, 0x00 };                                              // Verify command parameter
+    private final byte[] baEFShortId  = { 0x01 };                                                    // Storage EF short file ID
+    private       byte[] baDirSize    = { 0x30 };                                                    // Directory size
+    private final byte[] baAntiTear   = { 0x01 };                                                    // Anti-tear mechanism
+    private final byte[] baITSOPath   = { 0x00, 0x01 };                                              // ITSO DF path
+
+
+
+
 
     private static byte[] JsonRequired(JSONObject json, String szKey) throws VirtualCardException { // a member that must be present and not null
         byte[] ba = DecodeJsonByteArray(json, szKey);
@@ -168,12 +195,12 @@ public class Cmd2 extends VCard {
     //      Add the CM image to the JSON export:
     //      the whole image, as JsonParse reads it,
     //      keys and passwords included. The export
-    //      is encrypted for the host.
+    //      is encrypted for the host. The FCI is
+    //      not exported: the card builds it.
     // ========================================
     protected void  JsonExport(JSONObject jsonCardImage) throws JSONException {                     // Add data to the JSON object.
         Log.d(TAG, "JsonExport");
 
-        EncodeJsonByteArray(jsonCardImage, "baFci",         baFci);
         EncodeJsonByteArray(jsonCardImage, "baAuthDesKeyA", baAuthDesKeyA);
         EncodeJsonByteArray(jsonCardImage, "baAuthDesKeyB", baAuthDesKeyB);
         JSONArray sectorList = new JSONArray();
@@ -224,12 +251,13 @@ public class Cmd2 extends VCard {
 
     // ========================================
     // Select()
-    //      Construct and return the FCI
+    //      Return the FCI: the complete
+    //      6F ... A5 ... the image delivered.
+    //      baAid, the AID selected, is not used.
     // ========================================
     public byte[] Select(byte[] baAid) {                                                            // Card select
-        Log.d(TAG, "Select");                                                                       // Build FCI
-        // ToDo: Build the FCI here.
-        return WrapAsFci(baAid, new byte[] { (byte)0xA5, 0x03, (byte)0x80, 1, 2});
+        Log.d(TAG, "Select");
+        return baFci;
     }
 
     // ========================================

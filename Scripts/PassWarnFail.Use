@@ -1,0 +1,20 @@
+// !TestName: PassWarnFail
+//
+//  Test Description here
+//  more...
+//
+//  End of comments marks the end of this description.
+//
+
+
+@Test(1,"Test 1 should pass");
+@Test(0,"Test 0 should fail");
+
+@Pass(   "Simple Pass");
+@Warning("Simple Warning");
+@Fail("Simple Warning");
+@Error(  "Simple Error");
+
+// we don't expect to get here!
+@Print("Are we still running?");
+

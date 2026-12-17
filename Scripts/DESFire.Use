@@ -1,0 +1,166 @@
+// !TestName: DESFire
+//
+//  Test Description here
+//  more...
+//
+//  End of comments marks the end of this description.
+//
+
+var DESFIRE_CMD_AUTHENTICATE_D40 = 0A;
+var DESFIRE_CMD_AUTHENTICATE_ISO = 1A;
+
+
+
+var Desfire_RndA;
+var Desfire_RndB;
+var Desfire_SK;                     // session key
+var Desfire_IV;                     // Session command chaining IV
+u8  Desfire_Auth;                   // the command used to Authenticate
+
+
+// ===============================================================
+// Authenticate helper function
+// ======================
+function Authenticate(Key, KeyNo) {                                                             // Assumes ReaderA
+    var Temp;
+
+    Temp = @ReaderA.Apdu(90 ((u8)Desfire_Auth) 0000 01 ((u8)KeyNo) 00);                                         // get Card's Challenge
+    if(Temp[¬1..] != 91AF) { 
+        @Error("Challenge failed. Step 1");    return 00;  
+    }
+
+    Desfire_IV   = 0000000000000000;
+    Desfire_RndA = 123456789ABCDEF0;
+    if   (Desfire_Auth == 0A) { Desfire_RndB = @Des.Dec.Ecb(Key, Temp[..¬2]);
+                                Temp         = @Des.Dec.Ecb(Key, Desfire_RndA);
+                                Temp         = Temp @Des.Dec.Ecb(Key, (Temp ^ Desfire_RndB[1..,0]));
+    }
+    elif (Desfire_Auth == 1A) {
+                                Desfire_RndB = @Des.Dec.Cbc(Key, Desfire_IV, Temp[..¬2]);
+                                Temp         = @Des.Enc.Cbc(Key, Desfire_IV, (Desfire_RndA Desfire_RndB[1..,0]));
+    }
+    else {
+        @Error("Unknown Authenticate method : " :: Desfire_Auth);
+    }
+
+    Temp     = @ReaderA.Apdu(90AF0000 Temp.length Temp 00);
+    if(Temp[¬1..] != 9100)              { 
+        @Error("Challenge failed. Step 2");    return 00;  
+    }
+
+    if   (Desfire_Auth == 0A) { Temp         = @Des.Dec.Ecb(Key, Temp[..¬2]);             }
+    else                      { Temp         = @Des.Dec.Cbc(Key, Desfire_IV, Temp[..¬2]); }
+    if(Temp != Desfire_RndA[1.., 0])  { 
+        @Error("Challenge failed. Step 3");    return 00;  
+    }
+
+    if (Key[..7] == Key[8..]) { 
+        Desfire_SK = Desfire_RndA[0..3] Desfire_RndB[0..3] Desfire_RndA[0..3] Desfire_RndB[0..3]; 
+    }
+    else { 
+        Desfire_SK = Desfire_RndA[0..3] Desfire_RndB[0..3] Desfire_RndA[4..7] Desfire_RndB[4..7]; 
+    }
+    return 01;
+}
+
+
+
+function Desfire_MakeApdu(Cmd, len) {
+    return @ReaderA.Apdu(90 ((u8)Cmd) 0000 ((u8)len));
+}
+
+function Desfire_Wrap(Cmd) {
+    return Cmd;
+}
+
+function Desfire_Unwrap(Resp) {
+    return Resp;
+}
+
+
+function Desfire_Deliver_plain(Cmd) {                                           // send as is, caller sors out the response
+    return @ReaderA.Apdu(Cmd);
+}
+
+function Desfire_Deliver_wrap(Cmd) {                                            // send wrapped, caller sorts out the response
+    return @ReaderA.Apdu(Desfire_Wrap(Cmd));
+}
+
+function Desfire_Deliver_unwrap(Cmd) {                                          // send clear, unwrap the response
+    return Desfire_Unwrap(@ReaderA.Apdu(Cmd));
+}
+
+function Desfire_Deliver_wrap_unwrap(Cmd) {                                     // send wrapped, unwrap the response
+    return Desfire_Unwrap(@ReaderA.Apdu(Desfire_Wrap(Cmd)));
+}
+
+
+// =============================================================================================================================
+
+// ===============================================================
+// Iso Select
+// ======================
+
+function Iso_Select(Aid) {
+    var Resp = Desfire_Deliver_plain(00a4 0400 ((u8)Aid.Length) Aid 00);
+    @assert(Resp[¬1..] == 9000, "Select failed : " :: Aid);
+    return Resp[..¬2];
+}
+
+
+
+// ===============================================================
+// Authenticate D40 style
+// ======================
+function Authenticate_D40(Key, KeyNo) {                                                             // Assumes ReaderA
+    Desfire_Auth = 0A;
+    return Authenticate(Key, KeyNo);
+}
+
+// ===============================================================
+// Authenticate ISO style
+// ======================
+
+function Authenticate_Iso(Key, KeyNo) {                                                             // Assumes ReaderA
+    Desfire_Auth = 1A;
+    return Authenticate(Key, KeyNo);
+}
+
+
+
+
+// ===============================================================
+// Format
+// ======================
+
+function Desfire_Format() {
+    return Desfire_Deliver_plain(FC);
+}
+
+
+// ===============================================================
+
+var Resp;
+
+var Key_Root = 0000000000000000 0000000000000000;               // Root / transport key.
+
+@ReaderA.Poll;
+@ReaderA.Reset.Cold;
+Resp = Authenticate_D40(Key_Root, 00);
+@assert(Resp == 01, "Authenticate failure.");
+@Print("SK = " :: Desfire_SK);
+@Print("IV = " :: Desfire_IV);
+Desfire_Format();
+
+
+@ReaderA.Poll;
+@ReaderA.Reset.Cold;
+Resp = Authenticate_Iso(Key_Root, 00);
+@assert(Resp == 01, "Authenticate failure.");
+@Print("SK = " :: Desfire_SK);
+@Print("IV = " :: Desfire_IV);
+Desfire_Format();
+
+
+
+
