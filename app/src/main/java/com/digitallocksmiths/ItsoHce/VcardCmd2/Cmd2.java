@@ -229,11 +229,14 @@ public class Cmd2 extends VCard {
     // ========================================
     // JsonParse(JSONObject szJsonCardImage)
     //      Make a new VCard from the JSON image.
-    //      Every member is required, and the
-    //      sectors must fit the shell's geometry:
-    //      S of them, each no more than B bytes.
-    //      Sector data is kept as delivered: it
-    //      is not padded to B.
+    //      Every member is required, except a
+    //      sector's baData: null or absent makes
+    //      a B-byte file of zeros. The sectors
+    //      must fit the shell's geometry: S of
+    //      them, each no more than B bytes.
+    //      Sectors 0 .. S-3 are padded with zeros
+    //      to B; the last two (the directory)
+    //      keep their size, which must match.
     // ========================================
     protected void  JsonParse(JSONObject jsonCardImage) throws JSONException, VirtualCardException {  // parse the JSON image into the CM Image.
         Log.d(TAG, "JsonParse");
@@ -261,8 +264,11 @@ public class Cmd2 extends VCard {
         for (int i = 0; i < aSector.length; i++) {
             JSONObject sector = sectorList.getJSONObject(i);
             byte[] baPwd  = JsonRequired(sector, "baPwd");
-            byte[] baData = JsonRequired(sector, "baData");
+            byte[] baData = DecodeJsonByteArray(sector, "baData");                                  // null or absent: allowed, see below
             if (baPwd.length != iPASSWORD_SIZE) { Fail("sector " + i + ": baPwd is " + baPwd.length + " bytes, must be " + iPASSWORD_SIZE); }
+            if ((baData == null) || (baData.length == 0)) {                                         // no data: a B-byte file of zeros
+                baData = new byte[iB];                                                              //
+            }                                                                                       //
             if (baData.length > iB)             { Fail("sector " + i + ": baData is " + baData.length + " bytes, B is " + iB); }
             if (i < aSector.length - 2) {                                                           // sectors 0 .. S-3 are B bytes:
                 baData = Arrays.copyOf(baData, iB);                                                 //      short data is padded with zeros
@@ -311,11 +317,54 @@ public class Cmd2 extends VCard {
 
     // ========================================
     // JsonMerge(JSONObject jsonCardImage)
-    //      merge an update into a stored card.
+    //      Merge an update into this, a stored
+    //      card. A member present in the JSON
+    //      replaces the card's; a null or absent
+    //      one is kept.
+    //      SectorList merges sector by sector:
+    //      element i updates sector i, and a null
+    //      or missing element leaves it alone.
+    //      Within a sector, a null or absent
+    //      baPwd or baData keeps the existing
+    //      password or file contents. New data
+    //      may not be longer than the file (the
+    //      shell's B and S cannot change, and the
+    //      directory size is in the FCI); short
+    //      data is padded with zeros to the file's
+    //      size.
     // ========================================
     protected void  JsonMerge(JSONObject jsonCardImage) throws JSONException, VirtualCardException {
         Log.d(TAG, "JsonMerge");
-        // ToDo: merge the Json update here.
+
+        byte[] ba;
+        if (((ba = DecodeJsonByteArray(jsonCardImage, "baAuthDesKeyA")) != null) && (ba.length > 0)) {
+            if (ba.length != iKEY_SIZE) { Fail("baAuthDesKeyA is " + ba.length + " bytes, must be " + iKEY_SIZE); }
+            Scrub(baAuthDesKeyA); baAuthDesKeyA = ba; DesKeyA = Destroy(DesKeyA); DesKeyA = ConstructDesKey(ba);
+        }
+        if (((ba = DecodeJsonByteArray(jsonCardImage, "baAuthDesKeyB")) != null) && (ba.length > 0)) {
+            if (ba.length != iKEY_SIZE) { Fail("baAuthDesKeyB is " + ba.length + " bytes, must be " + iKEY_SIZE); }
+            Scrub(baAuthDesKeyB); baAuthDesKeyB = ba; DesKeyB = Destroy(DesKeyB); DesKeyB = ConstructDesKey(ba);
+        }
+
+        JSONArray sectorList = jsonCardImage.optJSONArray("SectorList");                            // sectors: one by one
+        if (sectorList == null) { return; }                                                         //      none: all kept
+        if (sectorList.length() > aSector.length) {
+            Fail("SectorList has " + sectorList.length() + " sectors, the shell's S is " + aSector.length);
+        }
+        for (int i = 0; i < sectorList.length(); i++) {
+            JSONObject sector = sectorList.optJSONObject(i);                                        // null: leave the sector alone
+            if (sector == null) { continue; }                                                       //
+            if (((ba = DecodeJsonByteArray(sector, "baPwd")) != null) && (ba.length > 0)) {         // a new password
+                if (ba.length != iPASSWORD_SIZE) { Fail("sector " + i + ": baPwd is " + ba.length + " bytes, must be " + iPASSWORD_SIZE); }
+                Scrub(aSector[i].baPwd);                                                            //
+                aSector[i].baPwd = ba;                                                              //
+            }                                                                                       //
+            if (((ba = DecodeJsonByteArray(sector, "baData")) != null) && (ba.length > 0)) {        // new file contents
+                int iSize = aSector[i].baData.length;                                               //      the file keeps its size
+                if (ba.length > iSize) { Fail("sector " + i + ": baData is " + ba.length + " bytes, the file is " + iSize); }
+                aSector[i].baData = Arrays.copyOf(ba, iSize);                                       //      short data is padded with zeros
+            }                                                                                       // null or absent: the contents are kept
+        }
     }
 
     // ========================================

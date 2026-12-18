@@ -112,7 +112,7 @@ As per \texttt{szName}, a second protected string is provided for use by the GUI
     \texttt{baAuthDesKeyB}      & \textbf{Mandatory}, Base64 byte[16]   &  \ref{subsect:baAuthDesKeyB}   \\    \hline
     \texttt{SectorList}         & \textbf{Mandatory}, array of \gls{S} \texttt{baPwd} \& \texttt{baData} pairs &  \ref{subsect:SectorList} \\    \hline
     \quad\texttt{baPwd}         & \textbf{Mandatory}, Base64 byte[8]    &  \ref{subsect:baPwd}           \\    \hline
-    \quad\texttt{baData}        & \textbf{Mandatory}, Base64 byte[]     &  \ref{subsect:baData}          \\    \hline
+    \quad\texttt{baData}        & Optional, Base64 byte[]; null: \gls{B} zero bytes &  \ref{subsect:baData}          \\    \hline
     \end{tabular}%
   \label{tab:JsonCmd2}%
 \end{table}%
@@ -123,7 +123,13 @@ The \gls{fci} is not part of the JSON: the card builds it when the image is impo
 
 An export carries every tag in this table, keys and passwords included, in the order shown in Figure~\ref{fig:Cmd2Json}.
 
-\gls{cmd2} does not yet merge updates: a JSON with an \texttt{iAge} tag may only change the VCard header tags (Section~\ref{sect:VCardJsonTags}).
+An update (a JSON with an \texttt{iAge} tag) may carry any of the tags in this table; a tag that is null or absent keeps the card's value.
+\begin{itemize}
+    \item \texttt{baAuthDesKeyA} and \texttt{baAuthDesKeyB}, if given, replace the keys and must be 16 bytes.
+    \item \texttt{SectorList} may be shorter than \gls{S}: entry \textit{i} updates sector \textit{i}, and a null entry leaves the sector alone.
+    \item Within a sector, a given \texttt{baPwd} replaces the password, and a given \texttt{baData} replaces the file's contents. A null or absent \texttt{baData} keeps the existing contents.
+    \item A file keeps its size: new \texttt{baData} longer than the file is refused, and shorter data is padded with zeros to the file's size.
+\end{itemize}
 
 
 \subsection{baAuthDesKeyA \& baAuthDesKeyB}    \label{subsect:baAuthDesKeyA} \label{subsect:baAuthDesKeyB}
@@ -146,6 +152,7 @@ A sub component of the \texttt{SectorList}: the contents of the sector's \gls{ef
 \begin{itemize}
     \item Sectors 0 to \gls{S}$-$3 are \gls{B} bytes long. Shorter data is padded with zeros to \gls{B} bytes; longer data is refused.
     \item Sectors \gls{S}$-$2 and \gls{S}$-$1 (the directory) keep the length given here, which must be the same for both and no more than \gls{B}. That length becomes the \gls{fci}'s \texttt{C4}.
+    \item When a card is created, a null or absent \texttt{baData} makes a file of \gls{B} zero bytes. This applies to the directory sectors too, so a null directory sector is \gls{B} bytes and the other must be \gls{B} bytes as well.
 \end{itemize}
 
 %=============================================================================================================== CMD11
