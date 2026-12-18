@@ -32,6 +32,7 @@ public class Cmd2 extends VCard {
     // CONSTANTS
     private static final int    iCHALLENGE_SIZE =   8;                                              // The size of the Mutual Authenticate random challenge
     private static final int    iMAX_AUTH_DELAY =   2000;                                           // ms: the most one GET CHALLENGE waits, both delays together
+    private static final int    iAUTH_DELAY_STEP =  10;                                             // ms of hold-off per count of iChallengeCount / iAuthVelocityChecker / iVerifyFailures
     private static final int    iKEY_SIZE       = 16;                                               // 2K3DES mutual authentication keys
     private static final int    iPASSWORD_SIZE  =  8;                                               // one password per sector
 
@@ -100,6 +101,7 @@ public class Cmd2 extends VCard {
     private       byte            bEF;                                                              // currently selected file                  // 0/1      = The file has been selected via long file ID 0x0001
     private       byte            bVerified;                                                        // password verified                        // 0/1      = The password has been verified.
     private       int             iChallengeCount;                                                  // number of GetChallenges since Select.    // 0,1,,2,...
+    private       int             iVerifyFailures;                                                  // consecutive failed VERIFYs since Select. // 0,1,,2,...
 
     final static byte 	AUTH_STATE_CLEAR  		= (byte)0x00;
     final static byte 	AUTH_STATE_CHALLENGE 	= (byte)0x01;
@@ -358,7 +360,8 @@ public class Cmd2 extends VCard {
         bAuth            = AUTH_STATE_CLEAR;                                                        //      no mutual authentication
         bNotAuth         = (byte)~AUTH_STATE_CLEAR;                                                 //      (its inverse)
         iChallengeCount  = 0;                                                                       //
-        SessionKeyClear();                                                                          //      no session key
+        iVerifyFailures  = 0;                                                                       //
+        SessionKeyClear();                                                                         //      no session key
     }
 
     // ========================================
@@ -636,13 +639,14 @@ public class Cmd2 extends VCard {
 
     // ##########################################################################
     // #  Function: AuthDelay
-    // #        Sleep for iMs milli-seconds, but no more than iLimit.
+    // #        Sleep iAUTH_DELAY_STEP milli-seconds per count, but no more than
+    // #        iLimit milli-seconds.
     // #
     // #  Returns:
     // #        the milli-seconds actually slept
     // ##########################################################################
-    private static int AuthDelay(int iMs, int iLimit) {
-        int iSleep = Math.max(0, Math.min(iMs, iLimit));                                            //
+    private static int AuthDelay(int iCount, int iLimit) {
+        int iSleep = Math.max(0, Math.min(iCount * iAUTH_DELAY_STEP, iLimit));                      // the counts stop at 0x7FFF: no overflow
         SystemClock.sleep(iSleep);                                                                  //
         return iSleep;                                                                              //
     }
@@ -664,7 +668,7 @@ public class Cmd2 extends VCard {
         if ((bAuth != AUTH_STATE_CLEAR) && 				                            				// only once per application select.
             (bAuth != AUTH_STATE_COMPLETE)) {	                            						// or, the last attempt was part of a complete MA cycle.
             //ISOException.throwIt(ISO7816.SW_CONDITIONS_NOT_SATISFIED);			            	// Ideally we should say no but sloppy POST implementations don't like secure cards!
-            iDelayLeft -= AuthDelay(iChallengeCount, iDelayLeft);                                   // Delay for iChallengeCount milli-seconds
+            iDelayLeft -= AuthDelay(iChallengeCount, iDelayLeft);                                   // Delay 10 ms per challenge this select
         }
         else {																			            // First MA cycle or last one was complete.
             iChallengeCount = 0;									                             	//
@@ -1044,13 +1048,18 @@ public class Cmd2 extends VCard {
             ApduException.Throw(Apdu.SW.WRONG_LENGTH);												//
         }																							//
 
-        // ToDo: Holdoff delay for consecutive failures.
+        Log.d(TAG, "DoVerify: failures " + iVerifyFailures);
+        AuthDelay(iVerifyFailures, iMAX_AUTH_DELAY);                                                // Hold-off: 10 ms per consecutive failure
 
         if (MessageDigest.isEqual(aSector[bDF].baPwd, apdu.baRxData)) {                             // constant time compare
             bVerified = 1;          																//		remember success.
+            iVerifyFailures = 0;                                                                    //      and kill the hold-off
             ApduException.Throw(Apdu.SW.NO_ERROR);													//		go home happy
         }
 
+        if (iVerifyFailures < 0x7FFF) {                                                             // one more failure
+            iVerifyFailures++;                                                                      //
+        }                                                                                           //
         ApduException.Throw(Apdu.SW.SECURITY_STATUS_NOT_SATISFIED);									// Failure.
     }
 
