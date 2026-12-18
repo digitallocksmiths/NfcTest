@@ -3,7 +3,7 @@ Done: Image builder application.
 
 Link to on-line back office.
 
-1: Cmd2 make it tolerant to sector baData being null
+Done: Cmd2 make it tolerant to sector baData being null
 
 1: Test CMD2 via MRSA.
 2: CMD2 getShell, getDirectory, etc.
