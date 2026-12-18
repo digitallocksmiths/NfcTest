@@ -31,9 +31,9 @@
 //      6. A wrong MAC: 6982, nothing written, the secure session ends
 //      7. All modifiable sectors (1 .. S-1): save, fill each with its own
 //         pattern, read them all back (distinct, none overwritten), restore
+//      8. An update survives a reselect, and so does its restore
 //
-//  Known bug: updates are held in RAM only and are lost when the card is
-//  reselected. This script never reselects between a write and its restore.
+//  Each update is saved as it lands, so it survives a reselect (section 8).
 //
 //  Expected status words:
 //      9000  written
@@ -513,5 +513,35 @@ for ( ; Dir < ShellS; Dir++) {
     @Test(Rx[¬1..] == SW_OK,  "Restore");
     @Test(ReadEf() == Orig,   "Restored");
 }
+
+
+
+// ======================================================================
+// 8. An update survives a reselect, and so does its restore
+// ======================================================================
+@Print("---- 8. Survives a reselect");
+SelectEf(Root, 01);
+Orig = ReadEf();
+Pwd  = GetPwd(01, ShellS);
+Rx = @ReaderA.Apdu("Verify sector 1", 0020 VerP1P2 08 Pwd);
+@Test(Rx[¬1..] == SW_OK,      "Right password accepted");
+Rx = SecWrite(00, 00, Pat8);
+@Test(Rx[¬1..] == SW_OK,      "Update 8 bytes at the start");
+Expect = Pat8 Orig[8..];
+
+SelectAid();                                                          // the card reloads its image
+SelectEf(Root, 01);
+@Test(ReadEf() == Expect,     "The update survived the reselect");
+
+IsamEnd();
+@Assert(AuthOpen(Shell, CardUid, AuthP1, AuthP2Ext, AuthP2Int, KasExt) == 01, "Mutual authentication OK?");
+Rx = @ReaderA.Apdu("Verify sector 1", 0020 VerP1P2 08 Pwd);
+@Test(Rx[¬1..] == SW_OK,      "Right password accepted");
+Rx = SecWrite(00, 00, Orig[0..7]);
+@Test(Rx[¬1..] == SW_OK,      "Restore");
+
+SelectAid();
+SelectEf(Root, 01);
+@Test(ReadEf() == Orig,       "The restore survived the reselect");
 
 IsamEnd();

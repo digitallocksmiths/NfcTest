@@ -945,11 +945,17 @@ public class Cmd2 extends VCard {
             }                                                                                       //
         }                                                                                           //
 
-        System.arraycopy(apdu.baRxData, 0, baFile, iOffset, iLength);                               // If we get this far we can write the data.
+        byte[] baOld = Arrays.copyOfRange(baFile, iOffset, iOffset + iLength);                      // kept in case the save fails
+        System.arraycopy(apdu.baRxData, 0, baFile, iOffset, iLength);                               // If we get this far we can write the data
+        try {                                                                                       //      and make it permanent: each update is
+            ImageSave();                                                                            //      a complete transaction, saved as it lands
+        }                                                                                           //      (the A/B image files cover a tear).
+        catch (VirtualCardException e) {                                                            // Not saved:
+            System.arraycopy(baOld, 0, baFile, iOffset, iLength);                                   //      the card keeps what it had,
+            Log.e(TAG, "DoUpdateBinary: image save failed", e);                                     //
+            ApduException.Throw(Apdu.SW.UNKNOWN);                                                   //      and the reader is told it failed.
+        }                                                                                           //
         ApduException.Throw(Apdu.SW.NO_ERROR);                                                      // yee ha!
-
-        // ToDo: we need to work out how and when to write this to the file store.
-
     }
 
     // ##########################################################################
