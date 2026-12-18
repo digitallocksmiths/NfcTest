@@ -89,7 +89,9 @@ public class Cmd2 extends VCard {
     private final Cipher          Cip;                                                              // challenge processor/SK generator.
     private final Cipher          Sig;                                                              // MAC verifyer/generator. (In Java, DES needs to use a Cipher and use the chained IV)
 
-    private       int            iAuthVelocityChecker;                                              // Authentication velocity check
+    private       int            iAuthVelocityChecker;                                              // Authentication velocity check: NV, see setVelocity
+    private       boolean        fVelocityDirty;                                                    //      changed since the image was last saved
+    private static final java.util.Map<String, Integer> mapVelocity = new java.util.HashMap<>();   //      each card's live count, by card id: survives a reselect
 
     // ToDo: make bAuth bAutheState;
     private       byte            bAuth;                                                            // Authentication state                     // bitmap   = Mutual Auth state 0:none, 1:GetChallenge, 2:Internal Auth, 4:external Auth have been performed.
@@ -153,7 +155,8 @@ public class Cmd2 extends VCard {
                  SerializeOverhead + baEFShortId.length +
                  SerializeOverhead + baDirSize.length +
                  SerializeOverhead + baAntiTear.length +
-                 SerializeOverhead + baITSOPath.length;
+                 SerializeOverhead + baITSOPath.length +
+                 SerializeOverhead + 4;                                                             // iAuthVelocityChecker
         return iSize;
     }
 
@@ -181,6 +184,14 @@ public class Cmd2 extends VCard {
             baDirSize     = DeserializeByteArray(buffer);
             baAntiTear    = DeserializeByteArray(buffer);
             baITSOPath    = DeserializeByteArray(buffer);
+            byte[] baVelocity = DeserializeByteArray(buffer);                                       // the velocity count when last saved
+            if (baVelocity.length != 4) {
+                throw new VirtualCardException("Corrupt image: velocity count is " + baVelocity.length + " bytes");
+            }
+            synchronized (mapVelocity) {                                                            // this process's count is newer than the
+                Integer iLive = mapVelocity.get(getCardId());                                       //      image's: the image is only saved lazily
+                iAuthVelocityChecker = (iLive != null) ? iLive : ByteBuffer.wrap(baVelocity).getInt();
+            }
         }
         catch (VirtualCardException e) {
             Log.d(TAG, "ImageDeserialize: Corrupt Image file");
@@ -209,6 +220,8 @@ public class Cmd2 extends VCard {
         SerializeByteArray(buffer, baDirSize);
         SerializeByteArray(buffer, baAntiTear);
         SerializeByteArray(buffer, baITSOPath);
+        SerializeByteArray(buffer, ByteBuffer.allocate(4).putInt(iAuthVelocityChecker).array());
+        fVelocityDirty = false;                                                                     // the image now holds the count
     }
 
     // ========================================
@@ -225,6 +238,9 @@ public class Cmd2 extends VCard {
 
         // shell was read and parsed by the caller.
         int iB = shell.getB() & 0xFF;                                                               // sector size in bytes
+
+        synchronized (mapVelocity) { mapVelocity.remove(getCardId()); }                             // a new card: no velocity count from a deleted one
+        iAuthVelocityChecker = 0;                                                                   //
 
         baAuthDesKeyA = JsonRequired(jsonCardImage, "baAuthDesKeyA");
         baAuthDesKeyB = JsonRequired(jsonCardImage, "baAuthDesKeyB");
@@ -581,6 +597,38 @@ public class Cmd2 extends VCard {
 
 
     // ##########################################################################
+    // #  Function: setVelocity
+    // #        The authentication velocity count is non-volatile, as on a JavaCard:
+    // #        it must survive a reselect, or an attacker reselects before each try.
+    // #        It is held per card in this process's memory (mapVelocity), which a
+    // #        reselect does not clear, and saved in the image lazily: with the
+    // #        next update, or at the end of the session (SessionEnd).
+    // ##########################################################################
+    private void setVelocity(int iCount) {
+        if (iCount == iAuthVelocityChecker) { return; }                                             // no change, nothing to save
+        iAuthVelocityChecker = iCount;                                                              //
+        synchronized (mapVelocity) { mapVelocity.put(getCardId(), iCount); }                        // survives the reselect
+        fVelocityDirty = true;                                                                      // the image is behind
+    }
+
+    // ========================================
+    // SessionEnd()
+    //      The reader has gone: save the velocity
+    //      count if it changed since the image was
+    //      last saved. Only the session's own card
+    //      instance should call this.
+    // ========================================
+    @Override
+    public void SessionEnd() {
+        if (!fVelocityDirty) { return; }                                                            //
+        try {                                                                                       //
+            ImageSave();                                                                            // the count is in the image now
+        } catch (VirtualCardException e) {                                                          // not fatal: the count is still held in
+            Log.e(TAG, "SessionEnd: velocity count not saved", e);                                  //      memory, and the next save takes it
+        }
+    }
+
+    // ##########################################################################
     // #  Function: AuthDelay
     // #        Sleep for iMs milli-seconds, but no more than iLimit.
     // #
@@ -628,10 +676,11 @@ public class Cmd2 extends VCard {
             ApduException.Throw(Apdu.SW.WRONG_LENGTH);		                 						//
         }
 
+        Log.d(TAG, "DoGetChallenge: velocity " + iAuthVelocityChecker + ", challenges " + iChallengeCount);
         AuthDelay(iAuthVelocityChecker, iDelayLeft);                                                // Delay before performing the comparison (hopefully zero most of the time)
 
         if (iAuthVelocityChecker < 0x7FFF) {						            					// Usual behaviour to slow down a challenge attack
-            iAuthVelocityChecker++;												            		// will be cleared only after a successful MA.
+            setVelocity(iAuthVelocityChecker + 1);												            		// will be cleared only after a successful MA.
         }
 
         bAuth = AUTH_STATE_CHALLENGE;						                            			//
@@ -690,7 +739,7 @@ public class Cmd2 extends VCard {
 
         if ((baExpected != null) && MessageDigest.isEqual(baExpected, apdu.baRxData))  {		    // Compare with offered data
             if (bAuth == AUTH_STATE_COMPLETE) {		     											// OK.
-                iAuthVelocityChecker = 0;															//		if MA is now complete kill the delays.
+                setVelocity(0);															//		if MA is now complete kill the delays.
             }																						//
             ApduException.Throw(Apdu.SW.NO_ERROR);													//
         }																							//
@@ -759,7 +808,7 @@ public class Cmd2 extends VCard {
         }                                                                                           //
 
         if (bAuth == AUTH_STATE_COMPLETE) {			    											// OK.
-            iAuthVelocityChecker = 0;																//		if MA is now complete kill the delays.
+            setVelocity(0);																//		if MA is now complete kill the delays.
         }																							//
         ApduException.Throw(baResp, Apdu.SW.NO_ERROR);												//
     }

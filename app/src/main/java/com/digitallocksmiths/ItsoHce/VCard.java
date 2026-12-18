@@ -1400,6 +1400,7 @@ public abstract class VCard {
     protected abstract void     JsonExport(JSONObject jsonCardImage) throws JSONException;              // Make a Json String of the CM Image
     protected abstract void     Reset()                              throws VirtualCardException;       // Called on Reset.
     protected abstract void     Dispose();                                                              // Overwrite secrets before the instance is abandoned to the GC.
+    public             void     SessionEnd() { }                                                        // The reader has gone: save anything held back (the service's card only).
     protected abstract DeletePolicy DeleteCheck();                                                      // May this card's image be deleted?
     protected abstract byte[]   Select(byte[] baAid) throws VCardIntegrityException;                    // build the FCI's A5 TLV.
     protected abstract void     Dispatch(Apdu apdu) throws Apdu.ExitException, VCardIntegrityException;  // Process the incoming APDU return via exception

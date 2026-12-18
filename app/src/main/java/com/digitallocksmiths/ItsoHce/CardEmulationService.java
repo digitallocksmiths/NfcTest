@@ -75,6 +75,7 @@ public class CardEmulationService extends HostApduService {
     public void onDeactivated(int reason) {                                                         // link loss (field off) or deselect
         Log.d(TAG, "Service deactivated: " + reason);
         if (vcard != null) {                                                                        // end of session:
+            vcard.SessionEnd();                                                                     //      save anything held back (e.g. CMD2's velocity count)
             vcard.Dispose();                                                                        //      scrub the secrets
             vcard = null;                                                                           //      drop the image so the next SELECT reloads it
         }
