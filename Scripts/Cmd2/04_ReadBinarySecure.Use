@@ -1,0 +1,258 @@
+// !TestName: 04_ReadBinarySecure
+//
+//  READ BINARY with secure messaging (CLA 04), after mutual authentication.
+//  Every response carries the data followed by an 8 byte MAC made with the
+//  session key. The ISAM checks each MAC:
+//
+//      ISAM  WSAM   90 40 00 02 Lc <u16 length> <data>
+//      ISAM  PIMO   90 4A 00 00 0C 00 04 00 <length> <MAC (8)> 00
+//
+//  Le counts the data only: a read of n bytes returns n + 8 bytes.
+//
+//  Confirms:
+//    i)   Secure reads are refused until authentication is complete.
+//    ii)  EF params reads of every length 1 .. size: the data matches the
+//         FCI's E0 and every MAC verifies. Lengths that are, and are not,
+//         whole 8 byte blocks exercise the MAC's zero padding.
+//    iii) Sector 0 reads of every length 1 .. B, and from several offsets.
+//    iv)  Every sector read whole by SFI: the data matches the clear read
+//         and the MAC verifies.
+//    v)   Out of range reads are refused as for clear reads (6B00, 6700).
+//    vi)  A wrong MAC is refused by the ISAM.
+//    vii) A reselect ends the secure session.
+//
+//  Prerequisite:   CMD2 card on Reader A.
+//                  ISAM in Reader B.
+//
+
+// ---- Status words ---------------------------------------------------
+var SW_OK    = 9000;
+var SW_LEN   = 6700;
+var SW_SEC   = 6982;
+var SW_COND  = 6985;
+var SW_NF    = 6A82;
+var SW_P1P2  = 6A86;
+var SW_OFF   = 6B00;
+
+var CardUid  = 00A55AA55AA55AA5;
+var Junk     = 0011223344556677;                                      // never a valid MAC
+
+var Rx;
+var Clear;
+var Size;
+var Dir;
+var Len;
+var Offs;
+var Verdict;
+
+function SelectAid() {
+    var Aid = @Itso.Aid;
+    var Res = @ReaderA.Apdu("Select AID", 00A40400 Aid.Length Aid);
+    @Assert(Res[¬1..] == 9000, "Select AID OK?");
+    return Res[..¬2];
+}
+
+function IsamEnd() {                                                  // close any open ISAM session; its answer doesn't matter
+    var Res = @ReaderB.Apdu("ISAM End", 90 58 00 00 00);
+    return Res;
+}
+
+function AuthOpen(_Shell, _Uid, _P1, _P2e, _P2i, _Kas) {             // full mutual authentication; the ISAM session stays open. 01 = OK
+    var Res = @ReaderA.Apdu("Card Get Challenge", 00840000 08);
+    if (Res[¬1..] != 9000) { return 00; }
+    var Body = @Itso.DateX _Shell _Uid Res[..¬2];
+    Res = @ReaderB.Apdu("ISAM Begin", 90 48 00 02 Body.Length Body 00);
+    if (Res[¬1..] != 9000) { IsamEnd(); return 00; }
+    var Dat = Res[..¬2];
+    Res = @ReaderA.Apdu("Card External Authenticate", 0082 _P1 _P2e 08 Dat[..¬8]);
+    if (Res[¬1..] != 9000) { IsamEnd(); return 00; }
+    Res = @ReaderA.Apdu("Card Internal Authenticate", 0088 _P1 _P2i 08 Dat[¬7..] 08);
+    if (Res[¬1..] != 9000) { IsamEnd(); return 00; }
+    Res = @ReaderB.Apdu("ISAM External Authenticate", 0082 00 _Kas 08 Res[..¬2]);
+    if (Res[¬1..] != 9000) { IsamEnd(); return 00; }
+    return 01;
+}
+
+function MacCheck(_Data, _Mac) {                                      // the ISAM's verdict on a MAC: its whole response
+    var Res = @ReaderB.Apdu("WSAM", 9040 0002 ((u8)(2 + _Data.Length)) ((u16)_Data.Length) _Data);
+    if (Res[¬1..] != 9000) { return Res; }
+    Res = @ReaderB.Apdu("PIMO", 904A0000 0C 000400 ((u8)_Data.Length) _Mac 00);
+    return Res;
+}
+
+// ======================================================================
+// 0. Setup
+// ======================================================================
+@ReaderA.Reset.cold;                                                  // Card
+@ReaderB.Reset.cold;                                                  // ISAM
+
+Rx = @ReaderB.Apdu("ISAM Password", 90 18 00 00 10 @Itso.PwdI2F);
+@Assert(Rx[¬1..] == 9000, "ISAM password OK?");
+
+var Fci     = SelectAid();
+var Body_6F = @Tlv(6F, Fci);
+var Body_A5 = @Tlv(A5, Body_6F);
+var Shell   = @Tlv(C0, Body_A5);
+var Params  = @Tlv(E0, Body_A5);
+var MutAuth = @Tlv(C1, Params);
+var DirSize = @Tlv(C4, Params);
+@Assert(MutAuth.Length == 4, "C1 is 4 bytes?");
+@Assert(DirSize.Length == 1, "C4 directory size is one byte?");
+
+var KasExt    = MutAuth[0];
+var AuthP1    = MutAuth[1];
+var AuthP2Ext = MutAuth[2];
+var AuthP2Int = MutAuth[3];
+var ShellB    = Shell[16_d];
+var ShellS    = Shell[17_d];
+var EfSize    = Params.Length;
+@Print("   Params = " :: Params);
+@Print("        B = " :: ShellB);
+@Print("        S = " :: ShellS);
+@Print("  DirSize = " :: DirSize);
+
+
+// ======================================================================
+// 1. Not yet authenticated
+// ======================================================================
+@Print("---- 1. Before authentication");
+SelectAid();
+Rx = @ReaderA.Apdu("Secure read, no authentication", 04B08F00 00);
+@Test(Rx[¬1..] == SW_COND,  "Secure read needs authentication");
+
+Rx = @ReaderA.Apdu("Card Get Challenge", 00840000 08);
+@Test(Rx[¬1..] == SW_OK,    "Get Challenge OK");
+Rx = @ReaderA.Apdu("Secure read, challenge only", 04B08F00 00);
+@Test(Rx[¬1..] == SW_COND,  "Secure read needs a completed authentication");
+
+Rx = @ReaderA.Apdu("External, wrong answer", 0082 AuthP1 AuthP2Ext 08 Junk);
+@Test(Rx[¬1..] == SW_SEC, "Wrong answer refused");
+Rx = @ReaderA.Apdu("Secure read, after a failure", 04B08F00 00);
+@Test(Rx[¬1..] == SW_COND,  "Secure read refused after a failure");
+
+Rx = @ReaderA.Apdu("Clear read still allowed", 00B08F00 00);
+@Test(Rx[¬1..] == SW_OK,    "Clear read needs no authentication");
+
+
+// ======================================================================
+// 2. EF params: every length
+// ======================================================================
+@Print("---- 2. EF params, every length");
+SelectAid();
+IsamEnd();
+@Assert(AuthOpen(Shell, CardUid, AuthP1, AuthP2Ext, AuthP2Int, KasExt) == 01, "Mutual authentication OK?");
+
+Rx = @ReaderA.Apdu("Secure read EF params, Le 00", 04B08F00 00);
+@Test(Rx[¬1..] == SW_OK,                   "Secure read EF params");
+@Test((Rx.Length - 0A) == EfSize,          "Data + 8 byte MAC");
+@Test(Rx[..¬0A] == Params,                 "Data matches the FCI's E0");
+Verdict = MacCheck(Rx[..¬0A], Rx[¬9..¬2]);
+@Test(Verdict[¬1..] == 9000, "MAC verifies (whole file)");
+
+Len = 01;
+for ( ; Len <= EfSize; Len++) {
+    Rx = @ReaderA.Apdu("Secure read EF params, Le " :: Len, 04B08F00 ((u8)Len));
+    @Test(Rx[¬1..] == SW_OK,               "Secure read");
+    @Test((Rx.Length - 0A) == Len,         "Le data bytes + 8 byte MAC");
+    @Test(Rx[..¬0A] == Params[0..(Len - 1)], "Data matches the FCI's E0");
+    Verdict = MacCheck(Rx[..¬0A], Rx[¬9..¬2]);
+    @Test(Verdict[¬1..] == 9000, "MAC verifies");
+}
+
+
+// ======================================================================
+// 3. Sector 0: every length, and several offsets
+// ======================================================================
+@Print("---- 3. Sector 0, every length and offset");
+Rx = @ReaderA.Apdu("Select DF 0100", 00A40000 02 0100);
+@Test(Rx[¬1..] == SW_OK,                   "Sector DF selected");
+Rx = @ReaderA.Apdu("Clear read sector 0", 00B08100 00);
+@Test(Rx[¬1..] == SW_OK,                   "Clear read sector 0");
+Clear = Rx[..¬2];
+Size  = ShellB;
+if (ShellS <= 2) { Size = DirSize[0]; }
+
+Len = 01;
+for ( ; Len <= Size; Len++) {
+    Rx = @ReaderA.Apdu("Secure read sector 0, Le " :: Len, 04B08100 ((u8)Len));
+    @Test(Rx[¬1..] == SW_OK,               "Secure read");
+    @Test((Rx.Length - 0A) == Len,         "Le data bytes + 8 byte MAC");
+    @Test(Rx[..¬0A] == Clear[0..(Len - 1)], "Data matches the clear read");
+    Verdict = MacCheck(Rx[..¬0A], Rx[¬9..¬2]);
+    @Test(Verdict[¬1..] == 9000, "MAC verifies");
+}
+
+// -- offsets, rest of the file (Le 00), by SFI and by the selected EF
+var OffsList = 01 07 08 09 0F 10 11;
+var Ix = 00;
+for ( ; Ix < OffsList.Length; Ix++) {
+    Offs = OffsList[Ix];
+    Rx = @ReaderA.Apdu("Secure read sector 0 by SFI from " :: Offs, 04B081 ((u8)Offs) 00);
+    @Test(Rx[¬1..] == SW_OK,               "Secure read from an offset");
+    @Test((Rx.Length - 0A) == (Size - Offs), "Rest of the file + 8 byte MAC");
+    @Test(Rx[..¬0A] == Clear[Offs..],      "Data matches the clear read");
+    Verdict = MacCheck(Rx[..¬0A], Rx[¬9..¬2]);
+    @Test(Verdict[¬1..] == 9000, "MAC verifies");
+}
+Rx = @ReaderA.Apdu("Secure read sector 0, last byte", 04B000 ((u8)(Size - 1)) 01);
+@Test(Rx[¬1..] == SW_OK,                   "Secure read of the last byte (selected EF)");
+@Test(Rx[..¬0A] == Clear[¬0..],            "Last byte matches");
+Verdict = MacCheck(Rx[..¬0A], Rx[¬9..¬2]);
+@Test(Verdict[¬1..] == 9000, "MAC verifies (1 byte)");
+
+// -- out of range
+Rx = @ReaderA.Apdu("Secure read, offset = size", 04B081 ((u8)Size) 00);
+@Test(Rx[¬1..] == SW_OFF,                  "Offset at the end refused");
+Rx = @ReaderA.Apdu("Secure read, Le = size + 1", 04B08100 ((u8)(Size + 1)));
+@Test(Rx[¬1..] == SW_LEN,                  "Le past the end refused");
+Rx = @ReaderA.Apdu("Secure read, offset 1, Le = size", 04B08101 ((u8)Size));
+@Test(Rx[¬1..] == SW_LEN,                  "Offset + Le past the end refused");
+Rx = @ReaderA.Apdu("Secure read, SFI 0F in a sector", 04B08F00 00);
+@Test(Rx[¬1..] == SW_NF,                   "EF params SFI not in a sector");
+
+// -- structure
+Rx = @ReaderA.Apdu("Secure read, case 1", 04B08100);
+@Test(Rx[¬1..] == SW_LEN,                  "Case 1 refused");
+Rx = @ReaderA.Apdu("Secure read, case 3", 04B08100 01 00);
+@Test(Rx[¬1..] == SW_LEN,                  "Case 3 refused");
+Rx = @ReaderA.Apdu("Secure read, P1 C0", 04B0C000 00);
+@Test(Rx[¬1..] == SW_P1P2,                 "P1 11xx-xxxx refused");
+
+
+// ======================================================================
+// 4. Every sector, whole
+// ======================================================================
+@Print("---- 4. Every sector, whole");
+Dir = 00;
+for ( ; Dir < ShellS; Dir++) {
+    if (Dir >= (ShellS - 2)) { Size = DirSize[0]; }
+    else                     { Size = ShellB;     }
+
+    Rx = @ReaderA.Apdu("Select DF 01" :: Dir, 00A40000 02 01 ((u8)Dir));
+    @Test(Rx[¬1..] == SW_OK,               "Sector DF selected");
+    Rx = @ReaderA.Apdu("Clear read 01" :: Dir, 00B08100 00);
+    @Test(Rx[¬1..] == SW_OK,               "Clear read");
+    Clear = Rx[..¬2];
+
+    Rx = @ReaderA.Apdu("Secure read 01" :: Dir, 04B08100 00);
+    @Test(Rx[¬1..] == SW_OK,               "Secure read");
+    @Test((Rx.Length - 0A) == Size,        "Whole sector + 8 byte MAC");
+    @Test(Rx[..¬0A] == Clear,              "Data matches the clear read");
+    Verdict = MacCheck(Rx[..¬0A], Rx[¬9..¬2]);
+    @Test(Verdict[¬1..] == 9000, "MAC verifies");
+}
+
+
+// ======================================================================
+// 5. A wrong MAC, then a reselect
+// ======================================================================
+@Print("---- 5. Wrong MAC, reselect");
+Rx = @ReaderA.Apdu("Secure read 01" :: (ShellS - 1), 04B08100 00);
+@Test(Rx[¬1..] == SW_OK,                   "Secure read");
+Verdict = MacCheck(Rx[..¬0A], Junk);
+@Test(Verdict[¬1..] != 9000, "The ISAM refuses a wrong MAC");
+IsamEnd();
+
+SelectAid();
+Rx = @ReaderA.Apdu("Secure read after reselect", 04B08F00 00);
+@Test(Rx[¬1..] == SW_COND,                 "A reselect ends the secure session");

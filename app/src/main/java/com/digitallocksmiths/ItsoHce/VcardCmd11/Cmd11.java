@@ -57,7 +57,7 @@ public class Cmd11 extends VCard {
     private static final int    iPASSWORD_SIZE  =   8;                                              // Size of Password Data
     private static final int    iLOG_RECORD_SIZE  = 0x30;                                           // TT log: one record,
     private static final int    iLOG_RECORD_COUNT = 5;                                              //      records 0..4 in the sector, newest at 0
-    // ToDo: ITSO ref is 228. Who's right?
+
     public  static final int    iIPE_MAXSIZE    = (255 - iPASSWORD_SIZE - Ipe.iSEAL_SIZE);           // pwd[8] :: Ipe[x] :: Seal[16] =< 255 bytes.
     public  static final int    iCSS_SIZE       =  8;                                               // Commit Confirmation Signature Size.
 
@@ -578,6 +578,8 @@ public class Cmd11 extends VCard {
     public static final int INS_EndSession    =  0x20;
     public static final int INS_Reselect      =  0x22;
 
+
+
     // ========================================
     // Dispatch()
     //      process the APDU
@@ -657,7 +659,7 @@ public class Cmd11 extends VCard {
     // #        Apdu apdu - The APDU sent by the PCD.
     // #
     // #  Returns:
-    // #        byte[] - This ICC's response including the Status word.
+    // #        via ApduException.Throw
     // #
     // #  See Also:
     // #

@@ -1,0 +1,334 @@
+// !TestName: 01_SelectFile
+//
+//  Exercises every path through the CMD2 SELECT FILE (00 A4) handler.
+//  Only status words are checked: 9000 for a good select, an error for a
+//  bad one. Whether the right file was reached is left to the
+//  READ BINARY tests.
+//
+//  The card's layout:
+//      MF 3F00   imaginary: selecting it lands in the application root
+//      Root      the application's root DF, named by the FCI's C7 tag
+//                (ITSO DF path, inside E0, inside A5): DF10 today
+//          000F      the root's only EF (EF params)
+//          01xx      sector DFs, xx = 0 .. S-1, S = shell byte 17
+//              0001  each sector DF's only EF
+//  Nothing else exists. Root is read from C7, never assumed.
+//
+//      P1 00  by FID      Lc 2   3F00 or Root, 01xx, 0001 (in a sector),
+//                                000F (in root)
+//      P1 01  child DF    Lc 2   01xx, only from root (Root itself is no child)
+//      P1 02  child EF    Lc 2   000F in root, 0001 in a sector
+//      P1 03  parent             only from a sector directory (the MF is imaginary)
+//      P1 08  by path     Lc 2   Root
+//                         Lc 4   Root 000F, Root 01xx
+//                         Lc 6   Root 01xx 0001
+//      other P1                  6A86
+//
+//  Expected status words:
+//      9000  selected
+//      6700  wrong Lc (P1 00/01/02 need 2; P1 08 needs 2, 4 or 6, never 0 or odd)
+//      6A82  file not found
+//      6A86  P1 not supported
+//
+//  A selection always starts in the root after the AID select
+//  (section 1). Each section reselects the AID to start from there.
+//
+//  Out of range directories include 0180 and 01FF: their low byte is
+//  negative as a Java byte, so they test the unsigned S comparison.
+//
+//  Prerequisite:   CMD2 card on Reader A. No ISAM needed.
+//
+
+// ---- Status words ---------------------------------------------------
+var SW_OK    = 9000;
+var SW_LEN   = 6700;
+var SW_NF    = 6A82;
+var SW_P1P2  = 6A86;
+
+var Rx;
+
+function SelectAid() {
+    var Aid = @Itso.Aid;
+    var Res = @ReaderA.Apdu("Select AID", 00A40400 Aid.Length Aid);
+    @Assert(Res[¬1..] == 9000, "Select AID OK?");
+    return Res[..¬2];
+}
+
+// ======================================================================
+// 0. Setup: read Root and S from the FCI
+// ======================================================================
+@ReaderA.Reset.cold;
+var Fci     = SelectAid();
+var Body_6F = @Tlv(6F, Fci);
+var Body_A5 = @Tlv(A5, Body_6F);
+var Shell   = @Tlv(C0, Body_A5);
+var Params  = @Tlv(E0, Body_A5);
+var Root    = @Tlv(C7, Params);
+@Assert(Shell.Length == 18,   "Shell is 24 (0x18) bytes?");
+@Assert(Root.Length  == 2,    "C7 root path is one 2 byte DF?");
+
+var ShellS  = Shell[17_d];                                            // shell bits 136..143
+var Dir;
+@Print("    Shell = " :: Shell);
+@Print("     Root = " :: Root);
+@Print("        S = " :: ShellS);
+
+
+// ======================================================================
+// 1. Start state: a session starts in the root
+// ======================================================================
+@Print("---- 1. Start state");
+SelectAid();
+Rx = @ReaderA.Apdu("Parent from fresh select", 00A40300);
+@Test(Rx[¬1..] == SW_NF, "Fresh select is in root: no parent");
+
+SelectAid();
+Rx = @ReaderA.Apdu("Child DF 0100 from fresh select", 00A40100 02 0100);
+@Test(Rx[¬1..] == SW_OK, "Fresh select is in root: child DF 0100 found");
+
+SelectAid();
+Rx = @ReaderA.Apdu("Child EF 000F from fresh select", 00A40200 02 000F);
+@Test(Rx[¬1..] == SW_OK, "Fresh select is in root: child EF 000F found");
+
+
+// ======================================================================
+// 2. P1 00: select by FID
+// ======================================================================
+@Print("---- 2. P1 00, by FID");
+SelectAid();
+
+Rx = @ReaderA.Apdu("FID, Lc 0", 00A40000 00);
+@Test(Rx[¬1..] == SW_LEN, "FID Lc 0 rejected");
+Rx = @ReaderA.Apdu("FID, Lc 1", 00A40000 01 3F);
+@Test(Rx[¬1..] == SW_LEN, "FID Lc 1 rejected");
+Rx = @ReaderA.Apdu("FID, Lc 3", 00A40000 03 3F0000);
+@Test(Rx[¬1..] == SW_LEN, "FID Lc 3 rejected");
+
+Rx = @ReaderA.Apdu("FID 3F00", 00A40000 02 3F00);
+@Test(Rx[¬1..] == SW_OK, "FID 3F00 (MF) selects root");
+Rx = @ReaderA.Apdu("FID Root", 00A40000 02 Root);
+@Test(Rx[¬1..] == SW_OK, "FID Root selects root");
+
+Rx = @ReaderA.Apdu("FID 000F in root", 00A40000 02 000F);
+@Test(Rx[¬1..] == SW_OK, "FID 000F (EF params) in root");
+Rx = @ReaderA.Apdu("FID 0001 in root", 00A40000 02 0001);
+@Test(Rx[¬1..] == SW_NF, "FID 0001 not in root");
+
+Dir = 00;
+for ( ; Dir < ShellS; Dir++) {
+    Rx = @ReaderA.Apdu("FID 3F00", 00A40000 02 3F00);
+    @Test(Rx[¬1..] == SW_OK, "back to root");
+    Rx = @ReaderA.Apdu("FID DF 01" :: Dir, 00A40000 02 01 ((u8)Dir));
+    @Test(Rx[¬1..] == SW_OK, "FID sector DF from root");
+    Rx = @ReaderA.Apdu("FID DF 01" :: Dir :: " again", 00A40000 02 01 ((u8)Dir));
+    @Test(Rx[¬1..] == SW_OK, "FID same sector DF again");
+    Rx = @ReaderA.Apdu("FID 0001 in sector", 00A40000 02 0001);
+    @Test(Rx[¬1..] == SW_OK, "FID 0001 (sector EF) in a sector");
+    Rx = @ReaderA.Apdu("FID 000F in sector", 00A40000 02 000F);
+    @Test(Rx[¬1..] == SW_NF, "FID 000F not in a sector");
+}
+
+if (ShellS > 1) {
+    Rx = @ReaderA.Apdu("FID DF 0100", 00A40000 02 0100);
+    @Test(Rx[¬1..] == SW_OK, "FID DF 0100");
+    Rx = @ReaderA.Apdu("FID DF 0101 from 0100", 00A40000 02 0101);
+    @Test(Rx[¬1..] == SW_OK, "FID sector DF to another sector DF");
+}
+
+Rx = @ReaderA.Apdu("FID DF 01S", 00A40000 02 01 ((u8)ShellS));
+@Test(Rx[¬1..] == SW_NF, "FID DF 01S is one past the end");
+Rx = @ReaderA.Apdu("FID DF 0180", 00A40000 02 0180);
+@Test(Rx[¬1..] == SW_NF, "FID DF 0180 out of range");
+Rx = @ReaderA.Apdu("FID DF 01FF", 00A40000 02 01FF);
+@Test(Rx[¬1..] == SW_NF, "FID DF 01FF out of range");
+Rx = @ReaderA.Apdu("FID 0200", 00A40000 02 0200);
+@Test(Rx[¬1..] == SW_NF, "FID 0200 not found");
+Rx = @ReaderA.Apdu("FID 1234", 00A40000 02 1234);
+@Test(Rx[¬1..] == SW_NF, "FID 1234 not found");
+Rx = @ReaderA.Apdu("FID 0000", 00A40000 02 0000);
+@Test(Rx[¬1..] == SW_NF, "FID 0000 not found");
+
+
+// ======================================================================
+// 3. P1 01: select child DF (root only)
+// ======================================================================
+@Print("---- 3. P1 01, child DF");
+SelectAid();
+
+Rx = @ReaderA.Apdu("Child DF, Lc 0", 00A40100 00);
+@Test(Rx[¬1..] == SW_LEN, "Child DF Lc 0 rejected");
+Rx = @ReaderA.Apdu("Child DF, Lc 1", 00A40100 01 01);
+@Test(Rx[¬1..] == SW_LEN, "Child DF Lc 1 rejected");
+Rx = @ReaderA.Apdu("Child DF, Lc 3", 00A40100 03 010000);
+@Test(Rx[¬1..] == SW_LEN, "Child DF Lc 3 rejected");
+
+Dir = 00;
+for ( ; Dir < ShellS; Dir++) {
+    Rx = @ReaderA.Apdu("FID 3F00", 00A40000 02 3F00);
+    @Test(Rx[¬1..] == SW_OK, "back to root");
+    Rx = @ReaderA.Apdu("Child DF 01" :: Dir, 00A40100 02 01 ((u8)Dir));
+    @Test(Rx[¬1..] == SW_OK, "Child DF from root");
+    Rx = @ReaderA.Apdu("Child DF 01" :: Dir :: " from a sector", 00A40100 02 01 ((u8)Dir));
+    @Test(Rx[¬1..] == SW_NF, "Child DF not from a sector");
+}
+
+Rx = @ReaderA.Apdu("FID 3F00", 00A40000 02 3F00);
+@Test(Rx[¬1..] == SW_OK, "back to root");
+Rx = @ReaderA.Apdu("Child DF 01S", 00A40100 02 01 ((u8)ShellS));
+@Test(Rx[¬1..] == SW_NF, "Child DF 01S is one past the end");
+Rx = @ReaderA.Apdu("Child DF 0180", 00A40100 02 0180);
+@Test(Rx[¬1..] == SW_NF, "Child DF 0180 out of range");
+Rx = @ReaderA.Apdu("Child DF 01FF", 00A40100 02 01FF);
+@Test(Rx[¬1..] == SW_NF, "Child DF 01FF out of range");
+Rx = @ReaderA.Apdu("Child DF 0200", 00A40100 02 0200);
+@Test(Rx[¬1..] == SW_NF, "Child DF 0200 not found");
+Rx = @ReaderA.Apdu("Child DF 000F", 00A40100 02 000F);
+@Test(Rx[¬1..] == SW_NF, "Child DF 000F is an EF");
+Rx = @ReaderA.Apdu("Child DF Root", 00A40100 02 Root);
+@Test(Rx[¬1..] == SW_NF, "Child DF Root: the root is no child of itself");
+
+
+// ======================================================================
+// 4. P1 02: select child EF
+// ======================================================================
+@Print("---- 4. P1 02, child EF");
+SelectAid();
+
+Rx = @ReaderA.Apdu("Child EF, Lc 0", 00A40200 00);
+@Test(Rx[¬1..] == SW_LEN, "Child EF Lc 0 rejected");
+Rx = @ReaderA.Apdu("Child EF, Lc 1", 00A40200 01 00);
+@Test(Rx[¬1..] == SW_LEN, "Child EF Lc 1 rejected");
+Rx = @ReaderA.Apdu("Child EF, Lc 3", 00A40200 03 000F00);
+@Test(Rx[¬1..] == SW_LEN, "Child EF Lc 3 rejected");
+
+Rx = @ReaderA.Apdu("FID 3F00", 00A40000 02 3F00);
+@Test(Rx[¬1..] == SW_OK, "back to root");
+Rx = @ReaderA.Apdu("Child EF 000F in root", 00A40200 02 000F);
+@Test(Rx[¬1..] == SW_OK, "Child EF 000F in root");
+Rx = @ReaderA.Apdu("Child EF 0001 in root", 00A40200 02 0001);
+@Test(Rx[¬1..] == SW_NF, "Child EF 0001 not in root");
+Rx = @ReaderA.Apdu("Child EF 1234 in root", 00A40200 02 1234);
+@Test(Rx[¬1..] == SW_NF, "Child EF 1234 not in root");
+
+Dir = 00;
+for ( ; Dir < ShellS; Dir++) {
+    Rx = @ReaderA.Apdu("FID DF 01" :: Dir, 00A40000 02 01 ((u8)Dir));
+    @Test(Rx[¬1..] == SW_OK, "FID sector DF");
+    Rx = @ReaderA.Apdu("Child EF 0001 in sector", 00A40200 02 0001);
+    @Test(Rx[¬1..] == SW_OK, "Child EF 0001 in a sector");
+    Rx = @ReaderA.Apdu("Child EF 000F in sector", 00A40200 02 000F);
+    @Test(Rx[¬1..] == SW_NF, "Child EF 000F not in a sector");
+}
+
+
+// ======================================================================
+// 5. P1 03: select parent
+// ======================================================================
+@Print("---- 5. P1 03, parent");
+SelectAid();
+
+Rx = @ReaderA.Apdu("FID DF 0100", 00A40000 02 0100);
+@Test(Rx[¬1..] == SW_OK, "FID DF 0100");
+Rx = @ReaderA.Apdu("Parent from sector", 00A40300);
+@Test(Rx[¬1..] == SW_OK, "Parent from a sector is root");
+Rx = @ReaderA.Apdu("Parent from root", 00A40300);
+@Test(Rx[¬1..] == SW_NF, "Root has no parent");
+
+Rx = @ReaderA.Apdu("FID DF 01(S-1)", 00A40000 02 01 ((u8)(ShellS - 1)));
+@Test(Rx[¬1..] == SW_OK, "FID last sector DF");
+Rx = @ReaderA.Apdu("FID 0001 in sector", 00A40000 02 0001);
+@Test(Rx[¬1..] == SW_OK, "FID 0001 in the last sector");
+Rx = @ReaderA.Apdu("Parent from sector EF", 00A40300);
+@Test(Rx[¬1..] == SW_OK, "Parent from a sector with its EF selected");
+
+
+// ======================================================================
+// 6. P1 08: select by path
+// ======================================================================
+@Print("---- 6. P1 08, by path");
+SelectAid();
+
+Rx = @ReaderA.Apdu("Path, Lc 0", 00A40800 00);
+@Test(Rx[¬1..] == SW_LEN, "Path Lc 0 rejected");
+Rx = @ReaderA.Apdu("Path, Lc 1", 00A40800 01 00);
+@Test(Rx[¬1..] == SW_LEN, "Path Lc 1 rejected");
+Rx = @ReaderA.Apdu("Path, Lc 3", 00A40800 03 Root 01);
+@Test(Rx[¬1..] == SW_LEN, "Path Lc 3 rejected");
+Rx = @ReaderA.Apdu("Path, Lc 5", 00A40800 05 Root 0100 00);
+@Test(Rx[¬1..] == SW_LEN, "Path Lc 5 rejected");
+
+// -- Lc 2
+Rx = @ReaderA.Apdu("Path Root", 00A40800 02 Root);
+@Test(Rx[¬1..] == SW_OK, "Path Root");
+Rx = @ReaderA.Apdu("Path 1234", 00A40800 02 1234);
+@Test(Rx[¬1..] == SW_NF, "Path 1234 not found");
+Rx = @ReaderA.Apdu("Path 0100", 00A40800 02 0100);
+@Test(Rx[¬1..] == SW_NF, "Path must start at Root");
+
+// -- Lc 4
+Rx = @ReaderA.Apdu("Path Root/000F", 00A40800 04 Root 000F);
+@Test(Rx[¬1..] == SW_OK, "Path Root/000F (EF params)");
+Rx = @ReaderA.Apdu("Path Root/0001", 00A40800 04 Root 0001);
+@Test(Rx[¬1..] == SW_NF, "Path Root/0001: no such EF in root");
+
+Dir = 00;
+for ( ; Dir < ShellS; Dir++) {
+    Rx = @ReaderA.Apdu("Path Root/01" :: Dir, 00A40800 04 Root 01 ((u8)Dir));
+    @Test(Rx[¬1..] == SW_OK, "Path Root/sector DF");
+    Rx = @ReaderA.Apdu("Path Root/01" :: Dir :: " again", 00A40800 04 Root 01 ((u8)Dir));
+    @Test(Rx[¬1..] == SW_OK, "Path Root/same sector DF again");
+}
+
+Rx = @ReaderA.Apdu("Path Root/01S", 00A40800 04 Root 01 ((u8)ShellS));
+@Test(Rx[¬1..] == SW_NF, "Path Root/01S is one past the end");
+Rx = @ReaderA.Apdu("Path Root/0180", 00A40800 04 Root 0180);
+@Test(Rx[¬1..] == SW_NF, "Path Root/0180 out of range");
+Rx = @ReaderA.Apdu("Path Root/01FF", 00A40800 04 Root 01FF);
+@Test(Rx[¬1..] == SW_NF, "Path Root/01FF out of range");
+Rx = @ReaderA.Apdu("Path 1234/0100", 00A40800 04 1234 0100);
+@Test(Rx[¬1..] == SW_NF, "Path 1234/0100 must start at Root");
+
+// -- Lc 6
+Dir = 00;
+for ( ; Dir < ShellS; Dir++) {
+    Rx = @ReaderA.Apdu("Path Root/01" :: Dir :: "/0001", 00A40800 06 Root 01 ((u8)Dir) 0001);
+    @Test(Rx[¬1..] == SW_OK, "Path Root/sector DF/0001");
+    Rx = @ReaderA.Apdu("Path Root/01" :: Dir :: "/0001 again", 00A40800 06 Root 01 ((u8)Dir) 0001);
+    @Test(Rx[¬1..] == SW_OK, "Path Root/same sector DF/0001 again");
+}
+
+Rx = @ReaderA.Apdu("Path Root/0100/000F", 00A40800 06 Root 0100 000F);
+@Test(Rx[¬1..] == SW_NF, "Path Root/0100/000F: no such EF in a sector");
+Rx = @ReaderA.Apdu("Path Root/01S/0001", 00A40800 06 Root 01 ((u8)ShellS) 0001);
+@Test(Rx[¬1..] == SW_NF, "Path Root/01S/0001 is one past the end");
+Rx = @ReaderA.Apdu("Path Root/0180/0001", 00A40800 06 Root 0180 0001);
+@Test(Rx[¬1..] == SW_NF, "Path Root/0180/0001 out of range");
+Rx = @ReaderA.Apdu("Path Root/01FF/0001", 00A40800 06 Root 01FF 0001);
+@Test(Rx[¬1..] == SW_NF, "Path Root/01FF/0001 out of range");
+Rx = @ReaderA.Apdu("Path 1234/0100/0001", 00A40800 06 1234 0100 0001);
+@Test(Rx[¬1..] == SW_NF, "Path 1234/0100/0001 must start at Root");
+
+// -- Lc 8: deeper than the card goes
+Rx = @ReaderA.Apdu("Path Root/0100/0001/0001", 00A40800 08 Root 0100 0001 0001);
+@Test(Rx[¬1..] == SW_NF, "Path of 4 levels not found");
+
+
+// ======================================================================
+// 7. Unsupported P1
+//    (P1 04 with P2 00 is the AID select, handled before Cmd2 sees it)
+// ======================================================================
+@Print("---- 7. Unsupported P1");
+SelectAid();
+
+Rx = @ReaderA.Apdu("P1 04 P2 0C", 00A4040C 02 3F00);
+@Test(Rx[¬1..] == SW_P1P2, "P1 04 with P2 0C is not an AID select here");
+Rx = @ReaderA.Apdu("P1 05", 00A40500 02 3F00);
+@Test(Rx[¬1..] == SW_P1P2, "P1 05 rejected");
+Rx = @ReaderA.Apdu("P1 07", 00A40700 02 3F00);
+@Test(Rx[¬1..] == SW_P1P2, "P1 07 rejected");
+Rx = @ReaderA.Apdu("P1 09", 00A40900 02 3F00);
+@Test(Rx[¬1..] == SW_P1P2, "P1 09 rejected");
+Rx = @ReaderA.Apdu("P1 80", 00A48000 02 3F00);
+@Test(Rx[¬1..] == SW_P1P2, "P1 80 rejected");
+Rx = @ReaderA.Apdu("P1 FF", 00A4FF00 02 3F00);
+@Test(Rx[¬1..] == SW_P1P2, "P1 FF rejected");

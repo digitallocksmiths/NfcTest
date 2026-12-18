@@ -1,0 +1,328 @@
+// !TestName: 03_MutualAuth
+//
+//  CMD2 mutual authentication against the ISAM.
+//
+//      Card  GET CHALLENGE            00 84 00 00 08                 -> card challenge (8)
+//      ISAM  BEGIN                    90 48 00 02 Lc DateX Shell UID CardChal 00
+//                                                                    -> answer (8) | ISAM challenge (8)
+//      Card  EXTERNAL AUTHENTICATE    00 82 P1 P2ext 08 answer       -> 9000: the card accepts the ISAM
+//      Card  INTERNAL AUTHENTICATE    00 88 P1 P2int 08 IsamChal 08  -> card reply (8)
+//      ISAM  EXTERNAL AUTHENTICATE    00 82 00 KAS 08 card reply     -> 9000: the ISAM accepts the card
+//
+//  Parameters:
+//      UID       00A55AA55AA55AA5 (fixed for CMD2)
+//      BEGIN     P2 = 02
+//      ISAM EXT  P2 = KAS = C1[0] (03 today)
+//      P1, P2ext, P2int = C1[1], C1[2], C1[3]
+//
+//  Sections:
+//      1. External then Internal: the expected order
+//      2. Internal then External: also allowed by the card
+//      3. Refusals: wrong answer, repeats, out of order, bad P1/P2, bad lengths
+//      4. Restarts and repeats:
+//           a. Get Challenge with a challenge outstanding: the newest one counts
+//           b. Get Challenge after a failure: a new exchange is allowed
+//              (a known weakness, tolerated for sloppy POST implementations)
+//           c. Get Challenge after a completed exchange: it starts again
+//           d. External after a successful External: refused
+//      5. APDU cases: Get Challenge is case 2, External case 3, Internal case 4
+//
+//  Authentication is complete only when the card has accepted the ISAM
+//  (External) AND the ISAM has accepted the card (Internal's reply).
+//
+//  Prerequisite:   CMD2 card on Reader A.
+//                  ISAM in Reader B.
+//
+
+// ---- Status words ---------------------------------------------------
+var SW_OK    = 9000;
+var SW_LEN   = 6700;
+var SW_SEC   = 6982;
+var SW_COND  = 6985;
+var SW_P1P2  = 6A86;
+
+var CardUid  = 00A55AA55AA55AA5;
+var KasBegin = 02;
+var Junk     = 0011223344556677;                                      // never a valid answer
+
+var Rx;
+var CardChal;
+var IsamData;
+var Answer;
+var IsamChal;
+var CardReply;
+
+function SelectAid() {
+    var Aid = @Itso.Aid;
+    var Res = @ReaderA.Apdu("Select AID", 00A40400 Aid.Length Aid);
+    @Assert(Res[¬1..] == 9000, "Select AID OK?");
+    return Res[..¬2];
+}
+
+function IsamEnd() {                                                  // close any open ISAM session; its answer doesn't matter
+    var Res = @ReaderB.Apdu("ISAM End", 90 58 00 00 00);
+    return Res;
+}
+
+function IsamBegin(_Shell, _Uid, _Chal) {                             // whole response, SW included
+    var Body = @Itso.DateX _Shell _Uid _Chal;
+    var Res  = @ReaderB.Apdu("ISAM Begin", 90 48 00 02 Body.Length Body 00);
+    return Res;
+}
+
+function FullAuth(_Shell, _Uid, _P1, _P2e, _P2i, _Kas) {             // a whole exchange from Get Challenge: 01 if the ISAM accepts the card
+    var Res = @ReaderA.Apdu("Card Get Challenge", 00840000 08);
+    if (Res[¬1..] != 9000) { return 00; }
+    var Chal = Res[..¬2];
+    Res = IsamBegin(_Shell, _Uid, Chal);
+    if (Res[¬1..] != 9000) { IsamEnd(); return 00; }
+    var Dat = Res[..¬2];
+    Res = @ReaderA.Apdu("Card External Authenticate", 0082 _P1 _P2e 08 Dat[..¬8]);
+    if (Res[¬1..] != 9000) { IsamEnd(); return 00; }
+    Res = @ReaderA.Apdu("Card Internal Authenticate", 0088 _P1 _P2i 08 Dat[¬7..] 08);
+    if (Res[¬1..] != 9000) { IsamEnd(); return 00; }
+    Res = @ReaderB.Apdu("ISAM External Authenticate", 0082 00 _Kas 08 Res[..¬2]);
+    IsamEnd();
+    if (Res[¬1..] != 9000) { return 00; }
+    return 01;
+}
+
+// ======================================================================
+// 0. Setup
+// ======================================================================
+@ReaderA.Reset.cold;                                                  // Card
+@ReaderB.Reset.cold;                                                  // ISAM
+
+Rx = @ReaderB.Apdu("ISAM Password", 90 18 00 00 10 @Itso.PwdI2F);
+@Assert(Rx[¬1..] == 9000, "ISAM password OK?");
+
+var Fci     = SelectAid();
+var Body_6F = @Tlv(6F, Fci);
+var Body_A5 = @Tlv(A5, Body_6F);
+var Shell   = @Tlv(C0, Body_A5);
+var Params  = @Tlv(E0, Body_A5);
+var MutAuth = @Tlv(C1, Params);
+@Assert(MutAuth.Length == 4, "C1 is 4 bytes?");
+
+var KasExt    = MutAuth[0];
+var AuthP1    = MutAuth[1];
+var AuthP2Ext = MutAuth[2];
+var AuthP2Int = MutAuth[3];
+@Print("    Shell = " :: Shell);
+@Print("       C1 = " :: MutAuth);
+
+
+// ======================================================================
+// 1. External then Internal
+// ======================================================================
+@Print("---- 1. External then Internal");
+SelectAid();
+
+Rx = @ReaderA.Apdu("Card Get Challenge", 00840000 08);
+@Test(Rx[¬1..] == SW_OK,      "Get Challenge OK");
+@Test(Rx.Length == 0A,        "Challenge is 8 bytes");
+CardChal = Rx[..¬2];
+
+Rx = IsamBegin(Shell, CardUid, CardChal);
+@Assert(Rx[¬1..] == 9000,     "ISAM Begin OK?");
+IsamData = Rx[..¬2];
+@Assert(IsamData.Length == 10,"ISAM Begin gives 16 bytes?");
+Answer   = IsamData[..¬8];                                            // first 8: the answer to the card's challenge
+IsamChal = IsamData[¬7..];                                            // last 8:  the ISAM's challenge
+
+Rx = @ReaderA.Apdu("Card External Authenticate", 0082 AuthP1 AuthP2Ext 08 Answer);
+@Test(Rx[¬1..] == SW_OK,      "Card accepts the ISAM's answer");
+
+Rx = @ReaderA.Apdu("Card Internal Authenticate", 0088 AuthP1 AuthP2Int 08 IsamChal 08);
+@Test(Rx[¬1..] == SW_OK,      "Card answers the ISAM's challenge");
+@Test(Rx.Length == 0A,        "Card reply is 8 bytes");
+CardReply = Rx[..¬2];
+
+Rx = @ReaderB.Apdu("ISAM External Authenticate", 0082 00 KasExt 08 CardReply);
+@Test(Rx[¬1..] == SW_OK,      "ISAM accepts the card's reply");
+IsamEnd();
+
+
+// ======================================================================
+// 2. Internal then External
+// ======================================================================
+@Print("---- 2. Internal then External");
+SelectAid();
+
+Rx = @ReaderA.Apdu("Card Get Challenge", 00840000 08);
+@Test(Rx[¬1..] == SW_OK,      "Get Challenge OK");
+CardChal = Rx[..¬2];
+
+Rx = IsamBegin(Shell, CardUid, CardChal);
+@Assert(Rx[¬1..] == 9000,     "ISAM Begin OK?");
+IsamData = Rx[..¬2];
+Answer   = IsamData[..¬8];
+IsamChal = IsamData[¬7..];
+
+Rx = @ReaderA.Apdu("Card Internal Authenticate", 0088 AuthP1 AuthP2Int 08 IsamChal 08);
+@Test(Rx[¬1..] == SW_OK,      "Card answers the ISAM's challenge first");
+CardReply = Rx[..¬2];
+
+Rx = @ReaderA.Apdu("Card External Authenticate", 0082 AuthP1 AuthP2Ext 08 Answer);
+@Test(Rx[¬1..] == SW_OK,      "Card accepts the ISAM's answer second");
+
+Rx = @ReaderB.Apdu("ISAM External Authenticate", 0082 00 KasExt 08 CardReply);
+@Test(Rx[¬1..] == SW_OK,      "ISAM accepts the card's reply");
+IsamEnd();
+
+
+// ======================================================================
+// 3. Refusals
+// ======================================================================
+@Print("---- 3. Refusals");
+
+// -- nothing before a challenge
+SelectAid();
+Rx = @ReaderA.Apdu("External, no challenge", 0082 AuthP1 AuthP2Ext 08 Junk);
+@Test(Rx[¬1..] == SW_COND,    "External needs a challenge first");
+Rx = @ReaderA.Apdu("Internal, no challenge", 0088 AuthP1 AuthP2Int 08 Junk 08);
+@Test(Rx[¬1..] == SW_COND,    "Internal needs a challenge first");
+
+// -- Get Challenge structure
+Rx = @ReaderA.Apdu("Get Challenge, Le 04", 00840000 04);
+@Test(Rx[¬1..] == SW_LEN,     "Get Challenge Le must be 8");
+Rx = @ReaderA.Apdu("Get Challenge, P1 01", 00840100 08);
+@Test(Rx[¬1..] == SW_P1P2,    "Get Challenge P1 must be 00");
+Rx = @ReaderA.Apdu("Get Challenge, P2 01", 00840001 08);
+@Test(Rx[¬1..] == SW_P1P2,    "Get Challenge P2 must be 00");
+
+// -- wrong answer: the card refuses and stops all authentication until reselected
+SelectAid();
+Rx = @ReaderA.Apdu("Card Get Challenge", 00840000 08);
+@Test(Rx[¬1..] == SW_OK,      "Get Challenge OK");
+Rx = @ReaderA.Apdu("External, wrong answer", 0082 AuthP1 AuthP2Ext 08 Junk);
+@Test(Rx[¬1..] == SW_SEC,     "Wrong answer refused");
+Rx = @ReaderA.Apdu("External after a failure", 0082 AuthP1 AuthP2Ext 08 Junk);
+@Test(Rx[¬1..] == SW_COND,    "No second try after a failure");
+Rx = @ReaderA.Apdu("Internal after a failure", 0088 AuthP1 AuthP2Int 08 Junk 08);
+@Test(Rx[¬1..] == SW_COND,    "No Internal after a failure");
+
+// -- structure of External / Internal (each after a fresh challenge)
+SelectAid();
+Rx = @ReaderA.Apdu("Card Get Challenge", 00840000 08);
+@Test(Rx[¬1..] == SW_OK,      "Get Challenge OK");
+Rx = @ReaderA.Apdu("External, P1 01", 0082 01 AuthP2Ext 08 Junk);
+@Test(Rx[¬1..] == SW_P1P2,    "External P1 checked");
+Rx = @ReaderA.Apdu("External, P2 01", 0082 AuthP1 01 08 Junk);
+@Test(Rx[¬1..] == SW_P1P2,    "External P2 checked");
+Rx = @ReaderA.Apdu("External, Lc 07", 0082 AuthP1 AuthP2Ext 07 Junk[..¬1]);
+@Test(Rx[¬1..] == SW_LEN,     "External Lc must be 8");
+Rx = @ReaderA.Apdu("Internal, P1 01", 0088 01 AuthP2Int 08 Junk 08);
+@Test(Rx[¬1..] == SW_P1P2,    "Internal P1 checked");
+Rx = @ReaderA.Apdu("Internal, P2 01", 0088 AuthP1 01 08 Junk 08);
+@Test(Rx[¬1..] == SW_P1P2,    "Internal P2 checked");
+Rx = @ReaderA.Apdu("Internal, Lc 07", 0088 AuthP1 AuthP2Int 07 Junk[..¬1] 08);
+@Test(Rx[¬1..] == SW_LEN,     "Internal Lc must be 8");
+
+// -- each step only once per challenge
+SelectAid();
+Rx = @ReaderA.Apdu("Card Get Challenge", 00840000 08);
+@Test(Rx[¬1..] == SW_OK,      "Get Challenge OK");
+Rx = @ReaderA.Apdu("Internal", 0088 AuthP1 AuthP2Int 08 Junk 08);
+@Test(Rx[¬1..] == SW_OK,      "Internal answers any challenge");
+Rx = @ReaderA.Apdu("Internal again", 0088 AuthP1 AuthP2Int 08 Junk 08);
+@Test(Rx[¬1..] == SW_COND,    "Internal only once");
+
+// -- the card's Internal reply alone does not authenticate it to a wrong ISAM challenge
+SelectAid();
+Rx = @ReaderA.Apdu("Card Get Challenge", 00840000 08);
+CardChal = Rx[..¬2];
+Rx = IsamBegin(Shell, CardUid, CardChal);
+@Assert(Rx[¬1..] == 9000,     "ISAM Begin OK?");
+Rx = @ReaderA.Apdu("Internal, wrong ISAM challenge", 0088 AuthP1 AuthP2Int 08 Junk 08);
+@Test(Rx[¬1..] == SW_OK,      "Card answers whatever it is given");
+CardReply = Rx[..¬2];
+Rx = @ReaderB.Apdu("ISAM External, reply to the wrong challenge", 0082 00 KasExt 08 CardReply);
+@Test(Rx[¬1..] != SW_OK,      "ISAM refuses a reply to another challenge");
+IsamEnd();
+
+
+// ======================================================================
+// 4. Restarts and repeats
+// ======================================================================
+@Print("---- 4a. Get Challenge with a challenge outstanding");
+SelectAid();
+Rx = @ReaderA.Apdu("Card Get Challenge (first)", 00840000 08);
+@Test(Rx[¬1..] == SW_OK,      "First challenge");
+var OldChal = Rx[..¬2];
+Rx = @ReaderA.Apdu("Card Get Challenge (second)", 00840000 08);
+@Test(Rx[¬1..] == SW_OK,      "Second challenge with the first outstanding");
+@Test(Rx[..¬2] != OldChal,    "A new challenge each time");
+
+Rx = IsamBegin(Shell, CardUid, OldChal);                              // answer the superseded challenge
+@Assert(Rx[¬1..] == 9000,     "ISAM Begin OK?");
+IsamData = Rx[..¬2];
+Rx = @ReaderA.Apdu("External, answer to the old challenge", 0082 AuthP1 AuthP2Ext 08 IsamData[..¬8]);
+@Test(Rx[¬1..] == SW_SEC,     "Only the newest challenge counts");
+IsamEnd();
+
+SelectAid();
+Rx = @ReaderA.Apdu("Card Get Challenge (unused)", 00840000 08);
+@Test(Rx[¬1..] == SW_OK,      "Unused challenge");
+@Test(FullAuth(Shell, CardUid, AuthP1, AuthP2Ext, AuthP2Int, KasExt) == 01, "Full exchange on a second challenge");
+
+@Print("---- 4b. Get Challenge after a failure");
+SelectAid();
+Rx = @ReaderA.Apdu("Card Get Challenge", 00840000 08);
+@Test(Rx[¬1..] == SW_OK,      "Get Challenge OK");
+Rx = @ReaderA.Apdu("External, wrong answer", 0082 AuthP1 AuthP2Ext 08 Junk);
+@Test(Rx[¬1..] == SW_SEC,     "Wrong answer refused");
+@Test(FullAuth(Shell, CardUid, AuthP1, AuthP2Ext, AuthP2Int, KasExt) == 01, "A new exchange after a failure, without reselecting");
+
+@Print("---- 4c. Get Challenge after a completed exchange");
+SelectAid();
+@Test(FullAuth(Shell, CardUid, AuthP1, AuthP2Ext, AuthP2Int, KasExt) == 01, "First exchange complete");
+Rx = @ReaderA.Apdu("Internal after completion", 0088 AuthP1 AuthP2Int 08 Junk 08);
+@Test(Rx[¬1..] == SW_COND,    "No Internal once complete");
+Rx = @ReaderA.Apdu("External after completion", 0082 AuthP1 AuthP2Ext 08 Junk);
+@Test(Rx[¬1..] == SW_COND,    "No External once complete");
+@Test(FullAuth(Shell, CardUid, AuthP1, AuthP2Ext, AuthP2Int, KasExt) == 01, "Second exchange after completion");
+
+@Print("---- 4d. External after a successful External");
+SelectAid();
+Rx = @ReaderA.Apdu("Card Get Challenge", 00840000 08);
+CardChal = Rx[..¬2];
+Rx = IsamBegin(Shell, CardUid, CardChal);
+@Assert(Rx[¬1..] == 9000,     "ISAM Begin OK?");
+IsamData = Rx[..¬2];
+Answer   = IsamData[..¬8];
+Rx = @ReaderA.Apdu("Card External Authenticate", 0082 AuthP1 AuthP2Ext 08 Answer);
+@Test(Rx[¬1..] == SW_OK,      "Card accepts the ISAM's answer");
+Rx = @ReaderA.Apdu("Card External Authenticate again", 0082 AuthP1 AuthP2Ext 08 Answer);
+@Test(Rx[¬1..] == SW_COND,    "External only once, even when it passed");
+IsamEnd();
+
+
+// ======================================================================
+// 5. APDU cases
+// ======================================================================
+@Print("---- 5. APDU cases");
+SelectAid();
+Rx = @ReaderA.Apdu("Get Challenge, case 1 (no Le)", 00840000);
+@Test(Rx[¬1..] == SW_LEN,     "Get Challenge case 1 refused");
+Rx = @ReaderA.Apdu("Get Challenge, case 4 (data and Le)", 00840000 01 00 08);
+@Test(Rx[¬1..] == SW_LEN,     "Get Challenge case 4 refused");
+
+// each with its own fresh challenge, so a wrongly accepted command can't hide the next result
+SelectAid();
+Rx = @ReaderA.Apdu("Card Get Challenge", 00840000 08);
+@Test(Rx[¬1..] == SW_OK,      "Get Challenge OK");
+Rx = @ReaderA.Apdu("External, case 4 (with Le)", 0082 AuthP1 AuthP2Ext 08 Junk 00);
+@Test(Rx[¬1..] == SW_LEN,     "External case 4 refused");
+
+SelectAid();
+Rx = @ReaderA.Apdu("Card Get Challenge", 00840000 08);
+@Test(Rx[¬1..] == SW_OK,      "Get Challenge OK");
+Rx = @ReaderA.Apdu("Internal, case 3 (no Le)", 0088 AuthP1 AuthP2Int 08 Junk);
+@Test(Rx[¬1..] == SW_LEN,     "Internal case 3 refused");
+
+SelectAid();
+Rx = @ReaderA.Apdu("Card Get Challenge", 00840000 08);
+@Test(Rx[¬1..] == SW_OK,      "Get Challenge OK");
+Rx = @ReaderA.Apdu("Internal, Le 04", 0088 AuthP1 AuthP2Int 08 Junk 04);
+@Test(Rx[¬1..] == SW_LEN,     "Internal Le must be 8 (or 00)");

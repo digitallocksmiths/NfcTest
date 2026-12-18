@@ -1,0 +1,191 @@
+// !TestName: 05_Verify
+//
+//  VERIFY: presenting a sector's write password.
+//
+//      Card  VERIFY     00 20 <C2> 08 <password>         C2 = P1 P2 from the FCI (0040 today)
+//      ISAM  OPEN_IPE   90 4C <sector> 00 01 <KAS> 00    -> the sector's password (8), then 8 more bytes
+//                       KAS 3B for sectors 0 .. S-3, 2B for S-2 and S-1
+//
+//  OPEN_IPE needs a Perso ISAM and an open (mutually authenticated) session.
+//
+//  Only the status word of each VERIFY is tested here. Whether a
+//  successful (or failed) VERIFY really permits (or blocks) a write is
+//  for the UPDATE BINARY tests.
+//
+//  Expected status words:
+//      9000  password accepted
+//      6982  wrong password
+//      6983  not in a sector DF, or in sector 0 (it must never change:
+//            no password is ever accepted there)
+//      6700  Lc not 8, or not case 3
+//      6A86  P1 P2 not C2's
+//
+//  Prerequisite:   CMD2 card on Reader A.
+//                  Perso ISAM in Reader B.
+//
+
+// ---- Status words ---------------------------------------------------
+var SW_OK    = 9000;
+var SW_LEN   = 6700;
+var SW_SEC   = 6982;
+var SW_INV   = 6983;
+var SW_P1P2  = 6A86;
+
+var CardUid  = 00A55AA55AA55AA5;
+var Junk     = 0011223344556677;                                      // never a real password
+
+var Rx;
+var Dir;
+var Kas;
+var Pwd;
+var PrevPwd  = Junk;
+
+function SelectAid() {
+    var Aid = @Itso.Aid;
+    var Res = @ReaderA.Apdu("Select AID", 00A40400 Aid.Length Aid);
+    @Assert(Res[¬1..] == 9000, "Select AID OK?");
+    return Res[..¬2];
+}
+
+function IsamEnd() {                                                  // close any open ISAM session; its answer doesn't matter
+    var Res = @ReaderB.Apdu("ISAM End", 90 58 00 00 00);
+    return Res;
+}
+
+function AuthOpen(_Shell, _Uid, _P1, _P2e, _P2i, _Kas) {             // full mutual authentication; the ISAM session stays open. 01 = OK
+    var Res = @ReaderA.Apdu("Card Get Challenge", 00840000 08);
+    if (Res[¬1..] != 9000) { return 00; }
+    var Body = @Itso.DateX _Shell _Uid Res[..¬2];
+    Res = @ReaderB.Apdu("ISAM Begin", 90 48 00 02 Body.Length Body 00);
+    if (Res[¬1..] != 9000) { IsamEnd(); return 00; }
+    var Dat = Res[..¬2];
+    Res = @ReaderA.Apdu("Card External Authenticate", 0082 _P1 _P2e 08 Dat[..¬8]);
+    if (Res[¬1..] != 9000) { IsamEnd(); return 00; }
+    Res = @ReaderA.Apdu("Card Internal Authenticate", 0088 _P1 _P2i 08 Dat[¬7..] 08);
+    if (Res[¬1..] != 9000) { IsamEnd(); return 00; }
+    Res = @ReaderB.Apdu("ISAM External Authenticate", 0082 00 _Kas 08 Res[..¬2]);
+    if (Res[¬1..] != 9000) { IsamEnd(); return 00; }
+    return 01;
+}
+
+// ======================================================================
+// 0. Setup
+// ======================================================================
+@ReaderA.Reset.cold;                                                  // Card
+@ReaderB.Reset.cold;                                                  // ISAM
+
+Rx = @ReaderB.Apdu("ISAM Password", 90 18 00 00 10 @Itso.PwdI2F);
+@Assert(Rx[¬1..] == 9000, "ISAM password OK?");
+
+var Fci     = SelectAid();
+var Body_6F = @Tlv(6F, Fci);
+var Body_A5 = @Tlv(A5, Body_6F);
+var Shell   = @Tlv(C0, Body_A5);
+var Params  = @Tlv(E0, Body_A5);
+var MutAuth = @Tlv(C1, Params);
+var VerP1P2 = @Tlv(C2, Params);
+@Assert(MutAuth.Length == 4, "C1 is 4 bytes?");
+@Assert(VerP1P2.Length == 2, "C2 is 2 bytes?");
+
+var KasExt    = MutAuth[0];
+var AuthP1    = MutAuth[1];
+var AuthP2Ext = MutAuth[2];
+var AuthP2Int = MutAuth[3];
+var ShellS    = Shell[17_d];
+@Print("       C2 = " :: VerP1P2);
+@Print("        S = " :: ShellS);
+
+IsamEnd();
+@Assert(AuthOpen(Shell, CardUid, AuthP1, AuthP2Ext, AuthP2Int, KasExt) == 01, "Mutual authentication OK?");
+
+
+// ======================================================================
+// 1. Not in a sector DF
+// ======================================================================
+@Print("---- 1. Not in a sector DF");
+Rx = @ReaderA.Apdu("Select 3F00", 00A40000 02 3F00);
+@Test(Rx[¬1..] == SW_OK,    "Root selected");
+Rx = @ReaderA.Apdu("Verify in root", 0020 VerP1P2 08 Junk);
+@Test(Rx[¬1..] == SW_INV,   "No password in the root");
+Rx = @ReaderA.Apdu("Select EF 000F", 00A40200 02 000F);
+@Test(Rx[¬1..] == SW_OK,    "EF params selected");
+Rx = @ReaderA.Apdu("Verify on EF params", 0020 VerP1P2 08 Junk);
+@Test(Rx[¬1..] == SW_INV,   "No password for EF params");
+
+
+// ======================================================================
+// 2. Every sector: wrong, right, right again, wrong again, other sector's
+// ======================================================================
+@Print("---- 2. Every sector");
+Dir = 00;
+for ( ; Dir < ShellS; Dir++) {
+    if (Dir >= (ShellS - 2)) { Kas = 2B; }
+    else                     { Kas = 3B; }
+
+    Rx = @ReaderB.Apdu("ISAM OPEN_IPE sector " :: Dir, 904C ((u8)Dir) 00 01 Kas 00);
+    @Test(Rx[¬1..] == SW_OK,          "OPEN_IPE gives the password");
+    @Test(Rx.Length == 12,            "OPEN_IPE gives 16 bytes: the password, then 8 more");
+    Pwd = Rx[..¬0A];                                                  // the first 8: the password
+
+    Rx = @ReaderA.Apdu("Select DF 01" :: Dir, 00A40000 02 01 ((u8)Dir));
+    @Test(Rx[¬1..] == SW_OK,          "Sector DF selected");
+
+    if (Dir == 00) {                                                  // sector 0 must never change: no password is ever accepted
+        Rx = @ReaderA.Apdu("Verify sector 0, wrong password", 0020 VerP1P2 08 Junk);
+        @Test(Rx[¬1..] == SW_INV,     "Sector 0 refuses a wrong password");
+        Rx = @ReaderA.Apdu("Verify sector 0, its own password", 0020 VerP1P2 08 Pwd);
+        @Test(Rx[¬1..] == SW_INV,     "Sector 0 refuses even its own password");
+        Rx = @ReaderA.Apdu("Select EF 0001", 00A40200 02 0001);
+        @Test(Rx[¬1..] == SW_OK,      "Sector EF selected");
+        Rx = @ReaderA.Apdu("Verify sector 0 with the EF selected", 0020 VerP1P2 08 Pwd);
+        @Test(Rx[¬1..] == SW_INV,     "Sector 0 refuses with the EF selected");
+    }
+    else {
+        Rx = @ReaderA.Apdu("Verify, wrong password", 0020 VerP1P2 08 Junk);
+        @Test(Rx[¬1..] == SW_SEC,         "Wrong password refused");
+        Rx = @ReaderA.Apdu("Verify, right password", 0020 VerP1P2 08 Pwd);
+        @Test(Rx[¬1..] == SW_OK,          "Right password accepted");
+        Rx = @ReaderA.Apdu("Verify, right password again", 0020 VerP1P2 08 Pwd);
+        @Test(Rx[¬1..] == SW_OK,          "Right password accepted again");
+        Rx = @ReaderA.Apdu("Verify, wrong password after the right one", 0020 VerP1P2 08 Junk);
+        @Test(Rx[¬1..] == SW_SEC,         "Wrong password still refused");
+
+        Rx = @ReaderA.Apdu("Select EF 0001", 00A40200 02 0001);
+        @Test(Rx[¬1..] == SW_OK,          "Sector EF selected");
+        Rx = @ReaderA.Apdu("Verify with the EF selected", 0020 VerP1P2 08 Pwd);
+        @Test(Rx[¬1..] == SW_OK,          "Right password accepted with the EF selected");
+
+        if (PrevPwd != Pwd) {
+            Rx = @ReaderA.Apdu("Verify, another sector's password", 0020 VerP1P2 08 PrevPwd);
+            @Test(Rx[¬1..] == SW_SEC,     "Another sector's password refused");
+        }
+    }
+    PrevPwd = Pwd;
+}
+
+
+// ======================================================================
+// 3. Command structure (in the last sector, whose password is in Pwd)
+// ======================================================================
+@Print("---- 3. Command structure");
+Rx = @ReaderA.Apdu("Verify, P1 P2 0000", 0020 0000 08 Pwd);
+@Test(Rx[¬1..] == SW_P1P2,  "P1 P2 0000 refused");
+Rx = @ReaderA.Apdu("Verify, P1 P2 0041", 0020 0041 08 Pwd);
+@Test(Rx[¬1..] == SW_P1P2,  "P1 P2 0041 refused");
+Rx = @ReaderA.Apdu("Verify, P1 P2 4000", 0020 4000 08 Pwd);
+@Test(Rx[¬1..] == SW_P1P2,  "P1 P2 4000 refused");
+Rx = @ReaderA.Apdu("Verify, Lc 7", 0020 VerP1P2 07 Pwd[..¬1]);
+@Test(Rx[¬1..] == SW_LEN,   "Lc 7 refused");
+Rx = @ReaderA.Apdu("Verify, Lc 9", 0020 VerP1P2 09 Pwd 00);
+@Test(Rx[¬1..] == SW_LEN,   "Lc 9 refused");
+Rx = @ReaderA.Apdu("Verify, case 1 (no data)", 0020 VerP1P2);
+@Test(Rx[¬1..] == SW_LEN,   "Case 1 refused");
+Rx = @ReaderA.Apdu("Verify, case 2 (Le only)", 0020 VerP1P2 00);
+@Test(Rx[¬1..] == SW_LEN,   "Case 2 refused");
+Rx = @ReaderA.Apdu("Verify, case 4 (data and Le)", 0020 VerP1P2 08 Pwd 00);
+@Test(Rx[¬1..] == SW_LEN,   "Case 4 refused");
+
+Rx = @ReaderA.Apdu("Verify, right password after the refusals", 0020 VerP1P2 08 Pwd);
+@Test(Rx[¬1..] == SW_OK,    "Card still accepts the right password");
+
+IsamEnd();

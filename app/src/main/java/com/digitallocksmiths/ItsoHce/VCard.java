@@ -1739,6 +1739,14 @@ public abstract class VCard {
         return true;
     }
 
+    protected static short getShort(byte[] ba, int iOffset) {                                       // big-endian: ba[iOffset] is the high byte
+        return (short)(((ba[iOffset] & 0xFF) << 8) | (ba[iOffset + 1] & 0xFF));
+    }
+
+    protected static short makeShort(byte bH, byte bL) {                                            //
+        return (short)(((bH & 0xFF) << 8) | (bL & 0xFF));
+    }
+
 
     protected static void Scrub(byte[] ba) {                                                        // overwrite a buffer, null safe
         if (ba != null) { Arrays.fill(ba, (byte)0); }

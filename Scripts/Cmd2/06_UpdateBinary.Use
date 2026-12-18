@@ -1,0 +1,517 @@
+// !TestName: 06_UpdateBinary
+//
+//  UPDATE BINARY. Writes need secure messaging (CLA 04): a clear (CLA 00)
+//  update is always refused with 6982.
+//
+//      Card  UPDATE BINARY  04 D6 0x xx Lc <data> <MAC>  offset 0xxx into the selected EF
+//                           04 D6 81 oo Lc <data> <MAC>  SFI 01, offset oo (a sector's EF)
+//                           Lc = data length + 8; the MAC covers the data only
+//      Card  VERIFY         00 20 <C2> 08 <password>
+//      ISAM  OPEN_IPE       90 4C <sector> 00 01 <KAS> 00 -> password (8), then 8 more
+//                           KAS 3B for sectors 0 .. S-3, 2B for S-2 and S-1
+//      ISAM  WSAM           90 40 00 02 Lc <u16 length> <data>
+//      ISAM  PIMO           90 4A 00 00 04 00 04 <u16 length> 00 -> MAC (8)
+//
+//  Write permission needs all three: mutual authentication complete, a right
+//  VERIFY in the current DF, and a good MAC.
+//
+//  The card's data is precious: nothing is written without being read first
+//  and restored afterwards.
+//    * Every write the card should REFUSE carries the bytes already in the
+//      file, so even a wrongful acceptance changes nothing.
+//    * Every write that should succeed is read back, then the old data is
+//      written back and read back again.
+//
+//  Sections:
+//      1. Clear updates: always 6982
+//      2. Secure update without mutual authentication: 6985
+//      3. Secure update permission: VERIFY missing, wrong, revoked; root; sector 0
+//      4. Secure update, confirm and restore (sector 1)
+//      5. Limits and structure
+//      6. A wrong MAC: 6982, nothing written, the secure session ends
+//      7. All modifiable sectors (1 .. S-1): save, fill each with its own
+//         pattern, read them all back (distinct, none overwritten), restore
+//
+//  Known bug: updates are held in RAM only and are lost when the card is
+//  reselected. This script never reselects between a write and its restore.
+//
+//  Expected status words:
+//      9000  written
+//      6700  not case 3, Lc too small for data and MAC, or data past the end
+//      6982  clear update; or a wrong MAC
+//      6983  VERIFY in the root or sector 0
+//      6985  mutual authentication not complete, or no VERIFY in force
+//      6A82  no EF selected, or SFI not in the current DF
+//      6A86  P1 11xx-xxxx
+//      6B00  offset at or past the end of the file
+//
+//  Prerequisite:   CMD2 card on Reader A.
+//                  Perso ISAM in Reader B.
+//
+
+// ---- Status words ---------------------------------------------------
+var SW_OK    = 9000;
+var SW_LEN   = 6700;
+var SW_SEC   = 6982;
+var SW_INV   = 6983;
+var SW_COND  = 6985;
+var SW_NF    = 6A82;
+var SW_P1P2  = 6A86;
+var SW_OFF   = 6B00;
+
+var CardUid  = 00A55AA55AA55AA5;
+var Junk     = 0011223344556677;                                      // never a real password or MAC
+var Pat8     = A55A0F1E2D3C4B5A;                                      // a recognisable 8 bytes
+
+var Rx;
+var Orig;
+var Expect;
+var Pwd;
+var Size;
+var Dir;
+var AllOrig;
+var Fill;
+var Mac;
+
+function SelectAid() {
+    var Aid = @Itso.Aid;
+    var Res = @ReaderA.Apdu("Select AID", 00A40400 Aid.Length Aid);
+    @Assert(Res[¬1..] == 9000, "Select AID OK?");
+    return Res[..¬2];
+}
+
+function IsamEnd() {                                                  // close any open ISAM session; its answer doesn't matter
+    var Res = @ReaderB.Apdu("ISAM End", 90 58 00 00 00);
+    return Res;
+}
+
+function AuthOpen(_Shell, _Uid, _P1, _P2e, _P2i, _Kas) {             // full mutual authentication; the ISAM session stays open. 01 = OK
+    var Res = @ReaderA.Apdu("Card Get Challenge", 00840000 08);
+    if (Res[¬1..] != 9000) { return 00; }
+    var Body = @Itso.DateX _Shell _Uid Res[..¬2];
+    Res = @ReaderB.Apdu("ISAM Begin", 90 48 00 02 Body.Length Body 00);
+    if (Res[¬1..] != 9000) { IsamEnd(); return 00; }
+    var Dat = Res[..¬2];
+    Res = @ReaderA.Apdu("Card External Authenticate", 0082 _P1 _P2e 08 Dat[..¬8]);
+    if (Res[¬1..] != 9000) { IsamEnd(); return 00; }
+    Res = @ReaderA.Apdu("Card Internal Authenticate", 0088 _P1 _P2i 08 Dat[¬7..] 08);
+    if (Res[¬1..] != 9000) { IsamEnd(); return 00; }
+    Res = @ReaderB.Apdu("ISAM External Authenticate", 0082 00 _Kas 08 Res[..¬2]);
+    if (Res[¬1..] != 9000) { IsamEnd(); return 00; }
+    return 01;
+}
+
+function GetPwd(_Dir, _S) {                                           // a sector's password from the ISAM
+    var K = 3B;
+    if (_Dir >= (_S - 2)) { K = 2B; }
+    var Res = @ReaderB.Apdu("ISAM OPEN_IPE sector " :: _Dir, 904C ((u8)_Dir) 00 01 K 00);
+    @Assert(Res[¬1..] == 9000, "OPEN_IPE OK?");
+    return Res[..¬0A];
+}
+
+function MacGen(_Data) {                                              // the ISAM's MAC over _Data (session key)
+    var Res = @ReaderB.Apdu("WSAM", 9040 0002 ((u8)(2 + _Data.Length)) ((u16)_Data.Length) _Data);
+    @Assert(Res[¬1..] == 9000, "WSAM OK?");
+    Res = @ReaderB.Apdu("PIMO (make MAC)", 904A0000 04 0004 ((u16)_Data.Length) 00);
+    @Assert(Res[¬1..] == 9000, "PIMO OK?");
+    @Assert(Res.Length == 0A,  "MAC is 8 bytes?");
+    return Res[..¬2];
+}
+
+function SecWrite(_P1, _P2, _Data) {                                  // secure UPDATE BINARY with the ISAM's MAC: the whole response
+    var M   = MacGen(_Data);
+    var Res = @ReaderA.Apdu("Secure Update " :: _P1 :: _P2, 04D6 ((u8)_P1) ((u8)_P2) ((u8)(_Data.Length + 8)) _Data M);
+    return Res;
+}
+
+function SelectEf(_Root, _Dir) {                                      // Root/01xx/0001: the sector's EF (revokes any VERIFY)
+    var Res = @ReaderA.Apdu("Select Root/01" :: _Dir :: "/0001", 00A40800 06 _Root 01 ((u8)_Dir) 0001);
+    @Assert(Res[¬1..] == 9000, "Sector EF selected?");
+    return 01;
+}
+
+function ReadEf() {                                                   // the whole selected EF
+    var Res = @ReaderA.Apdu("Read EF", 00B00000 00);
+    @Assert(Res[¬1..] == 9000, "Read OK?");
+    return Res[..¬2];
+}
+
+function MakeFill(_Byte, _Len) {                                      // _Len copies of one byte
+    var Res = ((u8)_Byte);
+    var k = 01;
+    for ( ; k < _Len; k++) { Res = Res ((u8)_Byte); }
+    return Res;
+}
+
+// ======================================================================
+// 0. Setup
+// ======================================================================
+@ReaderA.Reset.cold;                                                  // Card
+@ReaderB.Reset.cold;                                                  // ISAM
+
+Rx = @ReaderB.Apdu("ISAM Password", 90 18 00 00 10 @Itso.PwdI2F);
+@Assert(Rx[¬1..] == 9000, "ISAM password OK?");
+
+var Fci     = SelectAid();
+var Body_6F = @Tlv(6F, Fci);
+var Body_A5 = @Tlv(A5, Body_6F);
+var Shell   = @Tlv(C0, Body_A5);
+var Params  = @Tlv(E0, Body_A5);
+var MutAuth = @Tlv(C1, Params);
+var VerP1P2 = @Tlv(C2, Params);
+var DirSize = @Tlv(C4, Params);
+var Root    = @Tlv(C7, Params);
+@Assert(MutAuth.Length == 4, "C1 is 4 bytes?");
+@Assert(VerP1P2.Length == 2, "C2 is 2 bytes?");
+@Assert(DirSize.Length == 1, "C4 is 1 byte?");
+@Assert(Root.Length    == 2, "C7 is 2 bytes?");
+
+var KasExt    = MutAuth[0];
+var AuthP1    = MutAuth[1];
+var AuthP2Ext = MutAuth[2];
+var AuthP2Int = MutAuth[3];
+var ShellB    = Shell[16_d];
+var ShellS    = Shell[17_d];
+@Print("        B = " :: ShellB);
+@Print("        S = " :: ShellS);
+@Print("  DirSize = " :: DirSize);
+
+IsamEnd();
+@Assert(AuthOpen(Shell, CardUid, AuthP1, AuthP2Ext, AuthP2Int, KasExt) == 01, "Mutual authentication OK?");
+
+
+// ======================================================================
+// 1. Clear updates: always 6982 (writes carry the file's own bytes)
+// ======================================================================
+@Print("---- 1. Clear updates");
+Rx = @ReaderA.Apdu("Select EF 000F", 00A40800 04 Root 000F);
+@Test(Rx[¬1..] == SW_OK,      "EF params selected");
+Orig = ReadEf();
+Rx = @ReaderA.Apdu("Clear update EF params", 00D60000 ((u8)Orig.Length) Orig);
+@Test(Rx[¬1..] == SW_SEC,     "Clear update of EF params refused");
+Rx = @ReaderA.Apdu("Clear update EF params by SFI", 00D68F00 ((u8)Orig.Length) Orig);
+@Test(Rx[¬1..] == SW_SEC,     "Clear SFI update of EF params refused");
+@Test(ReadEf() == Orig,       "EF params unchanged");
+
+Dir = 00;
+for ( ; Dir < ShellS; Dir++) {
+    SelectEf(Root, Dir);
+    Orig = ReadEf();
+    Size = Orig.Length;
+    Rx = @ReaderA.Apdu("Clear update 01" :: Dir :: ", no Verify", 00D60000 ((u8)Size) Orig);
+    @Test(Rx[¬1..] == SW_SEC, "Clear update refused without VERIFY");
+    Pwd = GetPwd(Dir, ShellS);
+    Rx = @ReaderA.Apdu("Verify sector " :: Dir, 0020 VerP1P2 08 Pwd);   // 9000 (6983 in sector 0): either way, no clear write
+    Rx = @ReaderA.Apdu("Clear update 01" :: Dir :: " by offset, after Verify", 00D60000 ((u8)Size) Orig);
+    @Test(Rx[¬1..] == SW_SEC, "Clear update refused after VERIFY");
+    Rx = @ReaderA.Apdu("Clear update 01" :: Dir :: " by SFI 01, after Verify", 00D68100 ((u8)Size) Orig);
+    @Test(Rx[¬1..] == SW_SEC, "Clear SFI update refused after VERIFY");
+    @Test(ReadEf() == Orig,   "Sector unchanged");
+}
+
+Rx = @ReaderA.Apdu("Clear update, case 1", 00D60000);
+@Test(Rx[¬1..] == SW_SEC,     "Clear case 1 refused with 6982");
+Rx = @ReaderA.Apdu("Clear update, case 4", 00D60000 01 Orig[0..0] 00);
+@Test(Rx[¬1..] == SW_SEC,     "Clear case 4 refused with 6982");
+Rx = @ReaderA.Apdu("Clear update, P1 C0", 00D6C000 01 Orig[0..0]);
+@Test(Rx[¬1..] == SW_SEC,     "Clear P1 C0 refused with 6982");
+Rx = @ReaderA.Apdu("Clear update, offset past the end", 00D60100 01 Orig[0..0]);
+@Test(Rx[¬1..] == SW_SEC,     "Clear offset past the end refused with 6982");
+
+
+// ======================================================================
+// 2. Secure update without mutual authentication
+//    (a reselect ends the card's session; the ISAM's stays open)
+// ======================================================================
+@Print("---- 2. Secure update, not authenticated");
+Pwd = GetPwd(01, ShellS);
+SelectAid();
+SelectEf(Root, 01);
+Orig = ReadEf();
+Rx = @ReaderA.Apdu("Verify sector 1", 0020 VerP1P2 08 Pwd);
+@Test(Rx[¬1..] == SW_OK,      "Right password accepted");
+Rx = SecWrite(00, 00, Orig[0..7]);
+@Test(Rx[¬1..] == SW_COND,    "Secure update needs mutual authentication");
+@Test(ReadEf() == Orig,       "Sector 1 unchanged");
+
+IsamEnd();
+@Assert(AuthOpen(Shell, CardUid, AuthP1, AuthP2Ext, AuthP2Int, KasExt) == 01, "Mutual authentication OK?");
+
+
+// ======================================================================
+// 3. Secure update permission (every write carries the file's own bytes)
+// ======================================================================
+@Print("---- 3. Permission");
+
+// -- root: EF params can't be verified, so can't be written
+Rx = @ReaderA.Apdu("Select EF 000F", 00A40800 04 Root 000F);
+@Test(Rx[¬1..] == SW_OK,      "EF params selected");
+Orig = ReadEf();
+Rx = @ReaderA.Apdu("Verify in root", 0020 VerP1P2 08 Junk);
+@Test(Rx[¬1..] == SW_INV,     "No password in the root");
+Rx = SecWrite(00, 00, Orig);
+@Test(Rx[¬1..] == SW_COND,    "EF params can't be written");
+
+// -- sector 0: never writable
+SelectEf(Root, 00);
+Orig = ReadEf();
+Pwd  = GetPwd(00, ShellS);
+Rx = @ReaderA.Apdu("Verify sector 0", 0020 VerP1P2 08 Pwd);
+@Test(Rx[¬1..] == SW_INV,     "Sector 0 refuses its password");
+Rx = SecWrite(00, 00, Orig[0..7]);
+@Test(Rx[¬1..] == SW_COND,    "Sector 0 can't be written");
+
+// -- sector 1: no VERIFY, wrong VERIFY
+SelectEf(Root, 01);
+Orig = ReadEf();
+Pwd  = GetPwd(01, ShellS);
+Rx = SecWrite(00, 00, Orig[0..7]);
+@Test(Rx[¬1..] == SW_COND,    "No write without VERIFY");
+Rx = @ReaderA.Apdu("Verify, wrong password", 0020 VerP1P2 08 Junk);
+@Test(Rx[¬1..] == SW_SEC,     "Wrong password refused");
+Rx = SecWrite(00, 00, Orig[0..7]);
+@Test(Rx[¬1..] == SW_COND,    "No write after a wrong VERIFY");
+
+// -- revoked by a wrong VERIFY
+Rx = @ReaderA.Apdu("Verify, right password", 0020 VerP1P2 08 Pwd);
+@Test(Rx[¬1..] == SW_OK,      "Right password accepted");
+Rx = @ReaderA.Apdu("Verify, wrong password", 0020 VerP1P2 08 Junk);
+@Test(Rx[¬1..] == SW_SEC,     "Wrong password refused");
+Rx = SecWrite(00, 00, Orig[0..7]);
+@Test(Rx[¬1..] == SW_COND,    "A wrong VERIFY revokes the right one");
+
+// -- revoked by a malformed VERIFY
+Rx = @ReaderA.Apdu("Verify, right password", 0020 VerP1P2 08 Pwd);
+@Test(Rx[¬1..] == SW_OK,      "Right password accepted");
+Rx = @ReaderA.Apdu("Verify, case 4", 0020 VerP1P2 08 Pwd 00);
+@Test(Rx[¬1..] == SW_LEN,     "Case 4 VERIFY refused");
+Rx = SecWrite(00, 00, Orig[0..7]);
+@Test(Rx[¬1..] == SW_COND,    "A refused VERIFY revokes the right one");
+
+// -- revoked by leaving the DF
+Rx = @ReaderA.Apdu("Verify, right password", 0020 VerP1P2 08 Pwd);
+@Test(Rx[¬1..] == SW_OK,      "Right password accepted");
+Rx = @ReaderA.Apdu("Select parent", 00A40300);
+@Test(Rx[¬1..] == SW_OK,      "Back to the root");
+SelectEf(Root, 01);
+Rx = SecWrite(00, 00, Orig[0..7]);
+@Test(Rx[¬1..] == SW_COND,    "Leaving the DF revokes VERIFY");
+
+// -- VERIFY in one DF doesn't open another
+Rx = @ReaderA.Apdu("Verify sector 1", 0020 VerP1P2 08 Pwd);
+@Test(Rx[¬1..] == SW_OK,      "Right password accepted");
+SelectEf(Root, 02);
+Expect = ReadEf();
+Rx = SecWrite(00, 00, Expect[0..7]);
+@Test(Rx[¬1..] == SW_COND,    "VERIFY is per DF");
+
+// -- the DF verified but no EF selected
+Rx = @ReaderA.Apdu("Select DF 0101", 00A40000 02 0101);
+@Test(Rx[¬1..] == SW_OK,      "Sector DF selected");
+Rx = @ReaderA.Apdu("Verify sector 1", 0020 VerP1P2 08 Pwd);
+@Test(Rx[¬1..] == SW_OK,      "Right password accepted");
+Rx = SecWrite(00, 00, Orig[0..7]);
+@Test(Rx[¬1..] == SW_NF,      "No EF selected");
+
+
+// ======================================================================
+// 4. Secure update, confirm and restore (sector 1)
+// ======================================================================
+@Print("---- 4. Update, confirm, restore");
+SelectEf(Root, 01);
+Orig = ReadEf();
+Size = Orig.Length;
+@Test(Size == ShellB,         "Sector 1 is B bytes");
+Rx = @ReaderA.Apdu("Verify sector 1", 0020 VerP1P2 08 Pwd);
+@Test(Rx[¬1..] == SW_OK,      "Right password accepted");
+
+// -- 8 bytes at the start
+Rx = SecWrite(00, 00, Pat8);
+@Test(Rx[¬1..] == SW_OK,      "Update 8 bytes at the start");
+Expect = Pat8 Orig[8..];
+@Test(ReadEf() == Expect,     "Read back: first 8 changed, rest untouched");
+Rx = SecWrite(00, 00, Orig[0..7]);
+@Test(Rx[¬1..] == SW_OK,      "Restore");
+@Test(ReadEf() == Orig,       "Restored");
+
+// -- 8 bytes at the end
+Rx = SecWrite(00, (Size - 8), Pat8);
+@Test(Rx[¬1..] == SW_OK,      "Update the last 8 bytes");
+Expect = Orig[0..(Size - 9)] Pat8;
+@Test(ReadEf() == Expect,     "Read back: last 8 changed, rest untouched");
+Rx = SecWrite(00, (Size - 8), Orig[(Size - 8)..]);
+@Test(Rx[¬1..] == SW_OK,      "Restore");
+@Test(ReadEf() == Orig,       "Restored");
+
+// -- 1 byte in the middle
+Rx = SecWrite(00, 09, A5);
+@Test(Rx[¬1..] == SW_OK,      "Update 1 byte");
+Expect = Orig[0..8] A5 Orig[0A..];
+@Test(ReadEf() == Expect,     "Read back: one byte changed");
+Rx = SecWrite(00, 09, Orig[9..9]);
+@Test(Rx[¬1..] == SW_OK,      "Restore");
+@Test(ReadEf() == Orig,       "Restored");
+
+// -- the whole file
+Fill = MakeFill(5A, Size);
+Rx = SecWrite(00, 00, Fill);
+@Test(Rx[¬1..] == SW_OK,      "Update the whole file");
+@Test(ReadEf() == Fill,       "Read back: whole file changed");
+Rx = SecWrite(00, 00, Orig);
+@Test(Rx[¬1..] == SW_OK,      "Restore");
+@Test(ReadEf() == Orig,       "Restored");
+
+// -- by SFI 01, offset 8
+Rx = SecWrite(81, 08, Pat8);
+@Test(Rx[¬1..] == SW_OK,      "Update by SFI");
+Expect = Orig[0..7] Pat8 Orig[10..];
+@Test(ReadEf() == Expect,     "Read back: bytes 8..15 changed");
+Rx = SecWrite(00, 08, Orig[8..0F]);
+@Test(Rx[¬1..] == SW_OK,      "Restore");
+@Test(ReadEf() == Orig,       "Restored");
+
+
+// ======================================================================
+// 5. Limits and structure (sector 1, still verified; writes carry the file's own bytes)
+// ======================================================================
+@Print("---- 5. Limits and structure");
+Rx = SecWrite(00, Size, Orig[0..0]);
+@Test(Rx[¬1..] == SW_OFF,     "Offset at the end refused");
+Rx = SecWrite(01, 00, Orig[0..0]);
+@Test(Rx[¬1..] == SW_OFF,     "Offset 0100 refused");
+Rx = SecWrite(40, 00, Orig[0..0]);
+@Test(Rx[¬1..] == SW_OFF,     "Offset 4000 refused");
+Rx = SecWrite(7F, FF, Orig[0..0]);
+@Test(Rx[¬1..] == SW_OFF,     "Offset 7FFF refused");
+Expect = Orig[1..] Orig[0..0];
+Rx = SecWrite(00, 01, Expect);
+@Test(Rx[¬1..] == SW_LEN,     "Data past the end refused");
+Rx = SecWrite(81, Size, Orig[0..0]);
+@Test(Rx[¬1..] == SW_OFF,     "SFI offset at the end refused");
+Rx = SecWrite(8F, 00, Orig[0..0]);
+@Test(Rx[¬1..] == SW_NF,      "EF params SFI not in a sector");
+Rx = SecWrite(82, 00, Orig[0..0]);
+@Test(Rx[¬1..] == SW_NF,      "SFI 02 not found");
+Rx = SecWrite(9F, 00, Orig[0..0]);
+@Test(Rx[¬1..] == SW_NF,      "SFI 1F not found");
+Rx = SecWrite(C0, 00, Orig[0..0]);
+@Test(Rx[¬1..] == SW_P1P2,    "P1 11xx-xxxx refused");
+
+Rx = @ReaderA.Apdu("Secure update, Lc 8 (a MAC, no data)", 04D60000 08 Junk);
+@Test(Rx[¬1..] == SW_LEN,     "No data refused");
+Rx = @ReaderA.Apdu("Secure update, Lc 1", 04D60000 01 00);
+@Test(Rx[¬1..] == SW_LEN,     "Lc too small for a MAC refused");
+Rx = @ReaderA.Apdu("Secure update, case 1", 04D60000);
+@Test(Rx[¬1..] == SW_LEN,     "Case 1 refused");
+Rx = @ReaderA.Apdu("Secure update, case 2", 04D60000 00);
+@Test(Rx[¬1..] == SW_LEN,     "Case 2 refused");
+Mac = MacGen(Orig[0..7]);
+Rx = @ReaderA.Apdu("Secure update, case 4", 04D60000 10 Orig[0..7] Mac 00);
+@Test(Rx[¬1..] == SW_LEN,     "Case 4 refused");
+
+// -- an SFI write makes the EF current
+Rx = @ReaderA.Apdu("Select parent", 00A40300);
+@Test(Rx[¬1..] == SW_OK,      "Back to the root");
+Rx = @ReaderA.Apdu("Select DF 0101", 00A40000 02 0101);
+@Test(Rx[¬1..] == SW_OK,      "Sector DF selected, no EF");
+Rx = @ReaderA.Apdu("Verify sector 1", 0020 VerP1P2 08 Pwd);
+@Test(Rx[¬1..] == SW_OK,      "Right password accepted");
+Rx = SecWrite(00, 00, Orig[0..7]);
+@Test(Rx[¬1..] == SW_NF,      "No EF selected");
+Rx = SecWrite(81, 00, Orig[0..7]);
+@Test(Rx[¬1..] == SW_OK,      "SFI write needs no selected EF");
+Rx = SecWrite(00, 00, Orig[0..7]);
+@Test(Rx[¬1..] == SW_OK,      "The SFI write made the EF current");
+
+// -- SFIs in the root (writes carry EF params' own bytes)
+Rx = @ReaderA.Apdu("Select parent", 00A40300);
+@Test(Rx[¬1..] == SW_OK,      "Back to the root");
+Rx = SecWrite(8F, 00, Params);
+@Test(Rx[¬1..] == SW_COND,    "EF params found by SFI, but can't be written");
+Rx = SecWrite(81, 00, Orig[0..0]);
+@Test(Rx[¬1..] == SW_NF,      "Sector SFI not in the root");
+Rx = SecWrite(82, 00, Orig[0..0]);
+@Test(Rx[¬1..] == SW_NF,      "SFI 02 not in the root");
+SelectEf(Root, 01);
+@Test(ReadEf() == Orig,       "Sector 1 unchanged after the refusals");
+
+
+// ======================================================================
+// 6. A wrong MAC: refused, nothing written, the secure session ends
+// ======================================================================
+@Print("---- 6. Wrong MAC");
+Rx = @ReaderA.Apdu("Verify sector 1", 0020 VerP1P2 08 Pwd);
+@Test(Rx[¬1..] == SW_OK,      "Right password accepted");
+Mac = MacGen(Orig[0..7]);                                             // a MAC for other data
+Rx = @ReaderA.Apdu("Secure update, MAC for other data", 04D60000 10 Pat8 Mac);
+@Test(Rx[¬1..] == SW_SEC,     "MAC for other data refused");
+@Test(ReadEf() == Orig,       "Nothing written");
+Rx = SecWrite(00, 00, Orig[0..7]);
+@Test(Rx[¬1..] == SW_COND,    "Session ended: a good MAC is now refused too");
+Rx = @ReaderA.Apdu("Secure read after a wrong MAC", 04B08100 00);
+@Test(Rx[¬1..] == SW_COND,    "Session ended: secure reads refused too");
+
+IsamEnd();
+@Assert(AuthOpen(Shell, CardUid, AuthP1, AuthP2Ext, AuthP2Int, KasExt) == 01, "Mutual authentication OK?");
+Rx = @ReaderA.Apdu("Secure update, junk MAC", 04D60000 10 Pat8 Junk);
+@Test(Rx[¬1..] == SW_SEC,     "Junk MAC refused (VERIFY survives re-authentication)");
+@Test(ReadEf() == Orig,       "Nothing written");
+
+IsamEnd();
+@Assert(AuthOpen(Shell, CardUid, AuthP1, AuthP2Ext, AuthP2Int, KasExt) == 01, "Mutual authentication OK?");
+
+
+// ======================================================================
+// 7. All modifiable sectors: save, fill, check distinct, restore
+// ======================================================================
+@Print("---- 7. All sectors: save");
+Dir = 01;
+for ( ; Dir < ShellS; Dir++) {
+    SelectEf(Root, Dir);
+    Rx = ReadEf();
+    if (Dir == 01) { AllOrig = Rx; }
+    else           { AllOrig = AllOrig Rx; }
+}
+
+@Print("---- 7. All sectors: fill");
+Dir = 01;
+for ( ; Dir < ShellS; Dir++) {
+    if (Dir >= (ShellS - 2)) { Size = DirSize[0]; }
+    else                     { Size = ShellB;     }
+    SelectEf(Root, Dir);
+    Pwd = GetPwd(Dir, ShellS);
+    Rx = @ReaderA.Apdu("Verify sector " :: Dir, 0020 VerP1P2 08 Pwd);
+    @Test(Rx[¬1..] == SW_OK,  "Right password accepted");
+    Fill = A5 ((u8)Dir) MakeFill(Dir, Size - 2);                       // A5 <n> <n> <n> ...
+    Rx = SecWrite(00, 00, Fill);
+    @Test(Rx[¬1..] == SW_OK,  "Fill");
+}
+
+@Print("---- 7. All sectors: check each holds its own pattern");
+Dir = 01;
+for ( ; Dir < ShellS; Dir++) {
+    if (Dir >= (ShellS - 2)) { Size = DirSize[0]; }
+    else                     { Size = ShellB;     }
+    SelectEf(Root, Dir);
+    Fill = A5 ((u8)Dir) MakeFill(Dir, Size - 2);
+    @Test(ReadEf() == Fill,   "Sector holds its own pattern (distinct, not overwritten)");
+}
+
+@Print("---- 7. All sectors: restore");
+// AllOrig is consumed from the front: each sector takes its Size bytes
+Dir = 01;
+for ( ; Dir < ShellS; Dir++) {
+    if (Dir >= (ShellS - 2)) { Size = DirSize[0]; }
+    else                     { Size = ShellB;     }
+    Orig = AllOrig[0..(Size - 1)];
+    if (Dir < (ShellS - 1)) { AllOrig = AllOrig[Size..]; }
+    SelectEf(Root, Dir);
+    Pwd = GetPwd(Dir, ShellS);
+    Rx = @ReaderA.Apdu("Verify sector " :: Dir, 0020 VerP1P2 08 Pwd);
+    @Test(Rx[¬1..] == SW_OK,  "Right password accepted");
+    Rx = SecWrite(00, 00, Orig);
+    @Test(Rx[¬1..] == SW_OK,  "Restore");
+    @Test(ReadEf() == Orig,   "Restored");
+}
+
+IsamEnd();

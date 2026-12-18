@@ -1,0 +1,222 @@
+// !TestName: 02_ReadBinaryClear
+//
+//  READ BINARY in clear (CLA 00), before any mutual authentication.
+//
+//  Confirms:
+//    i)   The root's EF params (000F) holds exactly the FCI's E0 contents
+//         (the C1..C7 TLVs).
+//    ii)  Every sector EF can be selected and read, and is the right size:
+//             sectors 0 .. S-3     B bytes   (shell byte 16)
+//             sectors S-2, S-1     C4 bytes  (directory size, from E0)
+//    iii) The same data comes back however the EF is reached: offset read
+//         of the selected EF, read by SFI, whole file (Le 00) or exact Le.
+//    iv)  Reads outside a file, or of no file, are refused with a status
+//         word (never 6F00, which is what an unexpected Java exception gives).
+//
+//  READ BINARY forms:
+//      00 B0 0x xx Le      offset 0xxx (15 bits) into the selected EF
+//      00 B0 8s oo Le      SFI s, offset oo: s = 0F in the root, 01 in a sector
+//      Le 00               the rest of the file;  Le n: exactly n bytes
+//
+//  Expected status words:
+//      9000  data
+//      6700  Le runs past the end of the file, or the APDU is not case 2
+//      6A82  no EF selected, or the SFI is not in the current DF
+//      6A86  P1 11xx-xxxx
+//      6B00  offset at or past the end of the file
+//
+//  Prerequisite:   CMD2 card on Reader A. No ISAM needed.
+//
+
+// ---- Status words ---------------------------------------------------
+var SW_OK    = 9000;
+var SW_LEN   = 6700;
+var SW_NF    = 6A82;
+var SW_P1P2  = 6A86;
+var SW_OFF   = 6B00;
+
+var Rx;
+var Data;
+var Size;
+var Dir;
+
+function SelectAid() {
+    var Aid = @Itso.Aid;
+    var Res = @ReaderA.Apdu("Select AID", 00A40400 Aid.Length Aid);
+    @Assert(Res[¬1..] == 9000, "Select AID OK?");
+    return Res[..¬2];
+}
+
+// ======================================================================
+// 0. Setup: read the layout from the FCI
+// ======================================================================
+@ReaderA.Reset.cold;
+var Fci     = SelectAid();
+var Body_6F = @Tlv(6F, Fci);
+var Body_A5 = @Tlv(A5, Body_6F);
+var Shell   = @Tlv(C0, Body_A5);
+var Params  = @Tlv(E0, Body_A5);
+var Root    = @Tlv(C7, Params);
+var DirSize = @Tlv(C4, Params);
+@Assert(Shell.Length   == 18, "Shell is 24 (0x18) bytes?");
+@Assert(Root.Length    == 2,  "C7 root path is one 2 byte DF?");
+@Assert(DirSize.Length == 1,  "C4 directory size is one byte?");
+
+var ShellB  = Shell[16_d];                                            // shell bits 128..135: sector size
+var ShellS  = Shell[17_d];                                            // shell bits 136..143: sector count
+var EfSize  = Params.Length;
+@Print("   Params = " :: Params);
+@Print("     Root = " :: Root);
+@Print("        B = " :: ShellB);
+@Print("        S = " :: ShellS);
+@Print("  DirSize = " :: DirSize);
+
+
+// ======================================================================
+// 1. Root: EF params (000F)
+// ======================================================================
+@Print("---- 1. Root, EF params");
+SelectAid();
+
+Rx = @ReaderA.Apdu("Read, no EF selected", 00B00000 00);
+@Test(Rx[¬1..] == SW_NF, "Fresh select: no EF selected");
+
+Rx = @ReaderA.Apdu("Select EF 000F", 00A40200 02 000F);
+@Test(Rx[¬1..] == SW_OK, "Child EF 000F selected");
+
+Rx = @ReaderA.Apdu("Read EF params, Le 00", 00B00000 00);
+@Test(Rx[¬1..] == SW_OK,       "Read EF params");
+@Test(Rx[..¬2] == Params,      "EF params matches the FCI's E0");
+
+Rx = @ReaderA.Apdu("Read EF params, exact Le", 00B00000 ((u8)EfSize));
+@Test(Rx[¬1..] == SW_OK,       "Read EF params, exact Le");
+@Test(Rx[..¬2] == Params,      "Exact Le gives the same data");
+
+Rx = @ReaderA.Apdu("Read EF params from offset 1", 00B00001 00);
+@Test(Rx[¬1..] == SW_OK,       "Read EF params from offset 1");
+@Test(Rx[..¬2] == Params[1..], "Offset 1 gives the tail");
+
+Rx = @ReaderA.Apdu("Read EF params last byte", 00B000 ((u8)(EfSize - 1)) 01);
+@Test(Rx[¬1..] == SW_OK,       "Read the last byte");
+@Test(Rx[..¬2] == Params[¬0..],"Last byte matches");
+
+Rx = @ReaderA.Apdu("Read EF params, offset = size", 00B000 ((u8)EfSize) 00);
+@Test(Rx[¬1..] == SW_OFF,      "Offset at the end refused");
+Rx = @ReaderA.Apdu("Read EF params, offset 7FFF", 00B07FFF 00);
+@Test(Rx[¬1..] == SW_OFF,      "Offset 7FFF refused");
+Rx = @ReaderA.Apdu("Read EF params, Le = size + 1", 00B00000 ((u8)(EfSize + 1)));
+@Test(Rx[¬1..] == SW_LEN,      "Le past the end refused");
+Rx = @ReaderA.Apdu("Read EF params, offset 1, Le = size", 00B00001 ((u8)EfSize));
+@Test(Rx[¬1..] == SW_LEN,      "Offset + Le past the end refused");
+
+// -- by SFI, from a fresh select (no EF selected)
+SelectAid();
+Rx = @ReaderA.Apdu("Read SFI 0F, Le 00", 00B08F00 00);
+@Test(Rx[¬1..] == SW_OK,       "Read EF params by SFI");
+@Test(Rx[..¬2] == Params,      "SFI read matches the FCI's E0");
+Rx = @ReaderA.Apdu("Read after SFI read, offset 0", 00B00000 00);
+@Test(Rx[¬1..] == SW_OK,       "SFI read made EF params current");
+@Test(Rx[..¬2] == Params,      "Offset read after SFI matches");
+Rx = @ReaderA.Apdu("Read SFI 0F, offset 2", 00B08F02 00);
+@Test(Rx[..¬2] == Params[2..], "SFI offset 2 gives the tail");
+Rx = @ReaderA.Apdu("Read SFI 0F, offset = size", 00B08F ((u8)EfSize) 00);
+@Test(Rx[¬1..] == SW_OFF,      "SFI offset at the end refused");
+Rx = @ReaderA.Apdu("Read SFI 0F, offset FF", 00B08FFF 00);
+@Test(Rx[¬1..] == SW_OFF,      "SFI offset FF refused");
+Rx = @ReaderA.Apdu("Read SFI 0F, Le = size + 1", 00B08F00 ((u8)(EfSize + 1)));
+@Test(Rx[¬1..] == SW_LEN,      "SFI Le past the end refused");
+Rx = @ReaderA.Apdu("Read SFI 01 in root", 00B08100 00);
+@Test(Rx[¬1..] == SW_NF,       "Sector SFI not in the root");
+Rx = @ReaderA.Apdu("Read SFI 02 in root", 00B08200 00);
+@Test(Rx[¬1..] == SW_NF,       "SFI 02 not found");
+Rx = @ReaderA.Apdu("Read SFI 1F in root", 00B09F00 00);
+@Test(Rx[¬1..] == SW_NF,       "SFI 1F not found");
+Rx = @ReaderA.Apdu("Read P1 AF (RFU bit set)", 00B0AF00 00);
+@Test(Rx[¬1..] == SW_NF,       "P1 AF is not SFI 0F");
+
+// -- the root DF itself is not readable
+SelectAid();
+Rx = @ReaderA.Apdu("Select Root", 00A40000 02 Root);
+@Test(Rx[¬1..] == SW_OK,       "Root selected");
+Rx = @ReaderA.Apdu("Read with only the root DF selected", 00B00000 00);
+@Test(Rx[¬1..] == SW_NF,       "A DF is not readable");
+
+
+// ======================================================================
+// 2. Every sector EF
+// ======================================================================
+@Print("---- 2. Sector EFs");
+SelectAid();
+
+Dir = 00;
+for ( ; Dir < ShellS; Dir++) {
+    if (Dir >= (ShellS - 2)) { Size = DirSize[0]; }                    // the last two: C4
+    else                     { Size = ShellB;     }                    // the rest:     B
+
+    // -- select the DF only: no EF yet
+    Rx = @ReaderA.Apdu("Select DF 01" :: Dir, 00A40000 02 01 ((u8)Dir));
+    @Test(Rx[¬1..] == SW_OK,          "Sector DF selected");
+    Rx = @ReaderA.Apdu("Read with only DF 01" :: Dir :: " selected", 00B00000 00);
+    @Test(Rx[¬1..] == SW_NF,          "Sector DF alone is not readable");
+
+    // -- by SFI
+    Rx = @ReaderA.Apdu("Read SFI 01 in 01" :: Dir, 00B08100 00);
+    @Test(Rx[¬1..] == SW_OK,          "Read sector by SFI");
+    @Test((Rx.Length - 2) == Size,    "Sector EF is the expected size");
+    Data = Rx[..¬2];
+    Rx = @ReaderA.Apdu("Read SFI 0F in 01" :: Dir, 00B08F00 00);
+    @Test(Rx[¬1..] == SW_NF,          "EF params SFI not in a sector");
+    Rx = @ReaderA.Apdu("Read SFI 01, offset = size", 00B081 ((u8)Size) 00);
+    @Test(Rx[¬1..] == SW_OFF,         "SFI offset at the end refused");
+    Rx = @ReaderA.Apdu("Read SFI 01, Le = size + 1", 00B08100 ((u8)(Size + 1)));
+    @Test(Rx[¬1..] == SW_LEN,         "SFI Le past the end refused");
+
+    // -- by path to the EF, then offset reads
+    Rx = @ReaderA.Apdu("Select Root/01" :: Dir :: "/0001", 00A40800 06 Root 01 ((u8)Dir) 0001);
+    @Test(Rx[¬1..] == SW_OK,          "Sector EF selected by path");
+    Rx = @ReaderA.Apdu("Read 01" :: Dir :: ", Le 00", 00B00000 00);
+    @Test(Rx[¬1..] == SW_OK,          "Read sector EF");
+    @Test(Rx[..¬2] == Data,           "Offset read matches the SFI read");
+    Rx = @ReaderA.Apdu("Read 01" :: Dir :: ", exact Le", 00B00000 ((u8)Size));
+    @Test(Rx[¬1..] == SW_OK,          "Read sector EF, exact Le");
+    @Test(Rx[..¬2] == Data,           "Exact Le gives the same data");
+    Rx = @ReaderA.Apdu("Read 01" :: Dir :: ", last byte", 00B000 ((u8)(Size - 1)) 01);
+    @Test(Rx[¬1..] == SW_OK,          "Read the last byte");
+    @Test(Rx[..¬2] == Data[¬0..],     "Last byte matches");
+
+    Rx = @ReaderA.Apdu("Read 01" :: Dir :: ", offset = size", 00B000 ((u8)Size) 00);
+    @Test(Rx[¬1..] == SW_OFF,         "Offset at the end refused");
+    Rx = @ReaderA.Apdu("Read 01" :: Dir :: ", offset 0100", 00B00100 00);
+    @Test(Rx[¬1..] == SW_OFF,         "Offset 0100 refused");
+    Rx = @ReaderA.Apdu("Read 01" :: Dir :: ", Le = size + 1", 00B00000 ((u8)(Size + 1)));
+    @Test(Rx[¬1..] == SW_LEN,         "Le past the end refused");
+    Rx = @ReaderA.Apdu("Read 01" :: Dir :: ", offset 1, Le = size", 00B00001 ((u8)Size));
+    @Test(Rx[¬1..] == SW_LEN,         "Offset + Le past the end refused");
+}
+
+
+// ======================================================================
+// 3. Command structure
+// ======================================================================
+@Print("---- 3. Command structure");
+SelectAid();
+Rx = @ReaderA.Apdu("Select EF 000F", 00A40200 02 000F);
+@Test(Rx[¬1..] == SW_OK,  "Child EF 000F selected");
+
+Rx = @ReaderA.Apdu("Read, case 1 (no Le)", 00B00000);
+@Test(Rx[¬1..] == SW_LEN, "Case 1 refused");
+Rx = @ReaderA.Apdu("Read, case 3 (data, no Le)", 00B00000 01 00);
+@Test(Rx[¬1..] == SW_LEN, "Case 3 refused");
+Rx = @ReaderA.Apdu("Read, case 4 (data and Le)", 00B00000 01 00 00);
+@Test(Rx[¬1..] == SW_LEN, "Case 4 refused");
+Rx = @ReaderA.Apdu("Read, P1 C0", 00B0C000 00);
+@Test(Rx[¬1..] == SW_P1P2, "P1 11xx-xxxx refused");
+Rx = @ReaderA.Apdu("Read, P1 FF", 00B0FF00 00);
+@Test(Rx[¬1..] == SW_P1P2, "P1 FF refused");
+Rx = @ReaderA.Apdu("Read, P1 40 (offset 4000)", 00B04000 00);
+@Test(Rx[¬1..] == SW_OFF, "Offset 4000 refused");
+
+// -- still in good order afterwards
+Rx = @ReaderA.Apdu("Read EF params again", 00B00000 00);
+@Test(Rx[¬1..] == SW_OK,  "Card still answers after the refusals");
+@Test(Rx[..¬2] == Params, "EF params unchanged");
