@@ -1,0 +1,23 @@
+{
+  < VCard Header Tags go here> ...
+
+  "baAuthDesKeyA" : "hhouKrZJkUp+Qk4CEDJ7aQ==",
+  "baAuthDesKeyB" : "Jq06hqPkoCbtPR8wJQG7ew==",
+  "SectorList" : [
+          {
+            "baPwd"  : "EGYUFRZFF1k=",
+            "baData" : "GBFjNZcAcQAAJIYC ... AAAAAAAAAAAA=="
+          },
+          {
+            "baPwd"  : "3D/5co3QrRM=",
+            "baData" : "AAAAAAAAAAAAAAAA ... AAAAAAAAAAAA=="
+          },
+
+          ...
+
+          {
+            "baPwd"  : "y8MYrc/48wg=",
+            "baData" : "AAAAAAAAAAAAAAAA ... AAAAAAAAAAAA"
+          }
+  ]
+}

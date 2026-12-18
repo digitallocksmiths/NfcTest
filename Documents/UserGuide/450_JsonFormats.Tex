@@ -11,8 +11,8 @@ See Section VCard Json Tags \ref{sect:VCardJsonTags}.
 These tags enable the VCard to identify the card being emulated.
 
 The remaining tags in the file are \gls{cmd} specific.
-Here we emulate \gls{cmd11}.
-Its tags are defined in Section \ref{sect:Cmd11JSONTags}.
+Here we emulate \gls{cmd2} and \gls{cmd11}.
+Their tags are defined in Sections \ref{sect:Cmd2JSONTags} and \ref{sect:Cmd11JSONTags}.
 
 
 
@@ -95,16 +95,58 @@ As per \texttt{szName}, a second protected string is provided for use by the GUI
 %=============================================================================================================== CMD2
 \section{Cmd2 JSON Tags} \label{sect:Cmd2JSONTags}
 
-\begin{center}
-  <Place holder for future capabilities expansion>.
-\end{center}
+    This collection of Tags describes a \gls{cmd2} card image.
 
-\thought{
-Ask Stoyan about the existing CMD2 image.
+    See ITSO's specification for the significance and role of these fields.
 
-Aim to minimise the differences between this application's requirement (UID/Shell/Name/Title) and the image specific properties.
+    \JsonSample[0.9]{CMD2 JSON}{fig:Cmd2Json}{Cmd2Tags.Json}
 
-}
+\begin{table}[http]
+  \centering
+  \small
+  \caption{JSON members read by the Cmd2 subclass}
+    \begin{tabular}{|p{8.5em}|p{17em}|l|}
+    \hline
+    \rowcolor[rgb]{ .863,  .902,  .945} \multicolumn{1}{|c|}{\textbf{Tag}} & \multicolumn{1}{c|}{\textbf{Description}} & \multicolumn{1}{c|}{\textbf{Ref}} \\    \hline
+    \texttt{baAuthDesKeyA}      & \textbf{Mandatory}, Base64 byte[16]   &  \ref{subsect:baAuthDesKeyA}   \\    \hline
+    \texttt{baAuthDesKeyB}      & \textbf{Mandatory}, Base64 byte[16]   &  \ref{subsect:baAuthDesKeyB}   \\    \hline
+    \texttt{SectorList}         & \textbf{Mandatory}, array of \gls{S} \texttt{baPwd} \& \texttt{baData} pairs &  \ref{subsect:SectorList} \\    \hline
+    \quad\texttt{baPwd}         & \textbf{Mandatory}, Base64 byte[8]    &  \ref{subsect:baPwd}           \\    \hline
+    \quad\texttt{baData}        & \textbf{Mandatory}, Base64 byte[]     &  \ref{subsect:baData}          \\    \hline
+    \end{tabular}%
+  \label{tab:JsonCmd2}%
+\end{table}%
+
+The \gls{fci} is not part of the JSON: the card builds it when the image is imported, from the \gls{shell} (tag \texttt{C0}) and its own EF parameters (tag \texttt{E0}: \texttt{C1} \ldots\ \texttt{C7}).
+\texttt{C4}, the directory size, is the size of the last sector's \texttt{baData}.
+\texttt{C7} names the application's root \gls{df}.
+
+An export carries every tag in this table, keys and passwords included, in the order shown in Figure~\ref{fig:Cmd2Json}.
+
+\gls{cmd2} does not yet merge updates: a JSON with an \texttt{iAge} tag may only change the VCard header tags (Section~\ref{sect:VCardJsonTags}).
+
+
+\subsection{baAuthDesKeyA \& baAuthDesKeyB}    \label{subsect:baAuthDesKeyA} \label{subsect:baAuthDesKeyB}
+The two 16 byte (double length, triple \gls{des}) mutual authentication keys.
+
+\texttt{baAuthDesKeyA} checks the \gls{isam}'s answer to the card's challenge (EXTERNAL AUTHENTICATE).
+\texttt{baAuthDesKeyB} makes the card's answer to the \gls{isam}'s challenge (INTERNAL AUTHENTICATE), and derives the session key that every secure message's \gls{mac} uses.
+
+\subsection{SectorList}         \label{subsect:SectorList}
+An array of exactly \gls{S} pairs, \gls{S} being the \gls{shell}'s sector count.
+The array's index is the sector's number: entry \textit{xx} is the \gls{df} \texttt{01}\textit{xx}, whose single \gls{ef} (\texttt{0001}) holds \texttt{baData}.
+
+\subsection{baPwd}              \label{subsect:baPwd}
+A sub component of the \texttt{SectorList}: the sector's 8 byte write password, presented with VERIFY before a secure UPDATE BINARY.
+
+Sector 0 never changes: it refuses every password, including its own.
+
+\subsection{baData}             \label{subsect:baData}
+A sub component of the \texttt{SectorList}: the contents of the sector's \gls{ef}.
+\begin{itemize}
+    \item Sectors 0 to \gls{S}$-$3 are \gls{B} bytes long. Shorter data is padded with zeros to \gls{B} bytes; longer data is refused.
+    \item Sectors \gls{S}$-$2 and \gls{S}$-$1 (the directory) keep the length given here, which must be the same for both and no more than \gls{B}. That length becomes the \gls{fci}'s \texttt{C4}.
+\end{itemize}
 
 %=============================================================================================================== CMD11
 \section{Cmd11 JSON Tags} \label{sect:Cmd11JSONTags}
@@ -144,10 +186,10 @@ Aim to minimise the differences between this application's requirement (UID/Shel
 \subsection{mAuthDesKeyA \& mAuthDesKeyB}       \label{subsect:mAuthDesKeyA} \label{subsect:mAuthDesKeyB}
 Authentication Keys A and B for the card unique/primary \glspl{shell}.
 
-\texttt{mAuthPseudoKeyA} is used in mutual authentication and session key derivation by both KSC=3 \& KSC=4 shells.
-\texttt{mAuthPseudoKeyB} is only required for KSC=3 shells and may be omitted for KSC=4 shells.
+\texttt{mAuthDesKeyA} is used in mutual authentication and session key derivation by both KSC=3 \& KSC=4 shells.
+\texttt{mAuthDesKeyB} is only required for KSC=3 shells and may be omitted for KSC=4 shells.
 
-These tags do not get returned when a card image is exported.
+An export includes these tags.
 
 \subsection{mAuthPseudoKeyA \& mAuthPseudoKeyB}    \label{subsect:mAuthPseudoKeyA} \label{subsect:mAuthPseudoKeyB}
 Authentication Keys A and B for 'pseudo' \glspl{shell}.
@@ -155,7 +197,7 @@ Authentication Keys A and B for 'pseudo' \glspl{shell}.
 \texttt{mAuthPseudoKeyA} is used in mutual authentication and session key derivation by both KSC=3 \& KSC=4 shells.
 \texttt{mAuthPseudoKeyB} is only required for KSC=3 shells and may be omitted for KSC=4 shells.
 
-These tags do not get returned when a card image is exported.
+An export includes these tags.
 
 \subsection{baPseudoShell}      \label{subsect:baPseudoShell}
 The shell details used in the first phase of authentication with media using random \glspl{uid}.
@@ -191,7 +233,7 @@ An array of \texttt{byte[]}s defining the sector passwords used when updating th
 The first 1 to Shell.E -1 are the \gls{ipe} passwords.
 The Shell.E\textsuperscript{th} element is the Log's password and the final element is the Directory's update password.
 
-This tag does not get returned when a card image is exported.
+An export includes this tag.
 
 %=============================================================================================================== CMD12
 \section{Cmd12 JSON Tags} \label{sect:Cmd12JSONTags}
