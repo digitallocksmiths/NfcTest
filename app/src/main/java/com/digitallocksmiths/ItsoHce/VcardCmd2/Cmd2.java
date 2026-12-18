@@ -476,6 +476,12 @@ public class Cmd2 extends VCard {
         short sFid;											            							//
         short sRoot = getShort(baITSOPath, 0);                                                      // the root DF: the FCI's C7 path
 
+        boolean fNoData = (apdu.apduCase == Apdu.ApduCase.One) || (apdu.apduCase == Apdu.ApduCase.Two);
+        boolean fData   = (apdu.apduCase == Apdu.ApduCase.Three) || (apdu.apduCase == Apdu.ApduCase.Four);
+        if ((apdu.P1 == 0x03) ? !fNoData : !fData) {                                                // short cases only: Parent carries no data (case 1 or 2),
+            ApduException.Throw(Apdu.SW.WRONG_LENGTH);                                              //      the rest carry an id (case 3, or 4 with an Le)
+        }                                                                                           //
+
         switch (apdu.P1) {	                                										//
             case (byte)0x00:																        // 		### by FID
                 if (apdu.Lc != 2) {										                            //			Must be length 2

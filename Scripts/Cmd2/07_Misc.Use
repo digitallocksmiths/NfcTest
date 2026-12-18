@@ -1,0 +1,321 @@
+// !TestName: 07_Misc
+//
+//  Odds and ends not covered by 01 .. 06.
+//
+//      1. CLA not supported                    6E00
+//      2. INS not supported, CLA 00 and CLA 04 6D00
+//      3. Malformed APDUs (Lc not matching)    6F00
+//      4. Extended length APDUs                6700 (only short cases are used)
+//      5. A new GET CHALLENGE ends the secure session: secure read and
+//         update then give 6985
+//      6. A new INTERNAL AUTHENTICATE replaces the session key: a MAC made
+//         under the old key is refused
+//      7. A reselect clears VERIFY: re-authenticating doesn't bring it back
+//      8. Selecting the same DF again keeps VERIFY; a different DF clears it
+//
+//  Writes (sections 6 to 8) carry the file's own bytes, so nothing changes
+//  even when they succeed.
+//
+//  Note: extended length APDUs (section 4) need a reader and phone that pass
+//  them through. If the reader refuses to send one, that test errors rather
+//  than fails.
+//
+//  Prerequisite:   CMD2 card on Reader A.
+//                  Perso ISAM in Reader B.
+//
+
+// ---- Status words ---------------------------------------------------
+var SW_OK    = 9000;
+var SW_LEN   = 6700;
+var SW_SEC   = 6982;
+var SW_COND  = 6985;
+var SW_INS   = 6D00;
+var SW_CLA   = 6E00;
+var SW_UNK   = 6F00;
+
+var CardUid  = 00A55AA55AA55AA5;
+var Junk     = 0011223344556677;
+
+var Rx;
+var Orig;
+var Pwd;
+var Mac;
+
+function SelectAid() {
+    var Aid = @Itso.Aid;
+    var Res = @ReaderA.Apdu("Select AID", 00A40400 Aid.Length Aid);
+    @Assert(Res[¬1..] == 9000, "Select AID OK?");
+    return Res[..¬2];
+}
+
+function IsamEnd() {                                                  // close any open ISAM session; its answer doesn't matter
+    var Res = @ReaderB.Apdu("ISAM End", 90 58 00 00 00);
+    return Res;
+}
+
+function AuthOpen(_Shell, _Uid, _P1, _P2e, _P2i, _Kas) {             // full mutual authentication; the ISAM session stays open. 01 = OK
+    var Res = @ReaderA.Apdu("Card Get Challenge", 00840000 08);
+    if (Res[¬1..] != 9000) { return 00; }
+    var Body = @Itso.DateX _Shell _Uid Res[..¬2];
+    Res = @ReaderB.Apdu("ISAM Begin", 90 48 00 02 Body.Length Body 00);
+    if (Res[¬1..] != 9000) { IsamEnd(); return 00; }
+    var Dat = Res[..¬2];
+    Res = @ReaderA.Apdu("Card External Authenticate", 0082 _P1 _P2e 08 Dat[..¬8]);
+    if (Res[¬1..] != 9000) { IsamEnd(); return 00; }
+    Res = @ReaderA.Apdu("Card Internal Authenticate", 0088 _P1 _P2i 08 Dat[¬7..] 08);
+    if (Res[¬1..] != 9000) { IsamEnd(); return 00; }
+    Res = @ReaderB.Apdu("ISAM External Authenticate", 0082 00 _Kas 08 Res[..¬2]);
+    if (Res[¬1..] != 9000) { IsamEnd(); return 00; }
+    return 01;
+}
+
+function GetPwd(_Dir, _S) {                                           // a sector's password from the ISAM
+    var K = 3B;
+    if (_Dir >= (_S - 2)) { K = 2B; }
+    var Res = @ReaderB.Apdu("ISAM OPEN_IPE sector " :: _Dir, 904C ((u8)_Dir) 00 01 K 00);
+    @Assert(Res[¬1..] == 9000, "OPEN_IPE OK?");
+    return Res[..¬0A];
+}
+
+function MacGen(_Data) {                                              // the ISAM's MAC over _Data (session key)
+    var Res = @ReaderB.Apdu("WSAM", 9040 0002 ((u8)(2 + _Data.Length)) ((u16)_Data.Length) _Data);
+    @Assert(Res[¬1..] == 9000, "WSAM OK?");
+    Res = @ReaderB.Apdu("PIMO (make MAC)", 904A0000 04 0004 ((u16)_Data.Length) 00);
+    @Assert(Res[¬1..] == 9000, "PIMO OK?");
+    @Assert(Res.Length == 0A,  "MAC is 8 bytes?");
+    return Res[..¬2];
+}
+
+function SecWrite(_P1, _P2, _Data) {                                  // secure UPDATE BINARY with the ISAM's MAC: the whole response
+    var M   = MacGen(_Data);
+    var Res = @ReaderA.Apdu("Secure Update " :: _P1 :: _P2, 04D6 ((u8)_P1) ((u8)_P2) ((u8)(_Data.Length + 8)) _Data M);
+    return Res;
+}
+
+function SelectEf(_Root, _Dir) {                                      // Root/01xx/0001: the sector's EF (revokes any VERIFY)
+    var Res = @ReaderA.Apdu("Select Root/01" :: _Dir :: "/0001", 00A40800 06 _Root 01 ((u8)_Dir) 0001);
+    @Assert(Res[¬1..] == 9000, "Sector EF selected?");
+    return 01;
+}
+
+function ReadEf() {                                                   // the whole selected EF
+    var Res = @ReaderA.Apdu("Read EF", 00B00000 00);
+    @Assert(Res[¬1..] == 9000, "Read OK?");
+    return Res[..¬2];
+}
+
+// ======================================================================
+// 0. Setup
+// ======================================================================
+@ReaderA.Reset.cold;                                                  // Card
+@ReaderB.Reset.cold;                                                  // ISAM
+
+Rx = @ReaderB.Apdu("ISAM Password", 90 18 00 00 10 @Itso.PwdI2F);
+@Assert(Rx[¬1..] == 9000, "ISAM password OK?");
+
+var Fci     = SelectAid();
+var Body_6F = @Tlv(6F, Fci);
+var Body_A5 = @Tlv(A5, Body_6F);
+var Shell   = @Tlv(C0, Body_A5);
+var Params  = @Tlv(E0, Body_A5);
+var MutAuth = @Tlv(C1, Params);
+var VerP1P2 = @Tlv(C2, Params);
+var Root    = @Tlv(C7, Params);
+@Assert(MutAuth.Length == 4, "C1 is 4 bytes?");
+@Assert(VerP1P2.Length == 2, "C2 is 2 bytes?");
+@Assert(Root.Length    == 2, "C7 is 2 bytes?");
+
+var KasExt    = MutAuth[0];
+var AuthP1    = MutAuth[1];
+var AuthP2Ext = MutAuth[2];
+var AuthP2Int = MutAuth[3];
+var ShellS    = Shell[17_d];
+
+
+// ======================================================================
+// 1. CLA not supported
+// ======================================================================
+@Print("---- 1. CLA not supported");
+Rx = @ReaderA.Apdu("CLA 80 Read", 80B00000 00);
+@Test(Rx[¬1..] == SW_CLA,     "CLA 80 refused");
+Rx = @ReaderA.Apdu("CLA 0C Read", 0CB00000 00);
+@Test(Rx[¬1..] == SW_CLA,     "CLA 0C refused");
+Rx = @ReaderA.Apdu("CLA 84 Get Challenge", 84840000 08);
+@Test(Rx[¬1..] == SW_CLA,     "CLA 84 refused");
+Rx = @ReaderA.Apdu("CLA A0 Read", A0B00000 00);                           // (not CLA FF: PC/SC readers keep FF for themselves)
+@Test(Rx[¬1..] == SW_CLA,     "CLA A0 refused");
+Rx = @ReaderA.Apdu("CLA 01 Select", 01A40000 02 3F00);
+@Test(Rx[¬1..] == SW_CLA,     "CLA 01 refused");
+
+
+// ======================================================================
+// 2. INS not supported
+// ======================================================================
+@Print("---- 2. INS not supported");
+Rx = @ReaderA.Apdu("00 CA Get Data", 00CA0000 00);
+@Test(Rx[¬1..] == SW_INS,     "CLA 00 INS CA refused");
+Rx = @ReaderA.Apdu("00 B2 Read Record", 00B20104 00);
+@Test(Rx[¬1..] == SW_INS,     "CLA 00 INS B2 refused");
+Rx = @ReaderA.Apdu("00 E2 Append Record", 00E20000 01 00);
+@Test(Rx[¬1..] == SW_INS,     "CLA 00 INS E2 refused");
+Rx = @ReaderA.Apdu("00 D0 Write Binary", 00D00000 01 00);
+@Test(Rx[¬1..] == SW_INS,     "CLA 00 INS D0 refused");
+Rx = @ReaderA.Apdu("00 00", 00000000);
+@Test(Rx[¬1..] == SW_INS,     "CLA 00 INS 00 refused");
+Rx = @ReaderA.Apdu("04 A4 Select", 04A40000 02 3F00);
+@Test(Rx[¬1..] == SW_INS,     "CLA 04 Select refused");
+Rx = @ReaderA.Apdu("04 84 Get Challenge", 04840000 08);
+@Test(Rx[¬1..] == SW_INS,     "CLA 04 Get Challenge refused");
+Rx = @ReaderA.Apdu("04 82 External Authenticate", 0482 AuthP1 AuthP2Ext 08 Junk);
+@Test(Rx[¬1..] == SW_INS,     "CLA 04 External Authenticate refused");
+Rx = @ReaderA.Apdu("04 88 Internal Authenticate", 0488 AuthP1 AuthP2Int 08 Junk 08);
+@Test(Rx[¬1..] == SW_INS,     "CLA 04 Internal Authenticate refused");
+Rx = @ReaderA.Apdu("04 20 Verify", 0420 VerP1P2 08 Junk);
+@Test(Rx[¬1..] == SW_INS,     "CLA 04 Verify refused");
+
+
+// ======================================================================
+// 3. Malformed APDUs: Lc doesn't match the data (at least 2 bytes over,
+//    as 1 extra byte would read as a case 4 Le)
+// ======================================================================
+@Print("---- 3. Malformed");
+Rx = @ReaderA.Apdu("Select, Lc 02 with 4 bytes", 00A40000 02 3F000000);
+@Test(Rx[¬1..] == SW_UNK,     "Lc short of the data refused");
+Rx = @ReaderA.Apdu("Verify, Lc 08 with 10 bytes", 0020 VerP1P2 08 Junk 0000);
+@Test(Rx[¬1..] == SW_UNK,     "Lc short of the data refused");
+Rx = @ReaderA.Apdu("Select, Lc 04 with 2 bytes", 00A40000 04 3F00);
+@Test(Rx[¬1..] == SW_UNK,     "Lc past the data refused");
+Rx = @ReaderA.Apdu("6 byte APDU (not short, not extended)", 00B00000 00 00);
+@Test(Rx[¬1..] == SW_UNK,     "6 bytes with a zero P3 refused");
+
+// -- still in good order afterwards
+Rx = @ReaderA.Apdu("Select 3F00", 00A40000 02 3F00);
+@Test(Rx[¬1..] == SW_OK,      "Card still answers after malformed APDUs");
+
+
+// ======================================================================
+// 4. Extended length APDUs
+// ======================================================================
+@Print("---- 4. Extended length");
+Rx = @ReaderA.Apdu("Select EF 000F", 00A40200 02 000F);
+@Test(Rx[¬1..] == SW_OK,      "EF params selected");
+Rx = @ReaderA.Apdu("Read, extended Le 0010", 00B00000 00 0010);
+@Test(Rx[¬1..] == SW_LEN,     "Extended Read refused");
+Rx = @ReaderA.Apdu("Get Challenge, extended Le 0008", 00840000 00 0008);
+@Test(Rx[¬1..] == SW_LEN,     "Extended Get Challenge refused");
+Rx = @ReaderA.Apdu("Select, extended Lc 0002", 00A40000 00 0002 3F00);
+@Test(Rx[¬1..] == SW_LEN,     "Extended Select refused");
+Rx = @ReaderA.Apdu("Secure update, extended Lc 0009", 04D60000 00 0009 00 Junk);
+@Test(Rx[¬1..] == SW_LEN,     "Extended secure Update refused");
+Rx = @ReaderA.Apdu("Internal, extended Lc and Le", 0088 AuthP1 AuthP2Int 00 0008 Junk 0008);
+@Test(Rx[¬1..] == SW_LEN,     "Extended Internal Authenticate refused");
+
+
+// ======================================================================
+// 5. A new GET CHALLENGE ends the secure session
+// ======================================================================
+@Print("---- 5. GET CHALLENGE ends the session");
+SelectAid();
+IsamEnd();
+@Assert(AuthOpen(Shell, CardUid, AuthP1, AuthP2Ext, AuthP2Int, KasExt) == 01, "Mutual authentication OK?");
+SelectEf(Root, 01);
+Orig = ReadEf();
+Pwd  = GetPwd(01, ShellS);
+Rx = @ReaderA.Apdu("Verify sector 1", 0020 VerP1P2 08 Pwd);
+@Test(Rx[¬1..] == SW_OK,      "Right password accepted");
+Rx = @ReaderA.Apdu("Secure read", 04B08100 00);
+@Test(Rx[¬1..] == SW_OK,      "Secure read in the session");
+Rx = SecWrite(00, 00, Orig[0..7]);
+@Test(Rx[¬1..] == SW_OK,      "Secure update in the session");
+
+Rx = @ReaderA.Apdu("Card Get Challenge", 00840000 08);
+@Test(Rx[¬1..] == SW_OK,      "A new challenge");
+Rx = @ReaderA.Apdu("Secure read after a new challenge", 04B08100 00);
+@Test(Rx[¬1..] == SW_COND,    "Secure read refused after a new challenge");
+Rx = SecWrite(00, 00, Orig[0..7]);
+@Test(Rx[¬1..] == SW_COND,    "Secure update refused after a new challenge");
+Rx = @ReaderA.Apdu("Clear read after a new challenge", 00B08100 00);
+@Test(Rx[¬1..] == SW_OK,      "Clear read still allowed");
+@Test(ReadEf() == Orig,       "Sector 1 unchanged");
+
+
+// ======================================================================
+// 6. A new INTERNAL AUTHENTICATE replaces the session key
+// ======================================================================
+@Print("---- 6. A new session key");
+SelectAid();
+IsamEnd();
+@Assert(AuthOpen(Shell, CardUid, AuthP1, AuthP2Ext, AuthP2Int, KasExt) == 01, "Mutual authentication OK? (first key)");
+SelectEf(Root, 01);
+Rx = @ReaderA.Apdu("Verify sector 1", 0020 VerP1P2 08 Pwd);
+@Test(Rx[¬1..] == SW_OK,      "Right password accepted");
+Mac = MacGen(Orig[0..7]);                                             // under the first session key
+Rx = @ReaderA.Apdu("Secure update, first key", 04D60000 10 Orig[0..7] Mac);
+@Test(Rx[¬1..] == SW_OK,      "First key's MAC accepted in its session");
+
+IsamEnd();
+@Assert(AuthOpen(Shell, CardUid, AuthP1, AuthP2Ext, AuthP2Int, KasExt) == 01, "Mutual authentication OK? (second key)");
+Rx = @ReaderA.Apdu("Secure update, first key's MAC replayed", 04D60000 10 Orig[0..7] Mac);
+@Test(Rx[¬1..] == SW_SEC,     "First key's MAC refused under the second key");
+
+IsamEnd();
+@Assert(AuthOpen(Shell, CardUid, AuthP1, AuthP2Ext, AuthP2Int, KasExt) == 01, "Mutual authentication OK? (third key)");
+Rx = SecWrite(00, 00, Orig[0..7]);
+@Test(Rx[¬1..] == SW_OK,      "A MAC under the current key accepted");
+@Test(ReadEf() == Orig,       "Sector 1 unchanged");
+
+
+// ======================================================================
+// 7. A reselect clears VERIFY
+// ======================================================================
+@Print("---- 7. Reselect clears VERIFY");
+Rx = @ReaderA.Apdu("Verify sector 1", 0020 VerP1P2 08 Pwd);
+@Test(Rx[¬1..] == SW_OK,      "Right password accepted");
+Rx = SecWrite(00, 00, Orig[0..7]);
+@Test(Rx[¬1..] == SW_OK,      "Secure update with VERIFY in force");
+
+SelectAid();
+IsamEnd();
+@Assert(AuthOpen(Shell, CardUid, AuthP1, AuthP2Ext, AuthP2Int, KasExt) == 01, "Mutual authentication OK?");
+SelectEf(Root, 01);
+Rx = SecWrite(00, 00, Orig[0..7]);
+@Test(Rx[¬1..] == SW_COND,    "VERIFY did not survive the reselect");
+@Test(ReadEf() == Orig,       "Sector 1 unchanged");
+
+
+// ======================================================================
+// 8. Selecting the same DF again keeps VERIFY; a different DF clears it
+// ======================================================================
+@Print("---- 8. Same DF keeps VERIFY");
+Rx = @ReaderA.Apdu("Verify sector 1", 0020 VerP1P2 08 Pwd);
+@Test(Rx[¬1..] == SW_OK,      "Right password accepted");
+
+Rx = @ReaderA.Apdu("Select DF 0101 again (FID)", 00A40000 02 0101);
+@Test(Rx[¬1..] == SW_OK,      "Same DF by FID");
+Rx = SecWrite(00, 00, Orig[0..7]);
+@Test(Rx[¬1..] == SW_OK,      "VERIFY kept: same DF by FID (the EF stays selected)");
+
+Rx = @ReaderA.Apdu("Select EF 0001 again (child EF)", 00A40200 02 0001);
+@Test(Rx[¬1..] == SW_OK,      "Same EF as a child EF");
+Rx = SecWrite(00, 00, Orig[0..7]);
+@Test(Rx[¬1..] == SW_OK,      "VERIFY kept: same EF as a child EF");
+
+Rx = @ReaderA.Apdu("Select Root/0101 again (path)", 00A40800 04 Root 0101);
+@Test(Rx[¬1..] == SW_OK,      "Same DF by path");
+Rx = SecWrite(81, 00, Orig[0..7]);
+@Test(Rx[¬1..] == SW_OK,      "VERIFY kept: same DF by path");
+
+Rx = @ReaderA.Apdu("Select Root/0101/0001 again (path)", 00A40800 06 Root 0101 0001);
+@Test(Rx[¬1..] == SW_OK,      "Same EF by path");
+Rx = SecWrite(00, 00, Orig[0..7]);
+@Test(Rx[¬1..] == SW_OK,      "VERIFY kept: same EF by path");
+
+Rx = @ReaderA.Apdu("Select DF 0102", 00A40000 02 0102);
+@Test(Rx[¬1..] == SW_OK,      "A different DF");
+Rx = @ReaderA.Apdu("Select DF 0101", 00A40000 02 0101);
+@Test(Rx[¬1..] == SW_OK,      "Back to DF 0101");
+Rx = SecWrite(81, 00, Orig[0..7]);
+@Test(Rx[¬1..] == SW_COND,    "VERIFY cleared by the different DF");
+@Test(ReadEf() == Orig,       "Sector 1 unchanged");
+
+IsamEnd();
